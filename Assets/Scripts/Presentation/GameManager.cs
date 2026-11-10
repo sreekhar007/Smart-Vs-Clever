@@ -263,6 +263,7 @@ namespace CleverVsSmart.Presentation
             Context.OnMatchOver += HandleMatchOver;
             Context.OnTileLocked += HandleTileLocked;
             Context.OnTileUnlocked += HandleTileUnlocked;
+            Context.OnBonusTurnGranted += HandleBonusTurnGranted;
 
             if (boardPatternMonitor == null)
             {
@@ -338,8 +339,17 @@ namespace CleverVsSmart.Presentation
         private void HandleTurnStarted(PlayerId newPlayer)
         {
             hasMovedThisTurn = false;
-            isMoveInProgress = false;
+            if (_moveLockCoroutine == null)
+            {
+                isMoveInProgress = false;
+            }
             UpdateRotationButtonStates();
+
+            if (NetworkMatchController.Instance != null)
+            {
+                NetworkMatchController.Instance.SyncActivePlayer(newPlayer);
+            }
+
             string pName = newPlayer == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
             Debug.Log($"<color=#00E5FF><b>[TURN STARTED]</b> It is now {pName}'s turn! Exactly 1 move allowed.</color>");
         }
@@ -739,6 +749,16 @@ namespace CleverVsSmart.Presentation
             }
         }
 
+        private void HandleBonusTurnGranted(PlayerId player, int newSquaresCount)
+        {
+            string pName = player == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
+            Debug.Log($"<color=#FFD700><b>🔥 [BONUS TURN GRANTED]</b> {pName} scored {newSquaresCount} new square(s)! All board tiles unfrozen. Bonus move awarded!</color>");
+            if (boardGridView != null)
+            {
+                boardGridView.ClearAllFrozenTiles();
+            }
+        }
+
         private void HandleMatchOver(PlayerId? winner)
         {
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
@@ -766,6 +786,10 @@ namespace CleverVsSmart.Presentation
             if (NetworkSession != null)
             {
                 NetworkSession.OnRemoteMoveReceived -= HandleRemoteNetworkMove;
+            }
+            if (Context != null)
+            {
+                Context.OnBonusTurnGranted -= HandleBonusTurnGranted;
             }
             if (Instance == this) Instance = null;
         }

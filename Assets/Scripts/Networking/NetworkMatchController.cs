@@ -113,11 +113,7 @@ namespace CleverVsSmart.Networking
 
                     Debug.Log($"[NetworkMatchController] Synced move packet received: {player} at ({x}, {y}) {dir}");
 
-                    // Advance turn
-                    CurrentActivePlayer = player == PlayerId.Smart ? PlayerId.Clever : PlayerId.Smart;
-                    OnTurnChanged?.Invoke(CurrentActivePlayer);
-
-                    // Notify game adapter
+                    // Notify game adapter (state machine handles turn switching / bonus turns deterministically)
                     var moveData = new TileMoveNetworkData(x, y, dir, player);
                     OnRemoteMoveReceived?.Invoke(moveData);
                     break;
@@ -151,16 +147,21 @@ namespace CleverVsSmart.Networking
 
             Debug.Log($"[NetworkMatchController] Local player {player} requesting tile rotation at ({x}, {y})");
 
-            // Advance active turn
-            CurrentActivePlayer = player == PlayerId.Smart ? PlayerId.Clever : PlayerId.Smart;
-            OnTurnChanged?.Invoke(CurrentActivePlayer);
-
             // Transmit packet over Relay
             BroadcastTileMove((byte)x, (byte)y, isClockwise, player);
 
-            // Execute locally
+            // Execute locally (state machine resolves moves and bonus turns deterministically)
             var moveData = new TileMoveNetworkData((byte)x, (byte)y, direction, player);
             OnRemoteMoveReceived?.Invoke(moveData);
+        }
+
+        public void SyncActivePlayer(PlayerId activePlayer)
+        {
+            if (CurrentActivePlayer != activePlayer)
+            {
+                CurrentActivePlayer = activePlayer;
+                OnTurnChanged?.Invoke(CurrentActivePlayer);
+            }
         }
 
         private void BroadcastTileMove(byte x, byte y, bool isClockwise, PlayerId player)

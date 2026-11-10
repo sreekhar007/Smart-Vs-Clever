@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using CleverVsSmart.Core.Enums;
@@ -202,9 +202,12 @@ namespace CleverVsSmart.Presentation
             // Setup texts
             string rewardTitle = GetRewardTitle(data.TokenType, data.PointDelta);
             Color rewardColor = GetRewardColor(data.TokenType);
-            string playerText = data.ActingPlayer == PlayerId.Smart 
-                ? "<color=#00E5FF>UNLOCKED BY PLAYER 1 (SMART)!</color>" 
-                : "<color=#FF5533>UNLOCKED BY PLAYER 2 (CLEVER)!</color>";
+            string bonusTag = data.TokenType != TokenType.UsedTrap 
+                ? "\n<size=75%><color=#FFE066>🔥 EXTRA MOVE GRANTED! 🔥</color></size>" 
+                : "";
+            string playerText = (data.ActingPlayer == PlayerId.Smart 
+                ? "<color=#00E5FF>PLAYER 1 (SMART)</color>" 
+                : "<color=#FF5533>PLAYER 2 (CLEVER)</color>") + bonusTag;
 
             _titleText.text = rewardTitle;
             _titleText.color = rewardColor;

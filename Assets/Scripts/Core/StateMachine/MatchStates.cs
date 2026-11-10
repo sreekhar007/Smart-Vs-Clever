@@ -22,6 +22,7 @@ namespace CleverVsSmart.Core.StateMachine
         public event Action<PlayerId?> OnMatchOver; // null = Draw
         public event Action<int, int> OnTileLocked; // (x, y)
         public event Action OnTileUnlocked;
+        public event Action<PlayerId, int> OnBonusTurnGranted; // (player, newSquaresCount)
 
         public MatchContext(GridBoardModel grid, SquareLoopEvaluator evaluator, ScoreService scoreService, TurnService turnService, GameStateManager stateMachine)
         {
@@ -42,6 +43,11 @@ namespace CleverVsSmart.Core.StateMachine
         {
             LockedTile = null;
             OnTileUnlocked?.Invoke();
+        }
+
+        public void TriggerBonusTurnGranted(PlayerId player, int newSquaresCount)
+        {
+            OnBonusTurnGranted?.Invoke(player, newSquaresCount);
         }
 
         public void TriggerMatchOver(PlayerId? winner)
@@ -155,6 +161,7 @@ namespace CleverVsSmart.Core.StateMachine
         private readonly int _tileX;
         private readonly int _tileY;
         private readonly PlayerId _actingPlayer;
+        private int _newSquaresFormedCount = 0;
 
         public ResolvingSquaresState(MatchContext context, int tileX, int tileY, PlayerId actingPlayer)
         {
@@ -162,6 +169,7 @@ namespace CleverVsSmart.Core.StateMachine
             _tileX = tileX;
             _tileY = tileY;
             _actingPlayer = actingPlayer;
+            _newSquaresFormedCount = 0;
         }
 
         public void Enter()
@@ -201,6 +209,7 @@ namespace CleverVsSmart.Core.StateMachine
 
                         if (vertex.State == VertexState.Hidden)
                         {
+                            _newSquaresFormedCount++;
                             int currentMultiplier = _context.ScoreService.GetMultiplier(_actingPlayer);
                             int result = vertex.Reveal();
 
@@ -292,6 +301,25 @@ namespace CleverVsSmart.Core.StateMachine
             {
                 Debug.Log("<color=#FFD700><b>[MATCH COMPLETED!]</b> All positive reward tokens have been claimed from the board!</color>");
                 _context.StateMachine.ChangeState(new MatchOverState(_context));
+            }
+            else if (_newSquaresFormedCount > 0)
+            {
+                string playerName = _actingPlayer == PlayerId.Smart ? "PLAYER 1 (SMART)" : "PLAYER 2 (CLEVER)";
+                Debug.Log($"<color=#FFD700><b>═══════════════════════════════════════════════════════════════════\n" +
+                          $"🔥 [COMBO! EXTRA MOVE GRANTED!]\n" +
+                          $"🏆 {playerName} formed {_newSquaresFormedCount} NEW square(s)!\n" +
+                          $"🔓 All board tiles unfrozen! Cooldown cleared!\n" +
+                          $"🎯 {playerName} receives an EXTRA MOVE! Streak active!\n" +
+                          $"═══════════════════════════════════════════════════════════════════</b></color>");
+
+                // 1. Unfreeze all tiles across the board (clears 1-turn move lock)
+                _context.ClearLockedTile();
+
+                // 2. Broadcast bonus turn event to UI and listeners
+                _context.TriggerBonusTurnGranted(_actingPlayer, _newSquaresFormedCount);
+
+                // 3. Keep current player active and restart their turn
+                _context.StateMachine.ChangeState(new PlayerTurnState(_context));
             }
             else
             {

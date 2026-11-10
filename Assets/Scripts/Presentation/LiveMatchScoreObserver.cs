@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using CleverVsSmart.Core.Enums;
 using CleverVsSmart.Core.StateMachine;
 using CleverVsSmart.Model;
@@ -20,6 +20,7 @@ namespace CleverVsSmart.Presentation
         public int CoinsClaimed;
         public int GemsClaimed;
         public int StarsClaimed;
+        public int BonusMovesAwarded;
 
         public void Reset(PlayerId player, string name)
         {
@@ -33,6 +34,7 @@ namespace CleverVsSmart.Presentation
             CoinsClaimed = 0;
             GemsClaimed = 0;
             StarsClaimed = 0;
+            BonusMovesAwarded = 0;
         }
     }
 
@@ -89,6 +91,7 @@ namespace CleverVsSmart.Presentation
                 }
 
                 _context.OnMatchOver += HandleMatchOver;
+                _context.OnBonusTurnGranted += HandleBonusTurnGranted;
             }
 
             if (_boardMonitor != null)
@@ -122,11 +125,22 @@ namespace CleverVsSmart.Presentation
                 }
 
                 _context.OnMatchOver -= HandleMatchOver;
+                _context.OnBonusTurnGranted -= HandleBonusTurnGranted;
             }
 
             if (_boardMonitor != null)
             {
                 _boardMonitor.UnregisterObserver(this);
+            }
+        }
+
+        private void HandleBonusTurnGranted(PlayerId player, int newSquaresCount)
+        {
+            var stats = player == PlayerId.Smart ? p1Stats : p2Stats;
+            stats.BonusMovesAwarded += newSquaresCount;
+            if (verboseConsoleOutput)
+            {
+                Debug.Log($"<color=#FFD700><b>🎯 [STATS OBSERVER] {stats.PlayerName} awarded {newSquaresCount} bonus move(s)! Total combo streak moves this match: {stats.BonusMovesAwarded}</b></color>");
             }
         }
 
