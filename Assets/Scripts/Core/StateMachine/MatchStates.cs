@@ -80,6 +80,9 @@ namespace CleverVsSmart.Core.StateMachine
     public class PlayerTurnState : IGameState
     {
         private readonly MatchContext _context;
+        private bool _hasMoved = false;
+
+        public bool HasMoved => _hasMoved;
 
         public PlayerTurnState(MatchContext context)
         {
@@ -88,6 +91,7 @@ namespace CleverVsSmart.Core.StateMachine
 
         public void Enter()
         {
+            _hasMoved = false;
             _context.TurnService.StartTurn();
             _context.TurnService.OnTurnTimeExpired += HandleTurnTimeout;
         }
@@ -107,6 +111,20 @@ namespace CleverVsSmart.Core.StateMachine
         {
             if (command == null) return false;
 
+            // Reject if player has already moved during this turn (strictly 1 move per turn)
+            if (_hasMoved)
+            {
+                Debug.LogWarning("[PlayerTurnState] Move rejected: Exactly ONE move is allowed per turn!");
+                return false;
+            }
+
+            // Reject if player does not match active turn player
+            if (command.Player != _context.TurnService.CurrentPlayer)
+            {
+                Debug.LogWarning($"[PlayerTurnState] Move rejected: Not {command.Player}'s turn! Current player is {_context.TurnService.CurrentPlayer}");
+                return false;
+            }
+
             // Enforce 1-Turn Tile Freeze Rule: cannot rotate opponent's immediately preceding tile
             if (_context.EnforceTileFreeze && _context.LockedTile.HasValue && _context.LockedTile.Value.x == command.X && _context.LockedTile.Value.y == command.Y)
             {
@@ -116,6 +134,7 @@ namespace CleverVsSmart.Core.StateMachine
             bool success = command.Execute();
             if (success)
             {
+                _hasMoved = true;
                 _context.SetLockedTile(command.X, command.Y);
                 _context.StateMachine.ChangeState(new ResolvingSquaresState(_context, command.X, command.Y, command.Player));
                 return true;

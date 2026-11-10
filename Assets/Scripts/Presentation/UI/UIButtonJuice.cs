@@ -30,8 +30,27 @@ namespace CleverVsSmart.Presentation.UI
         [SerializeField] private float heartbeatStrength = 0.08f;
 
         [Header("Click / Tap Action")]
+        [Tooltip("When disabled, clicks are ignored and button visual is dimmed.")]
+        [SerializeField] private bool interactable = true;
         [Tooltip("Optional event invoked when button is tapped/clicked.")]
         public UnityEngine.Events.UnityEvent onClick;
+
+        public bool Interactable => interactable;
+
+        public void SetInteractable(bool state)
+        {
+            interactable = state;
+            var sr = GetComponent<SpriteRenderer>();
+            if (sr != null)
+            {
+                sr.color = state ? Color.white : new Color(0.6f, 0.6f, 0.6f, 0.45f);
+            }
+            var col = GetComponent<Collider2D>();
+            if (col != null)
+            {
+                col.enabled = state;
+            }
+        }
 
         private Vector3 _originalScale;
         private Coroutine _scaleCoroutine;
@@ -58,7 +77,7 @@ namespace CleverVsSmart.Presentation.UI
 
         private void Update()
         {
-            if (!enableHeartbeat || _isPressed) return;
+            if (!interactable || !enableHeartbeat || _isPressed) return;
 
             _heartbeatTimer -= Time.unscaledDeltaTime;
             if (_heartbeatTimer <= 0f)
@@ -69,16 +88,29 @@ namespace CleverVsSmart.Presentation.UI
         }
 
         #region EventSystem Handlers (uGUI Canvas)
-        public void OnPointerDown(PointerEventData eventData) => HandlePressDown();
-        public void OnPointerUp(PointerEventData eventData) => HandleRelease();
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            if (!interactable) return;
+            HandlePressDown();
+        }
+        public void OnPointerUp(PointerEventData eventData)
+        {
+            if (!interactable) return;
+            HandleRelease();
+        }
         public void OnPointerEnter(PointerEventData eventData) => HandleHoverEnter();
         public void OnPointerExit(PointerEventData eventData) => HandleHoverExit();
         #endregion
 
         #region Standard 2D Physics Handlers (2D Sprites with Collider2D)
-        private void OnMouseDown() => HandlePressDown();
+        private void OnMouseDown()
+        {
+            if (!interactable) return;
+            HandlePressDown();
+        }
         private void OnMouseUpAsButton()
         {
+            if (!interactable) return;
             HandleRelease();
             onClick?.Invoke();
         }

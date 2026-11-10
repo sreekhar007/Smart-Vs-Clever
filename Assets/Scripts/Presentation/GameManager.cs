@@ -1,3 +1,4 @@
+using System.Collections;
 using CleverVsSmart.Commands;
 using CleverVsSmart.Core.Enums;
 using CleverVsSmart.Core.StateMachine;
@@ -31,10 +32,16 @@ namespace CleverVsSmart.Presentation
         [SerializeField] private CleverVsSmart.Presentation.UI.UIButtonJuice rotateCounterClockwiseSpriteBtn;
 
         [Header("Keyboard Controls & Testing")]
-        [Tooltip("When enabled, Player 1 (A/D) only rotates on Player 1's turn, and Player 2 (W/S) only rotates on Player 2's turn. When disabled, both A/W (Anti-CW) and D/S (CW) rotate for whoever's turn it currently is!")]
-        [SerializeField] private bool enforcePlayerTurnOnInput = false;
-        [Tooltip("When enabled, prevents rotating the opponent's immediately preceding tile (1-turn anti-deadlock freeze). Disable to freely rotate any tile repeatedly during testing.")]
-        [SerializeField] private bool enforceTileFreeze = false;
+        [Tooltip("When enabled, Player 1 (A/D) only rotates on Player 1's turn, and Player 2 (W/S) only rotates on Player 2's turn.")]
+        [SerializeField] private bool enforcePlayerTurnOnInput = true;
+        [Tooltip("When enabled, prevents rotating the opponent's immediately preceding tile (1-turn anti-deadlock freeze).")]
+        [SerializeField] private bool enforceTileFreeze = true;
+
+        [Header("Turn & Move Lock (Strict 1 Move & Anti-Spam)")]
+        [SerializeField] private float moveCooldownSeconds = 0.35f;
+        private bool isMoveInProgress = false;
+        private bool hasMovedThisTurn = false;
+        private Coroutine _moveLockCoroutine;
 
         [Header("Tile Selection Visuals (Color Picker)")]
         [Tooltip("Pick the glow color of the selected L-pipe! HDR enabled for Bloom.")]
@@ -138,24 +145,28 @@ namespace CleverVsSmart.Presentation
                     NavigateTileSelection(0, -1);
                 }
 
-                // Player 1: A = Anti-Clockwise, D = Clockwise
-                if (kb.aKey.wasPressedThisFrame)
+                // Player Rotation Keys (Blocked while locked or after 1 move is spent)
+                if (!isMoveInProgress && !hasMovedThisTurn)
                 {
-                    ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise);
-                }
-                else if (kb.dKey.wasPressedThisFrame)
-                {
-                    ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise);
-                }
+                    // Player 1: A = Anti-Clockwise, D = Clockwise
+                    if (kb.aKey.wasPressedThisFrame)
+                    {
+                        ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise);
+                    }
+                    else if (kb.dKey.wasPressedThisFrame)
+                    {
+                        ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise);
+                    }
 
-                // Player 2: W = Anti-Clockwise, S = Clockwise
-                else if (kb.wKey.wasPressedThisFrame)
-                {
-                    ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise);
-                }
-                else if (kb.sKey.wasPressedThisFrame)
-                {
-                    ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise);
+                    // Player 2: W = Anti-Clockwise, S = Clockwise
+                    else if (kb.wKey.wasPressedThisFrame)
+                    {
+                        ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise);
+                    }
+                    else if (kb.sKey.wasPressedThisFrame)
+                    {
+                        ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise);
+                    }
                 }
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
@@ -177,24 +188,28 @@ namespace CleverVsSmart.Presentation
                 NavigateTileSelection(0, -1);
             }
 
-            // Player 1: A = Anti-Clockwise, D = Clockwise
-            if (Input.GetKeyDown(KeyCode.A))
+            // Player Rotation Keys (Blocked while locked or after 1 move is spent)
+            if (!isMoveInProgress && !hasMovedThisTurn)
             {
-                ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise);
-            }
-            else if (Input.GetKeyDown(KeyCode.D))
-            {
-                ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise);
-            }
+                // Player 1: A = Anti-Clockwise, D = Clockwise
+                if (Input.GetKeyDown(KeyCode.A))
+                {
+                    ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise);
+                }
+                else if (Input.GetKeyDown(KeyCode.D))
+                {
+                    ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise);
+                }
 
-            // Player 2: W = Anti-Clockwise, S = Clockwise
-            else if (Input.GetKeyDown(KeyCode.W))
-            {
-                ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise);
-            }
-            else if (Input.GetKeyDown(KeyCode.S))
-            {
-                ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise);
+                // Player 2: W = Anti-Clockwise, S = Clockwise
+                else if (Input.GetKeyDown(KeyCode.W))
+                {
+                    ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise);
+                }
+                else if (Input.GetKeyDown(KeyCode.S))
+                {
+                    ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise);
+                }
             }
 
             // Developer Testing Shortcut: T key configures a near-complete square at (2,2)
@@ -222,8 +237,17 @@ namespace CleverVsSmart.Presentation
             boardGridView.SelectTile(targetX, targetY);
         }
 
-        public void RotateSelectedTileClockwise() => ExecuteTileRotationForPlayer(TurnService?.CurrentPlayer ?? PlayerId.Smart, RotationDirection.Clockwise);
-        public void RotateSelectedTileCounterClockwise() => ExecuteTileRotationForPlayer(TurnService?.CurrentPlayer ?? PlayerId.Smart, RotationDirection.CounterClockwise);
+        public void RotateSelectedTileClockwise() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise);
+        public void RotateSelectedTileCounterClockwise() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise);
+
+        private PlayerId GetAllowedLocalPlayer()
+        {
+            if (NetworkSession != null && NetworkSession.IsMultiplayerOnline)
+            {
+                return NetworkSession.LocalPlayerId;
+            }
+            return TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart;
+        }
 
         private void InitializeServices()
         {
@@ -231,6 +255,7 @@ namespace CleverVsSmart.Presentation
             Evaluator = new SquareLoopEvaluator();
             ScoreService = new ScoreService();
             TurnService = new TurnService(turnDuration: 30f);
+            TurnService.OnTurnStarted += HandleTurnStarted;
             StateMachine = new GameStateManager();
 
             Context = new MatchContext(GridModel, Evaluator, ScoreService, TurnService, StateMachine);
@@ -310,9 +335,26 @@ namespace CleverVsSmart.Presentation
                 rotateCounterClockwiseSpriteBtn.onClick.AddListener(RotateSelectedTileCounterClockwise);
         }
 
+        private void HandleTurnStarted(PlayerId newPlayer)
+        {
+            hasMovedThisTurn = false;
+            isMoveInProgress = false;
+            UpdateRotationButtonStates();
+            string pName = newPlayer == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
+            Debug.Log($"<color=#00E5FF><b>[TURN STARTED]</b> It is now {pName}'s turn! Exactly 1 move allowed.</color>");
+        }
+
         public void StartNewMatch(int seed = -1)
         {
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
+
+            hasMovedThisTurn = false;
+            isMoveInProgress = false;
+            if (_moveLockCoroutine != null)
+            {
+                StopCoroutine(_moveLockCoroutine);
+                _moveLockCoroutine = null;
+            }
 
             if (Context != null)
             {
@@ -336,16 +378,57 @@ namespace CleverVsSmart.Presentation
 
             // 3. Transition state machine to setup
             StateMachine.ChangeState(new MatchSetupState(Context, seed));
+            UpdateRotationButtonStates();
         }
 
         public void ExecuteTileRotation(RotationDirection direction)
         {
-            ExecuteTileRotationForPlayer(TurnService?.CurrentPlayer ?? PlayerId.Smart, direction);
+            ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), direction);
         }
 
         public void ExecuteTileRotationForPlayer(PlayerId player, RotationDirection direction)
         {
             if (boardGridView == null) return;
+
+            // 1. Move Lock / Anti-Spam Check: block if move is already executing or player already moved
+            if (isMoveInProgress || hasMovedThisTurn)
+            {
+                Debug.Log($"<color=#FFAA00>[GameManager] Move blocked: Exactly 1 move per turn allowed! Waiting for turn transition.</color>");
+                return;
+            }
+
+            // 2. Check if any tile on board is currently executing an animation
+            if (boardGridView.IsAnyTileAnimating())
+            {
+                Debug.Log("[GameManager] Move blocked: Board tile is currently animating. Please wait!");
+                return;
+            }
+
+            // 3. Turn Check: Is turn active?
+            if (TurnService == null || !TurnService.IsTurnActive)
+            {
+                Debug.Log("[GameManager] Move blocked: Turn is not currently active.");
+                return;
+            }
+
+            // 4. Strict Turn Enforcement: Player 1 cannot move on Player 2's turn, and vice-versa
+            if (enforcePlayerTurnOnInput && TurnService.CurrentPlayer != player)
+            {
+                string activeName = TurnService.CurrentPlayer == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
+                string yourName = player == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
+                Debug.Log($"<color=#FF5555>[GameManager] Not your turn! You are {yourName}. It is currently {activeName}'s turn.</color>");
+                return;
+            }
+
+            // 5. Online Multiplayer Check:
+            if (NetworkSession != null && NetworkSession.IsMultiplayerOnline)
+            {
+                if (NetworkSession.LocalPlayerId != player)
+                {
+                    Debug.Log($"[GameManager] Online: You are {NetworkSession.LocalPlayerId}. Waiting for opponent ({player}) to move!");
+                    return;
+                }
+            }
 
             // Auto-select center tile if no tile is currently selected
             if (boardGridView.SelectedTile == null)
@@ -360,9 +443,7 @@ namespace CleverVsSmart.Presentation
                 return;
             }
 
-            if (selectedTile.IsAnimating) return;
-
-            // 1-Turn Tile Freeze Check (Anti-Deadlock)
+            // 6. Check frozen tile (anti-deadlock)
             if (enforceTileFreeze && selectedTile.IsFrozen)
             {
                 selectedTile.PlayLockedShake();
@@ -370,30 +451,20 @@ namespace CleverVsSmart.Presentation
                 return;
             }
 
-            if (enforcePlayerTurnOnInput && TurnService != null)
-            {
-                if (TurnService.CurrentPlayer != player)
-                {
-                    string activeName = TurnService.CurrentPlayer == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
-                    string hint = TurnService.CurrentPlayer == PlayerId.Smart ? "Player 1: use A (Anti-CW) / D (CW)" : "Player 2: use W (Anti-CW) / S (CW)";
-                    Debug.Log($"[GameManager] Not your turn! It is currently {activeName}'s turn. ({hint})");
-                    return;
-                }
-            }
+            // Lock input immediately to prevent button spamming
+            hasMovedThisTurn = true;
+            isMoveInProgress = true;
+            UpdateRotationButtonStates();
 
-            // Online Multiplayer Check: route move through NetworkSession to broadcast over RPCs
+            // Online route
             if (NetworkSession != null && NetworkSession.IsMultiplayerOnline)
             {
-                if (NetworkSession.LocalPlayerId != player)
-                {
-                    Debug.Log($"[GameManager] Online: You are {NetworkSession.LocalPlayerId}. Waiting for opponent ({player}) to move!");
-                    return;
-                }
-
                 NetworkSession.SendMove(new TileMoveNetworkData(selectedTile.X, selectedTile.Y, direction, player));
+                StartMoveLockRoutine(selectedTile);
                 return;
             }
 
+            // Local pass & play route
             if (StateMachine.CurrentState is PlayerTurnState playerTurnState)
             {
                 var command = new RotateTileCommand(GridModel, selectedTile.X, selectedTile.Y, direction, player);
@@ -403,12 +474,100 @@ namespace CleverVsSmart.Presentation
                     string pName = player == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
                     string dirName = direction == RotationDirection.CounterClockwise ? "Anti-Clockwise" : "Clockwise";
                     Debug.Log($"[GameManager] {pName} rotated tile ({selectedTile.X}, {selectedTile.Y}) {dirName}!");
+                    StartMoveLockRoutine(selectedTile);
+                }
+                else
+                {
+                    // Move rejected (e.g. frozen tile or duplicate)
+                    hasMovedThisTurn = false;
+                    isMoveInProgress = false;
+                    UpdateRotationButtonStates();
                 }
             }
             else
             {
                 Debug.Log($"[GameManager] Cannot rotate: State is currently {StateMachine.CurrentState?.GetType().Name}");
+                hasMovedThisTurn = false;
+                isMoveInProgress = false;
+                UpdateRotationButtonStates();
             }
+        }
+
+        private void StartMoveLockRoutine(TilePieceView tile)
+        {
+            if (_moveLockCoroutine != null) StopCoroutine(_moveLockCoroutine);
+            _moveLockCoroutine = StartCoroutine(MoveLockRoutine(tile));
+        }
+
+        private IEnumerator MoveLockRoutine(TilePieceView tile)
+        {
+            // Wait for tile rotation animation to complete
+            if (tile != null)
+            {
+                while (tile.IsAnimating)
+                {
+                    yield return null;
+                }
+            }
+
+            // Cooldown pause for visual clarity and celebration popups
+            yield return new WaitForSeconds(moveCooldownSeconds);
+
+            // Wait until any active square resolution finishes
+            while (StateMachine != null && !(StateMachine.CurrentState is PlayerTurnState) && !(StateMachine.CurrentState is MatchOverState))
+            {
+                yield return null;
+            }
+
+            isMoveInProgress = false;
+            UpdateRotationButtonStates();
+            _moveLockCoroutine = null;
+        }
+
+        public void UpdateRotationButtonStates()
+        {
+            bool isOnline = NetworkSession != null && NetworkSession.IsMultiplayerOnline;
+            PlayerId activePlayer = TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart;
+
+            if (isOnline)
+            {
+                PlayerId localId = NetworkSession.LocalPlayerId;
+                bool canLocalPlayerMove = (localId == activePlayer) && !isMoveInProgress && !hasMovedThisTurn;
+
+                SetButtonInteractable(rotateClockwiseBtn, canLocalPlayerMove);
+                SetButtonInteractable(rotateCounterClockwiseBtn, canLocalPlayerMove);
+                SetSpriteButtonInteractable(rotateClockwiseSpriteBtn, canLocalPlayerMove);
+                SetSpriteButtonInteractable(rotateCounterClockwiseSpriteBtn, canLocalPlayerMove);
+
+                if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(false);
+                if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(false);
+            }
+            else
+            {
+                // Local Pass & Play Mode:
+                bool canSmartMove = (activePlayer == PlayerId.Smart) && !isMoveInProgress && !hasMovedThisTurn;
+                bool canCleverMove = (activePlayer == PlayerId.Clever) && !isMoveInProgress && !hasMovedThisTurn;
+                bool canAnyMove = !isMoveInProgress && !hasMovedThisTurn;
+
+                SetButtonInteractable(rotateClockwiseBtn, canSmartMove);
+                SetButtonInteractable(rotateCounterClockwiseBtn, canSmartMove);
+
+                SetButtonInteractable(p2RotateClockwiseBtn, canCleverMove);
+                SetButtonInteractable(p2RotateCounterClockwiseBtn, canCleverMove);
+
+                SetSpriteButtonInteractable(rotateClockwiseSpriteBtn, canAnyMove);
+                SetSpriteButtonInteractable(rotateCounterClockwiseSpriteBtn, canAnyMove);
+            }
+        }
+
+        private void SetButtonInteractable(Button btn, bool interactable)
+        {
+            if (btn != null) btn.interactable = interactable;
+        }
+
+        private void SetSpriteButtonInteractable(CleverVsSmart.Presentation.UI.UIButtonJuice spriteBtn, bool interactable)
+        {
+            if (spriteBtn != null) spriteBtn.SetInteractable(interactable);
         }
 
         #region Debug & Testing Helpers
@@ -600,6 +759,10 @@ namespace CleverVsSmart.Presentation
 
         private void OnDestroy()
         {
+            if (TurnService != null)
+            {
+                TurnService.OnTurnStarted -= HandleTurnStarted;
+            }
             if (NetworkSession != null)
             {
                 NetworkSession.OnRemoteMoveReceived -= HandleRemoteNetworkMove;

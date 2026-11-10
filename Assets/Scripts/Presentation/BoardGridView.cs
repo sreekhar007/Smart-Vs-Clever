@@ -589,6 +589,25 @@ namespace CleverVsSmart.Presentation
             }
         }
 
+        /// <summary>
+        /// Returns true if any tile on the board is currently executing a rotation animation.
+        /// </summary>
+        public bool IsAnyTileAnimating()
+        {
+            if (_tileViews == null) return false;
+            for (int x = 0; x < GridBoardModel.Width; x++)
+            {
+                for (int y = 0; y < GridBoardModel.Height; y++)
+                {
+                    if (_tileViews[x, y] != null && _tileViews[x, y].IsAnimating)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private void OnDrawGizmos()
         {
             EnsurePlayAreaCollider();
