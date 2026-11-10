@@ -1,0 +1,848 @@
+fileFormatVersion: 2
+guid: c254d11c42633fa42bd0107839fe28e3
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 3690251064658202572
+    second: Smart vs Clever UI Sprite Sheet_0
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_0
+      rect:
+        serializedVersion: 2
+        x: 11
+        y: 877
+        width: 367
+        height: 129
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ccf85f0aac7663330800000000000000
+      internalID: 3690251064658202572
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_2
+      rect:
+        serializedVersion: 2
+        x: 380
+        y: 877
+        width: 89
+        height: 124
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 452621a051386f043929caf6d29ce2ac
+      internalID: 2027013787
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_3
+      rect:
+        serializedVersion: 2
+        x: 473
+        y: 857
+        width: 633
+        height: 156
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 0c088604aead9f745ae38d26e21d5e71
+      internalID: 372239989
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_4
+      rect:
+        serializedVersion: 2
+        x: 1108
+        y: 850
+        width: 232
+        height: 165
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2ecb3d6efe752254282d6bd1b381449b
+      internalID: 6002124
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_5
+      rect:
+        serializedVersion: 2
+        x: 1337
+        y: 869
+        width: 81
+        height: 126
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: bcc152a6b0ca04d4f80a3096f779006e
+      internalID: -1412592448
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_6
+      rect:
+        serializedVersion: 2
+        x: 1418
+        y: 870
+        width: 107
+        height: 131
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: fb6148405a58a254d8017aedacd4d09b
+      internalID: 880491965
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_7
+      rect:
+        serializedVersion: 2
+        x: 8
+        y: 749
+        width: 475
+        height: 125
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: f0b5c97c814108e46b3b336a10c6adb3
+      internalID: 478807572
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_8
+      rect:
+        serializedVersion: 2
+        x: 519
+        y: 735
+        width: 118
+        height: 120
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 817cab06d7f01d14d8146ed72583695b
+      internalID: 1090356302
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_1
+      rect:
+        serializedVersion: 2
+        x: 662
+        y: 673
+        width: 361
+        height: 82
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 257b4155d56c0834aafcef4665bf9f8f
+      internalID: -1040389765
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_9
+      rect:
+        serializedVersion: 2
+        x: 1027
+        y: 667
+        width: 75
+        height: 93
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 960a4b13a7d80e843a713086890cb31b
+      internalID: 1131981400
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_10
+      rect:
+        serializedVersion: 2
+        x: 1102
+        y: 663
+        width: 70
+        height: 103
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 4ceb7bdeea8ed854ebfe465e6b15d307
+      internalID: 1690583690
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_11
+      rect:
+        serializedVersion: 2
+        x: 1182
+        y: 666
+        width: 68
+        height: 87
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 401732d65b9637841bb4a5cad9766077
+      internalID: 938784529
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_12
+      rect:
+        serializedVersion: 2
+        x: 1252
+        y: 662
+        width: 97
+        height: 102
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c8b4242403979574ea749099dd19c7e2
+      internalID: -74399305
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_13
+      rect:
+        serializedVersion: 2
+        x: 1352
+        y: 669
+        width: 91
+        height: 84
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: eea6d37f5839d0143bcfe5d2612e79e3
+      internalID: 1328340578
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_14
+      rect:
+        serializedVersion: 2
+        x: 1441
+        y: 668
+        width: 82
+        height: 90
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: f7e67ab5e11ebfc49a773665b78338e2
+      internalID: -1336226085
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_15
+      rect:
+        serializedVersion: 2
+        x: 1036
+        y: 536
+        width: 488
+        height: 126
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 1bb3b3cc945826c48a9f4555d84305db
+      internalID: 827092753
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_16
+      rect:
+        serializedVersion: 2
+        x: 675
+        y: 421
+        width: 352
+        height: 241
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: bbb67b80fa19c4c4f8a57bd26e01a8e2
+      internalID: 1120353653
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_17
+      rect:
+        serializedVersion: 2
+        x: 390
+        y: 185
+        width: 106
+        height: 97
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: b052625250571284dacc7020d9065393
+      internalID: -1346677122
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_18
+      rect:
+        serializedVersion: 2
+        x: 514
+        y: 197
+        width: 135
+        height: 75
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c5cdde0653f97e7498786feedbba2894
+      internalID: 1687116513
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_19
+      rect:
+        serializedVersion: 2
+        x: 712
+        y: 377
+        width: 285
+        height: 43
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 2c5e10e93e7005146830c2cd79b25ace
+      internalID: 90246800
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_20
+      rect:
+        serializedVersion: 2
+        x: 696
+        y: 351
+        width: 294
+        height: 26
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: d40b9aa0678d0314580043926d74f512
+      internalID: -1975834552
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_21
+      rect:
+        serializedVersion: 2
+        x: 1040
+        y: 372
+        width: 200
+        height: 40
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: dba2798f5338d8343b4ab812c1682991
+      internalID: 188960735
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_22
+      rect:
+        serializedVersion: 2
+        x: 1005
+        y: 339
+        width: 273
+        height: 29
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: acd947124dbe46c49a086dbff68e1dfe
+      internalID: 666416676
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_23
+      rect:
+        serializedVersion: 2
+        x: 1294
+        y: 374
+        width: 182
+        height: 35
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 436897086bf39a64fb6c1cf40a29cabe
+      internalID: -162649231
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_24
+      rect:
+        serializedVersion: 2
+        x: 1283
+        y: 338
+        width: 226
+        height: 33
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: c4d22a4d7fde1ab46bfbd3cc9f3de871
+      internalID: -1578703044
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_25
+      rect:
+        serializedVersion: 2
+        x: 674
+        y: 207
+        width: 374
+        height: 131
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: a270d6393fbe1e949b99ec8a9fadaa01
+      internalID: 1272252077
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_26
+      rect:
+        serializedVersion: 2
+        x: 1057
+        y: 237
+        width: 225
+        height: 75
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5c61fa97b8765eb42a913e8f419ce058
+      internalID: 437071540
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_27
+      rect:
+        serializedVersion: 2
+        x: 1302
+        y: 223
+        width: 122
+        height: 96
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 3aa8475e8c7e79e449b1fecbf609d4ca
+      internalID: -1787267068
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_28
+      rect:
+        serializedVersion: 2
+        x: 1018
+        y: 10
+        width: 168
+        height: 112
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 66d3926e739df8743bfec0ab4c589196
+      internalID: 1061840954
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_29
+      rect:
+        serializedVersion: 2
+        x: 687
+        y: 106
+        width: 67
+        height: 93
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 5f18000eba7f8c44d826a2f59682c872
+      internalID: 147829882
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Smart vs Clever UI Sprite Sheet_30
+      rect:
+        serializedVersion: 2
+        x: 1207
+        y: 103
+        width: 94
+        height: 105
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 82483c8942d94fe44bff9c0fe2664020
+      internalID: 1294396614
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: d7369bd6d942c83429feb1589734edf2
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Smart vs Clever UI Sprite Sheet_0: 3690251064658202572
+      Smart vs Clever UI Sprite Sheet_1: -1040389765
+      Smart vs Clever UI Sprite Sheet_10: 1690583690
+      Smart vs Clever UI Sprite Sheet_11: 938784529
+      Smart vs Clever UI Sprite Sheet_12: -74399305
+      Smart vs Clever UI Sprite Sheet_13: 1328340578
+      Smart vs Clever UI Sprite Sheet_14: -1336226085
+      Smart vs Clever UI Sprite Sheet_15: 827092753
+      Smart vs Clever UI Sprite Sheet_16: 1120353653
+      Smart vs Clever UI Sprite Sheet_17: -1346677122
+      Smart vs Clever UI Sprite Sheet_18: 1687116513
+      Smart vs Clever UI Sprite Sheet_19: 90246800
+      Smart vs Clever UI Sprite Sheet_2: 2027013787
+      Smart vs Clever UI Sprite Sheet_20: -1975834552
+      Smart vs Clever UI Sprite Sheet_21: 188960735
+      Smart vs Clever UI Sprite Sheet_22: 666416676
+      Smart vs Clever UI Sprite Sheet_23: -162649231
+      Smart vs Clever UI Sprite Sheet_24: -1578703044
+      Smart vs Clever UI Sprite Sheet_25: 1272252077
+      Smart vs Clever UI Sprite Sheet_26: 437071540
+      Smart vs Clever UI Sprite Sheet_27: -1787267068
+      Smart vs Clever UI Sprite Sheet_28: 1061840954
+      Smart vs Clever UI Sprite Sheet_29: 147829882
+      Smart vs Clever UI Sprite Sheet_3: 372239989
+      Smart vs Clever UI Sprite Sheet_30: 1294396614
+      Smart vs Clever UI Sprite Sheet_4: 6002124
+      Smart vs Clever UI Sprite Sheet_5: -1412592448
+      Smart vs Clever UI Sprite Sheet_6: 880491965
+      Smart vs Clever UI Sprite Sheet_7: 478807572
+      Smart vs Clever UI Sprite Sheet_8: 1090356302
+      Smart vs Clever UI Sprite Sheet_9: 1131981400
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

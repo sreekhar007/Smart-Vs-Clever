@@ -1,0 +1,555 @@
+using System;
+using System.Collections;
+using CleverVsSmart.Core.Enums;
+using UnityEngine;
+
+namespace CleverVsSmart.Presentation
+{
+    [RequireComponent(typeof(SpriteRenderer))]
+    public class TilePieceView : MonoBehaviour
+    {
+        [SerializeField] private SpriteRenderer spriteRenderer;
+        [SerializeField] private GameObject selectionGlow;
+        [SerializeField] private SpriteRenderer glowSpriteRenderer;
+        [SerializeField] private float rotationDuration = 0.12f;
+        [Header("Glow & Bloom Juice")]
+        [SerializeField] private float glowPulseSpeed = 4.5f;
+        [SerializeField] private float minGlowIntensity = 0.85f;
+        [SerializeField] private float maxGlowIntensity = 1.35f;
+        [ColorUsage(true, true)]
+        [SerializeField] private Color glowHdrColor = new Color(2.5f, 0.2f, 0.2f, 1f); // Vibrant HDR Red
+
+        [Header("Glacial Freeze Lock (Anti-Deadlock Juice)")]
+        [SerializeField] private GameObject freezeGlow;
+        [SerializeField] private SpriteRenderer freezeSpriteRenderer;
+        [ColorUsage(true, true)]
+        [SerializeField] private Color freezeHdrColor = new Color(0.2f, 1.8f, 2.5f, 1f); // Glacial Cyan HDR Bloom
+        [SerializeField] private float freezePulseSpeed = 3.2f;
+
+        public Color GlowHdrColor => glowHdrColor;
+        public Color FreezeHdrColor => freezeHdrColor;
+
+        public int X { get; private set; }
+        public int Y { get; private set; }
+        public TileOrientation CurrentOrientation { get; private set; }
+        public bool IsSelected { get; private set; }
+        public bool IsFrozen { get; private set; }
+        public bool IsAnimating { get; private set; }
+
+        public event Action<TilePieceView> OnTileClicked;
+
+        private Coroutine _rotationCoroutine;
+        private Coroutine _glowCoroutine;
+        private Coroutine _freezeCoroutine;
+        private Coroutine _shakeCoroutine;
+        private Vector3 _baseScale = Vector3.one;
+        private bool _hasBaseScale = false;
+        private Vector3 _originalLocalPosition;
+        private bool _hasOriginalPosition = false;
+        private float _currentAngle = 0f;
+
+        private void Awake()
+        {
+            EnsureGlowComponents();
+
+            var col = GetComponentInChildren<Collider2D>();
+            if (col == null)
+            {
+                gameObject.AddComponent<BoxCollider2D>();
+            }
+            else if (col.gameObject != gameObject)
+            {
+                // Collider is on a child object (e.g. Box2d), add click forwarder
+                var forwarder = col.gameObject.GetComponent<TileClickForwarder>();
+                if (forwarder == null)
+                {
+                    forwarder = col.gameObject.AddComponent<TileClickForwarder>();
+                }
+                forwarder.Init(this);
+            }
+
+            SetSelected(false);
+        }
+
+        private void EnsureGlowComponents()
+        {
+            if (spriteRenderer == null)
+            {
+                spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            }
+
+            if (selectionGlow == null)
+            {
+                var glowChild = transform.Find("SelectionGlow");
+                if (glowChild != null)
+                {
+                    selectionGlow = glowChild.gameObject;
+                }
+                else
+                {
+                    var glowObj = new GameObject("SelectionGlow");
+                    glowObj.transform.SetParent(transform, false);
+                    glowObj.transform.localPosition = Vector3.zero;
+                    glowObj.transform.localRotation = Quaternion.identity;
+                    glowObj.transform.localScale = Vector3.one;
+                    selectionGlow = glowObj;
+                }
+            }
+
+            if (glowSpriteRenderer == null && selectionGlow != null)
+            {
+                glowSpriteRenderer = selectionGlow.GetComponent<SpriteRenderer>();
+                if (glowSpriteRenderer == null)
+                {
+                    glowSpriteRenderer = selectionGlow.AddComponent<SpriteRenderer>();
+                }
+            }
+
+            if (glowSpriteRenderer != null)
+            {
+                if (glowSpriteRenderer.sprite == null && spriteRenderer != null)
+                {
+                    glowSpriteRenderer.sprite = spriteRenderer.sprite;
+                }
+                if (spriteRenderer != null)
+                {
+                    glowSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 1;
+                }
+                if (glowSpriteRenderer.sharedMaterial == null || glowSpriteRenderer.sharedMaterial.name.StartsWith("Sprites-Default"))
+                {
+                    var neonMat = Resources.Load<Material>("M_NeonTileGlow");
+                    if (neonMat != null)
+                    {
+                        glowSpriteRenderer.sharedMaterial = neonMat;
+                    }
+                }
+            }
+
+            if (freezeGlow == null)
+            {
+                var fChild = transform.Find("FreezeGlow");
+                if (fChild != null)
+                {
+                    freezeGlow = fChild.gameObject;
+                }
+                else
+                {
+                    var fObj = new GameObject("FreezeGlow");
+                    fObj.transform.SetParent(transform, false);
+                    fObj.transform.localPosition = Vector3.zero;
+                    fObj.transform.localRotation = Quaternion.identity;
+                    fObj.transform.localScale = Vector3.one;
+                    freezeGlow = fObj;
+                    freezeGlow.SetActive(false);
+                }
+            }
+
+            if (freezeSpriteRenderer == null && freezeGlow != null)
+            {
+                freezeSpriteRenderer = freezeGlow.GetComponent<SpriteRenderer>();
+                if (freezeSpriteRenderer == null)
+                {
+                    freezeSpriteRenderer = freezeGlow.AddComponent<SpriteRenderer>();
+                }
+            }
+
+            if (freezeSpriteRenderer != null)
+            {
+                if (freezeSpriteRenderer.sprite == null && spriteRenderer != null)
+                {
+                    freezeSpriteRenderer.sprite = spriteRenderer.sprite;
+                }
+                if (spriteRenderer != null)
+                {
+                    freezeSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 2;
+                }
+                if (freezeSpriteRenderer.sharedMaterial == null || freezeSpriteRenderer.sharedMaterial.name.StartsWith("Sprites-Default"))
+                {
+                    var neonMat = Resources.Load<Material>("M_NeonTileGlow");
+                    if (neonMat != null)
+                    {
+                        freezeSpriteRenderer.sharedMaterial = neonMat;
+                    }
+                }
+            }
+        }
+
+        public void SetSortingOrder(int order)
+        {
+            if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            if (spriteRenderer != null) spriteRenderer.sortingOrder = order;
+
+            if (glowSpriteRenderer != null) glowSpriteRenderer.sortingOrder = order + 1;
+            if (freezeSpriteRenderer != null) freezeSpriteRenderer.sortingOrder = order + 2;
+        }
+
+        public void Initialize(int x, int y, TileOrientation initialOrientation, Sprite tileSprite = null)
+        {
+            X = x;
+            Y = y;
+            CurrentOrientation = initialOrientation;
+            if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+            if (tileSprite != null && spriteRenderer != null)
+            {
+                spriteRenderer.sprite = tileSprite;
+            }
+
+            _currentAngle = (int)initialOrientation * 90f;
+            transform.localEulerAngles = new Vector3(0f, 0f, _currentAngle);
+
+            _baseScale = transform.localScale;
+            _hasBaseScale = true;
+
+            _originalLocalPosition = transform.localPosition;
+            _hasOriginalPosition = true;
+        }
+
+        private void OnMouseDown()
+        {
+            HandleClick();
+        }
+
+        public void HandleClick()
+        {
+            if (IsAnimating) return;
+
+            if (IsFrozen)
+            {
+                PlayLockedShake();
+            }
+
+            OnTileClicked?.Invoke(this);
+        }
+
+        public void SetGlowColor(Color color)
+        {
+            glowHdrColor = color;
+            if (glowSpriteRenderer != null && IsSelected)
+            {
+                glowSpriteRenderer.color = color;
+            }
+        }
+
+        public void SetSelected(bool selected)
+        {
+            IsSelected = selected;
+            EnsureGlowComponents();
+
+            if (!_hasBaseScale && transform.localScale.sqrMagnitude > 0.001f)
+            {
+                _baseScale = transform.localScale;
+                _hasBaseScale = true;
+            }
+
+            if (_glowCoroutine != null)
+            {
+                StopCoroutine(_glowCoroutine);
+                _glowCoroutine = null;
+            }
+
+            if (selected)
+            {
+                // Visual Layer 1: Subtle scale punch/lift
+                if (_hasBaseScale)
+                {
+                    transform.localScale = _baseScale * 1.05f;
+                }
+
+                // Visual Layer 2: Subtle warm tint matching the glow color (or frost tint if frozen)
+                if (spriteRenderer != null)
+                {
+                    if (IsFrozen)
+                    {
+                        spriteRenderer.color = Color.Lerp(Color.white, new Color(0.7f, 0.95f, 1f, 1f), 0.5f);
+                    }
+                    else
+                    {
+                        Color tint = Color.Lerp(Color.white, glowHdrColor, 0.15f);
+                        tint.a = 1f;
+                        spriteRenderer.color = tint;
+                    }
+                }
+
+                // Visual Layer 3: Neon pulse glow
+                if (selectionGlow != null && !IsFrozen)
+                {
+                    selectionGlow.SetActive(true);
+                    _glowCoroutine = StartCoroutine(GlowPulseRoutine());
+                }
+
+                Debug.Log($"[TilePieceView] Tile ({X}, {Y}) Selected!");
+            }
+            else
+            {
+                // Reset scale and color
+                if (_hasBaseScale)
+                {
+                    transform.localScale = _baseScale;
+                }
+
+                if (spriteRenderer != null)
+                {
+                    spriteRenderer.color = IsFrozen ? Color.Lerp(Color.white, new Color(0.7f, 0.95f, 1f, 1f), 0.45f) : Color.white;
+                }
+
+                if (selectionGlow != null && selectionGlow.activeSelf)
+                {
+                    _glowCoroutine = StartCoroutine(GlowFadeOutRoutine());
+                }
+            }
+        }
+
+        public void SetFrozen(bool frozen)
+        {
+            IsFrozen = frozen;
+            EnsureGlowComponents();
+
+            if (!_hasBaseScale && transform.localScale.sqrMagnitude > 0.001f)
+            {
+                _baseScale = transform.localScale;
+                _hasBaseScale = true;
+            }
+
+            if (!_hasOriginalPosition)
+            {
+                _originalLocalPosition = transform.localPosition;
+                _hasOriginalPosition = true;
+            }
+
+            if (_freezeCoroutine != null)
+            {
+                StopCoroutine(_freezeCoroutine);
+                _freezeCoroutine = null;
+            }
+
+            if (frozen)
+            {
+                _freezeCoroutine = StartCoroutine(FreezeRoutine());
+            }
+            else
+            {
+                _freezeCoroutine = StartCoroutine(ThawRoutine());
+            }
+        }
+
+        private IEnumerator FreezeRoutine()
+        {
+            if (freezeGlow != null) freezeGlow.SetActive(true);
+
+            // Flash freeze burst scale punch
+            float punchDuration = 0.18f;
+            float elapsed = 0f;
+            Vector3 startScale = _hasBaseScale ? _baseScale : transform.localScale;
+            Vector3 peakScale = startScale * 1.07f;
+
+            while (elapsed < punchDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / punchDuration);
+                float punch = Mathf.Sin(t * Mathf.PI);
+                transform.localScale = Vector3.Lerp(startScale, peakScale, punch);
+
+                if (spriteRenderer != null)
+                {
+                    Color frostTint = Color.Lerp(Color.white, new Color(0.7f, 0.95f, 1f, 1f), t * 0.45f);
+                    spriteRenderer.color = frostTint;
+                }
+                yield return null;
+            }
+
+            transform.localScale = startScale;
+
+            // Persistent slow frosty crystal pulse with HDR Bloom
+            while (IsFrozen)
+            {
+                float pulse = (Mathf.Sin(Time.time * freezePulseSpeed) + 1f) * 0.5f;
+                float intensity = Mathf.Lerp(0.85f, 1.4f, pulse);
+
+                if (freezeSpriteRenderer != null)
+                {
+                    freezeSpriteRenderer.color = new Color(
+                        freezeHdrColor.r * intensity,
+                        freezeHdrColor.g * intensity,
+                        freezeHdrColor.b * intensity,
+                        Mathf.Clamp01(intensity * 0.9f)
+                    );
+                }
+                yield return null;
+            }
+        }
+
+        private IEnumerator ThawRoutine()
+        {
+            float elapsed = 0f;
+            float duration = 0.22f;
+            Color startGlow = freezeSpriteRenderer != null ? freezeSpriteRenderer.color : Color.white;
+            Color startTint = spriteRenderer != null ? spriteRenderer.color : Color.white;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+
+                if (freezeSpriteRenderer != null)
+                {
+                    freezeSpriteRenderer.color = Color.Lerp(startGlow, Color.clear, t);
+                }
+                if (spriteRenderer != null)
+                {
+                    spriteRenderer.color = Color.Lerp(startTint, Color.white, t);
+                }
+                yield return null;
+            }
+
+            if (freezeGlow != null) freezeGlow.SetActive(false);
+            if (spriteRenderer != null) spriteRenderer.color = Color.white;
+            _freezeCoroutine = null;
+        }
+
+        public void PlayLockedShake()
+        {
+            if (_shakeCoroutine != null)
+            {
+                StopCoroutine(_shakeCoroutine);
+            }
+            _shakeCoroutine = StartCoroutine(LockedShakeRoutine());
+        }
+
+        private IEnumerator LockedShakeRoutine()
+        {
+            if (!_hasOriginalPosition)
+            {
+                _originalLocalPosition = transform.localPosition;
+                _hasOriginalPosition = true;
+            }
+
+            // Quick bright flash on freeze glow + rapid wobble
+            float duration = 0.22f;
+            float elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float decay = 1f - t;
+                float xOffset = Mathf.Sin(elapsed * 55f) * 0.06f * decay;
+
+                transform.localPosition = _originalLocalPosition + new Vector3(xOffset, 0f, 0f);
+
+                if (freezeSpriteRenderer != null)
+                {
+                    float flashIntensity = 1.2f + (decay * 1.5f);
+                    freezeSpriteRenderer.color = new Color(
+                        freezeHdrColor.r * flashIntensity,
+                        freezeHdrColor.g * flashIntensity,
+                        freezeHdrColor.b * flashIntensity,
+                        1f
+                    );
+                }
+                yield return null;
+            }
+
+            transform.localPosition = _originalLocalPosition;
+            _shakeCoroutine = null;
+        }
+
+        private IEnumerator GlowPulseRoutine()
+        {
+            while (IsSelected)
+            {
+                float pulse = (Mathf.Sin(Time.time * glowPulseSpeed) + 1f) * 0.5f;
+                float intensity = Mathf.Lerp(minGlowIntensity, maxGlowIntensity, pulse);
+
+                if (glowSpriteRenderer != null)
+                {
+                    glowSpriteRenderer.color = new Color(
+                        glowHdrColor.r * intensity,
+                        glowHdrColor.g * intensity,
+                        glowHdrColor.b * intensity,
+                        Mathf.Clamp01(intensity)
+                    );
+                }
+                yield return null;
+            }
+        }
+
+        private IEnumerator GlowFadeOutRoutine()
+        {
+            float elapsed = 0f;
+            float duration = 0.1f;
+            Color startColor = glowSpriteRenderer != null ? glowSpriteRenderer.color : Color.white;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                if (glowSpriteRenderer != null)
+                {
+                    glowSpriteRenderer.color = Color.Lerp(startColor, Color.clear, t);
+                }
+                yield return null;
+            }
+
+            if (selectionGlow != null)
+            {
+                selectionGlow.SetActive(false);
+            }
+            _glowCoroutine = null;
+        }
+
+        public void AnimateRotation(TileOrientation newOrientation, RotationDirection direction, Action onComplete = null)
+        {
+            CurrentOrientation = newOrientation;
+            if (_rotationCoroutine != null)
+            {
+                StopCoroutine(_rotationCoroutine);
+            }
+
+            float delta = direction == RotationDirection.Clockwise ? -90f : 90f;
+            float fromAngle = _currentAngle;
+            float toAngle = _currentAngle + delta;
+            _currentAngle = toAngle;
+
+            _rotationCoroutine = StartCoroutine(SmoothRotationRoutine(fromAngle, toAngle, onComplete));
+        }
+
+        private IEnumerator SmoothRotationRoutine(float fromAngle, float toAngle, Action onComplete)
+        {
+            IsAnimating = true;
+            float elapsed = 0f;
+
+            while (elapsed < rotationDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / rotationDuration);
+                float easeT = 1f - Mathf.Pow(1f - t, 3);
+                float angle = Mathf.Lerp(fromAngle, toAngle, easeT);
+                transform.localEulerAngles = new Vector3(0f, 0f, angle);
+                yield return null;
+            }
+
+            transform.localEulerAngles = new Vector3(0f, 0f, toAngle);
+            IsAnimating = false;
+            _rotationCoroutine = null;
+            onComplete?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Forwards mouse clicks from child colliders (e.g. Box2d) to the parent TilePieceView.
+    /// </summary>
+    public class TileClickForwarder : MonoBehaviour
+    {
+        private TilePieceView _tilePieceView;
+
+        public void Init(TilePieceView view)
+        {
+            _tilePieceView = view;
+        }
+
+        private void OnMouseDown()
+        {
+            _tilePieceView?.HandleClick();
+        }
+    }
+}

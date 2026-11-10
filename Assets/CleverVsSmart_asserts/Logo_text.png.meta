@@ -1,0 +1,912 @@
+fileFormatVersion: 2
+guid: 5552b5fa1c2b7d945bcbe602c1d509d0
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5482776228219064517
+    second: Glossy 3D Smart vs Clever Text_0
+  - first:
+      213: -3695396695970158765
+    second: Glossy 3D Smart vs Clever Text_1
+  - first:
+      213: -4134240207737251000
+    second: Glossy 3D Smart vs Clever Text_2
+  - first:
+      213: -8935769276499575821
+    second: Glossy 3D Smart vs Clever Text_3
+  - first:
+      213: 2689315334776912422
+    second: Glossy 3D Smart vs Clever Text_4
+  - first:
+      213: 6641448482810273625
+    second: Glossy 3D Smart vs Clever Text_5
+  - first:
+      213: 6175380043786019734
+    second: Glossy 3D Smart vs Clever Text_6
+  - first:
+      213: 8130222282465464931
+    second: Glossy 3D Smart vs Clever Text_7
+  - first:
+      213: 5986071263211639905
+    second: Glossy 3D Smart vs Clever Text_8
+  - first:
+      213: -7454377466551243840
+    second: Glossy 3D Smart vs Clever Text_9
+  - first:
+      213: -3651181582081678538
+    second: Glossy 3D Smart vs Clever Text_10
+  - first:
+      213: -7299828898400837269
+    second: Glossy 3D Smart vs Clever Text_11
+  - first:
+      213: 8681607735756998243
+    second: Glossy 3D Smart vs Clever Text_12
+  - first:
+      213: 7706204514076774158
+    second: Glossy 3D Smart vs Clever Text_13
+  - first:
+      213: 8707708607919004673
+    second: Glossy 3D Smart vs Clever Text_14
+  - first:
+      213: 8642178118434961998
+    second: Glossy 3D Smart vs Clever Text_15
+  - first:
+      213: -8025310959693196331
+    second: Glossy 3D Smart vs Clever Text_16
+  - first:
+      213: 2866994028080882281
+    second: Glossy 3D Smart vs Clever Text_17
+  - first:
+      213: -2252662730195078846
+    second: Glossy 3D Smart vs Clever Text_18
+  - first:
+      213: 6552926895627655034
+    second: Glossy 3D Smart vs Clever Text_19
+  - first:
+      213: -5811080611332854579
+    second: Glossy 3D Smart vs Clever Text_20
+  - first:
+      213: 6300320162866479035
+    second: Glossy 3D Smart vs Clever Text_21
+  - first:
+      213: -2742499628078705566
+    second: Glossy 3D Smart vs Clever Text_22
+  - first:
+      213: -4624972773579532392
+    second: Glossy 3D Smart vs Clever Text_23
+  - first:
+      213: -7396225035991531664
+    second: Glossy 3D Smart vs Clever Text_24
+  - first:
+      213: 3394320432788230987
+    second: Glossy 3D Smart vs Clever Text_25
+  - first:
+      213: -8870528915955531132
+    second: Glossy 3D Smart vs Clever Text_26
+  - first:
+      213: -6833102396257536522
+    second: Glossy 3D Smart vs Clever Text_27
+  - first:
+      213: 5855334230670954982
+    second: Glossy 3D Smart vs Clever Text_28
+  - first:
+      213: 876664062651375669
+    second: Glossy 3D Smart vs Clever Text_29
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_0
+      rect:
+        serializedVersion: 2
+        x: 33
+        y: 31
+        width: 2110
+        height: 646
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b3feb06c11449e3b0800000000000000
+      internalID: -5482776228219064517
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_1
+      rect:
+        serializedVersion: 2
+        x: 831
+        y: 649
+        width: 37
+        height: 27
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 357eb88b84057bcc0800000000000000
+      internalID: -3695396695970158765
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_2
+      rect:
+        serializedVersion: 2
+        x: 1174
+        y: 667
+        width: 6
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 84b1fa96f6a30a6c0800000000000000
+      internalID: -4134240207737251000
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_3
+      rect:
+        serializedVersion: 2
+        x: 1177
+        y: 661
+        width: 151
+        height: 55
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3fbb46fcf25cdf380800000000000000
+      internalID: -8935769276499575821
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_4
+      rect:
+        serializedVersion: 2
+        x: 1478
+        y: 602
+        width: 188
+        height: 114
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 62a73626c0e525520800000000000000
+      internalID: 2689315334776912422
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_5
+      rect:
+        serializedVersion: 2
+        x: 1734
+        y: 636
+        width: 349
+        height: 69
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 95f96fb053a2b2c50800000000000000
+      internalID: 6641448482810273625
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_6
+      rect:
+        serializedVersion: 2
+        x: 283
+        y: 642
+        width: 10
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 693e6e66e6b53b550800000000000000
+      internalID: 6175380043786019734
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_7
+      rect:
+        serializedVersion: 2
+        x: 292
+        y: 645
+        width: 7
+        height: 17
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 362d153171a54d070800000000000000
+      internalID: 8130222282465464931
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_8
+      rect:
+        serializedVersion: 2
+        x: 1181
+        y: 653
+        width: 7
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 16457eb291cc21350800000000000000
+      internalID: 5986071263211639905
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_9
+      rect:
+        serializedVersion: 2
+        x: 277
+        y: 641
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 0cb698c603bbc8890800000000000000
+      internalID: -7454377466551243840
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_10
+      rect:
+        serializedVersion: 2
+        x: 901
+        y: 556
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 633a29522b5645dc0800000000000000
+      internalID: -3651181582081678538
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_11
+      rect:
+        serializedVersion: 2
+        x: 601
+        y: 168
+        width: 9
+        height: 20
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b61efa50b4cc1ba90800000000000000
+      internalID: -7299828898400837269
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_12
+      rect:
+        serializedVersion: 2
+        x: 1549
+        y: 181
+        width: 7
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 36644111d344b7870800000000000000
+      internalID: 8681607735756998243
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_13
+      rect:
+        serializedVersion: 2
+        x: 265
+        y: 160
+        width: 6
+        height: 6
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e0fce042d20f1fa60800000000000000
+      internalID: 7706204514076774158
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_14
+      rect:
+        serializedVersion: 2
+        x: 611
+        y: 152
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 10c9f9ee7def7d870800000000000000
+      internalID: 8707708607919004673
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_15
+      rect:
+        serializedVersion: 2
+        x: 617
+        y: 150
+        width: 8
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: e4a38f2e53f2fe770800000000000000
+      internalID: 8642178118434961998
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_16
+      rect:
+        serializedVersion: 2
+        x: 692
+        y: 154
+        width: 7
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5d3107bb33e50a090800000000000000
+      internalID: -8025310959693196331
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_17
+      rect:
+        serializedVersion: 2
+        x: 1182
+        y: 158
+        width: 16
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9626de8e0eb99c720800000000000000
+      internalID: 2866994028080882281
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_18
+      rect:
+        serializedVersion: 2
+        x: 1197
+        y: 158
+        width: 7
+        height: 14
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 241f5f79e2fecb0e0800000000000000
+      internalID: -2252662730195078846
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_19
+      rect:
+        serializedVersion: 2
+        x: 806
+        y: 130
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: a775dfcea4ca0fa50800000000000000
+      internalID: 6552926895627655034
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_20
+      rect:
+        serializedVersion: 2
+        x: 1164
+        y: 128
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: dcc6850f8f4ea5fa0800000000000000
+      internalID: -5811080611332854579
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_21
+      rect:
+        serializedVersion: 2
+        x: 219
+        y: 116
+        width: 9
+        height: 10
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: bbf33eebecb3f6750800000000000000
+      internalID: 6300320162866479035
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_22
+      rect:
+        serializedVersion: 2
+        x: 949
+        y: 112
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2645abf5e1fa0f9d0800000000000000
+      internalID: -2742499628078705566
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_23
+      rect:
+        serializedVersion: 2
+        x: 1896
+        y: 112
+        width: 12
+        height: 15
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 89750fe34cbc0dfb0800000000000000
+      internalID: -4624972773579532392
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_24
+      rect:
+        serializedVersion: 2
+        x: 1904
+        y: 114
+        width: 12
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 07fbfd244845b5990800000000000000
+      internalID: -7396225035991531664
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_25
+      rect:
+        serializedVersion: 2
+        x: 1631
+        y: 82
+        width: 13
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: b435132237c0b1f20800000000000000
+      internalID: 3394320432788230987
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_26
+      rect:
+        serializedVersion: 2
+        x: 1655
+        y: 85
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 482c3a2f2fc85e480800000000000000
+      internalID: -8870528915955531132
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_27
+      rect:
+        serializedVersion: 2
+        x: 1732
+        y: 82
+        width: 7
+        height: 9
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6f5f23de291fb21a0800000000000000
+      internalID: -6833102396257536522
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_28
+      rect:
+        serializedVersion: 2
+        x: 1852
+        y: 73
+        width: 11
+        height: 12
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6e1d35cb573524150800000000000000
+      internalID: 5855334230670954982
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy 3D Smart vs Clever Text_29
+      rect:
+        serializedVersion: 2
+        x: 1850
+        y: 42
+        width: 9
+        height: 16
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 530afa9f1598a2c00800000000000000
+      internalID: 876664062651375669
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Glossy 3D Smart vs Clever Text_0: -5482776228219064517
+      Glossy 3D Smart vs Clever Text_1: -3695396695970158765
+      Glossy 3D Smart vs Clever Text_10: -3651181582081678538
+      Glossy 3D Smart vs Clever Text_11: -7299828898400837269
+      Glossy 3D Smart vs Clever Text_12: 8681607735756998243
+      Glossy 3D Smart vs Clever Text_13: 7706204514076774158
+      Glossy 3D Smart vs Clever Text_14: 8707708607919004673
+      Glossy 3D Smart vs Clever Text_15: 8642178118434961998
+      Glossy 3D Smart vs Clever Text_16: -8025310959693196331
+      Glossy 3D Smart vs Clever Text_17: 2866994028080882281
+      Glossy 3D Smart vs Clever Text_18: -2252662730195078846
+      Glossy 3D Smart vs Clever Text_19: 6552926895627655034
+      Glossy 3D Smart vs Clever Text_2: -4134240207737251000
+      Glossy 3D Smart vs Clever Text_20: -5811080611332854579
+      Glossy 3D Smart vs Clever Text_21: 6300320162866479035
+      Glossy 3D Smart vs Clever Text_22: -2742499628078705566
+      Glossy 3D Smart vs Clever Text_23: -4624972773579532392
+      Glossy 3D Smart vs Clever Text_24: -7396225035991531664
+      Glossy 3D Smart vs Clever Text_25: 3394320432788230987
+      Glossy 3D Smart vs Clever Text_26: -8870528915955531132
+      Glossy 3D Smart vs Clever Text_27: -6833102396257536522
+      Glossy 3D Smart vs Clever Text_28: 5855334230670954982
+      Glossy 3D Smart vs Clever Text_29: 876664062651375669
+      Glossy 3D Smart vs Clever Text_3: -8935769276499575821
+      Glossy 3D Smart vs Clever Text_4: 2689315334776912422
+      Glossy 3D Smart vs Clever Text_5: 6641448482810273625
+      Glossy 3D Smart vs Clever Text_6: 6175380043786019734
+      Glossy 3D Smart vs Clever Text_7: 8130222282465464931
+      Glossy 3D Smart vs Clever Text_8: 5986071263211639905
+      Glossy 3D Smart vs Clever Text_9: -7454377466551243840
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
