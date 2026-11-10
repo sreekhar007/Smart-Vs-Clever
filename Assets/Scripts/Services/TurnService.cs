@@ -53,6 +53,15 @@ namespace CleverVsSmart.Services
             StartTurn();
         }
 
+        public void SetDirectState(PlayerId player, float remainingTime, bool isActive)
+        {
+            CurrentPlayer = player;
+            RemainingTurnTime = remainingTime;
+            IsTurnActive = isActive;
+            OnTurnStarted?.Invoke(CurrentPlayer);
+            OnTurnTimerUpdated?.Invoke(RemainingTurnTime, TotalTurnDuration);
+        }
+
         public void Tick(float deltaTime)
         {
             if (!IsTurnActive) return;

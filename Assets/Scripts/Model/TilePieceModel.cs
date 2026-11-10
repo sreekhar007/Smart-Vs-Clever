@@ -29,5 +29,10 @@ namespace CleverVsSmart.Model
             }
             Orientation = (TileOrientation)current;
         }
+
+        public void SetOrientationDirect(TileOrientation orientation)
+        {
+            Orientation = orientation;
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using CleverVsSmart.Core.Enums;
 using CleverVsSmart.Core.Interfaces;
@@ -69,6 +69,14 @@ namespace CleverVsSmart.Services
             OnScoreChanged?.Invoke(PlayerId.Clever, 0, 0);
             OnMultiplierChanged?.Invoke(PlayerId.Smart, 1);
             OnMultiplierChanged?.Invoke(PlayerId.Clever, 1);
+        }
+
+        public void SetDirectState(PlayerId player, int score, int multiplier)
+        {
+            _scores[player] = score;
+            _multipliers[player] = multiplier;
+            OnScoreChanged?.Invoke(player, score, 0);
+            OnMultiplierChanged?.Invoke(player, multiplier);
         }
     }
 }

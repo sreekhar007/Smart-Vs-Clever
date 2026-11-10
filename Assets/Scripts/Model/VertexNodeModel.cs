@@ -1,4 +1,4 @@
-﻿using CleverVsSmart.Core.Enums;
+using CleverVsSmart.Core.Enums;
 using CleverVsSmart.Core.Interfaces;
 
 namespace CleverVsSmart.Model
@@ -23,6 +23,13 @@ namespace CleverVsSmart.Model
         public void SetClosedSquare(bool closed)
         {
             IsClosedSquare = closed;
+        }
+
+        public void SetDirectState(TokenType token, VertexState state, bool isClosed)
+        {
+            CurrentToken = token;
+            State = state;
+            IsClosedSquare = isClosed;
         }
 
         public int Reveal()

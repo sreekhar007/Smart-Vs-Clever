@@ -14,10 +14,16 @@ namespace CleverVsSmart.Networking
 {
     public enum NetworkMessageType : byte
     {
-        SceneTransition = 0x01,
-        MatchSeed = 0x02,
-        TileMove = 0x03,
-        KeepAlive = 0x04
+        SceneTransition          = 0x01, // Host -> Client: Load MainGameesceeen
+        MatchSeed                = 0x02, // Host -> Client: Initial match seed
+        ClientReady              = 0x03, // Client -> Host: Scene loaded & ready for seed/snapshot
+        TileMoveRequest          = 0x04, // Client -> Host: Request tile rotation
+        AuthoritativeMove        = 0x05, // Host -> Client: Authoritative move confirmation & state delta
+        FullBoardSnapshot        = 0x06, // Host -> Client: Complete packed board state
+        Ping                     = 0x07, // Host <-> Client: RTT latency measurement
+        Pong                     = 0x08, // Host <-> Client: Echo timestamp
+        ReconnectionRequest      = 0x09, // Client -> Host: Rejoining player handshake
+        OpponentConnectionStatus = 0x0A  // Host <-> Client: Reconnecting overlay & grace countdown
     }
 
     /// <summary>
@@ -41,11 +47,16 @@ namespace CleverVsSmart.Networking
         public bool IsConnected { get; private set; }
         public bool IsListening { get; private set; }
 
+        public int CurrentPingMs { get; private set; } = 0;
+        private float _pingTimer = 0f;
+        private const float PingInterval = 2.0f;
+
         public event Action OnServicesReady;
         public event Action<string> OnStatusChanged;
         public event Action<string> OnError;
         public event Action OnPeerConnected;
         public event Action OnPeerDisconnected;
+        public event Action<int> OnPingUpdated;
         public event Action<NetworkMessageType, DataStreamReader> OnDataReceived;
 
         private void Awake()
@@ -86,6 +97,20 @@ namespace CleverVsSmart.Networking
                 }
             }
 
+            // Continuous Ping Heartbeat
+            if (IsConnected && PeerConnection.IsCreated)
+            {
+                _pingTimer -= Time.deltaTime;
+                if (_pingTimer <= 0f)
+                {
+                    _pingTimer = PingInterval;
+                    SendPacket(NetworkMessageType.Ping, writer =>
+                    {
+                        writer.WriteFloat(Time.realtimeSinceStartup);
+                    });
+                }
+            }
+
             // Process network events on connection
             if (PeerConnection.IsCreated)
             {
@@ -104,7 +129,26 @@ namespace CleverVsSmart.Networking
                     {
                         byte msgTypeByte = stream.ReadByte();
                         var msgType = (NetworkMessageType)msgTypeByte;
-                        OnDataReceived?.Invoke(msgType, stream);
+
+                        if (msgType == NetworkMessageType.Ping)
+                        {
+                            float sendTime = stream.ReadFloat();
+                            SendPacket(NetworkMessageType.Pong, writer =>
+                            {
+                                writer.WriteFloat(sendTime);
+                            });
+                        }
+                        else if (msgType == NetworkMessageType.Pong)
+                        {
+                            float sendTime = stream.ReadFloat();
+                            float rtt = Time.realtimeSinceStartup - sendTime;
+                            CurrentPingMs = Mathf.RoundToInt(Mathf.Max(1f, rtt * 1000f));
+                            OnPingUpdated?.Invoke(CurrentPingMs);
+                        }
+                        else
+                        {
+                            OnDataReceived?.Invoke(msgType, stream);
+                        }
                     }
                     else if (cmd == NetworkEvent.Type.Disconnect)
                     {

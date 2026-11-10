@@ -110,6 +110,10 @@ namespace CleverVsSmart.Presentation
             {
                 StartNewMatch();
             }
+            else if (NetworkMatchController.Instance != null && NetworkMatchController.Instance.CurrentMatchSeed != -1)
+            {
+                StartNewMatch(NetworkMatchController.Instance.CurrentMatchSeed);
+            }
         }
 
         private void Update()
@@ -280,6 +284,11 @@ namespace CleverVsSmart.Presentation
                 celebrationPresenter = GetComponent<PowerupCelebrationPresenter>() ?? gameObject.AddComponent<PowerupCelebrationPresenter>();
             }
 
+            if (GetComponent<CleverVsSmart.Presentation.UI.MultiplayerReconnectionOverlay>() == null)
+            {
+                gameObject.AddComponent<CleverVsSmart.Presentation.UI.MultiplayerReconnectionOverlay>();
+            }
+
             // Setup Network Session (Online or Pass & Play)
             bool isOnline = ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected;
             if (isOnline)
@@ -292,6 +301,7 @@ namespace CleverVsSmart.Presentation
                 }
                 NetworkSession = new OnlineMultiplayerSession(netController);
                 NetworkSession.OnRemoteMoveReceived += HandleRemoteNetworkMove;
+                netController.OnBoardSnapshotRestored += HandleBoardSnapshotRestored;
                 Debug.Log($"[GameManager] Online Multiplayer Session linked! Role: {NetworkSession.LocalPlayerId}");
             }
             else
@@ -401,9 +411,9 @@ namespace CleverVsSmart.Presentation
             if (boardGridView == null) return;
 
             // 1. Move Lock / Anti-Spam Check: block if move is already executing or player already moved
-            if (isMoveInProgress || hasMovedThisTurn)
+            if (isMoveInProgress || hasMovedThisTurn || (NetworkMatchController.Instance != null && NetworkMatchController.Instance.IsWaitingForHostAck))
             {
-                Debug.Log($"<color=#FFAA00>[GameManager] Move blocked: Exactly 1 move per turn allowed! Waiting for turn transition.</color>");
+                Debug.Log($"<color=#FFAA00>[GameManager] Move blocked: Move in progress or waiting for Host confirmation!</color>");
                 return;
             }
 
@@ -542,7 +552,8 @@ namespace CleverVsSmart.Presentation
             if (isOnline)
             {
                 PlayerId localId = NetworkSession.LocalPlayerId;
-                bool canLocalPlayerMove = (localId == activePlayer) && !isMoveInProgress && !hasMovedThisTurn;
+                bool isWaitingForAck = NetworkMatchController.Instance != null && NetworkMatchController.Instance.IsWaitingForHostAck;
+                bool canLocalPlayerMove = (localId == activePlayer) && !isMoveInProgress && !hasMovedThisTurn && !isWaitingForAck;
 
                 SetButtonInteractable(rotateClockwiseBtn, canLocalPlayerMove);
                 SetButtonInteractable(rotateCounterClockwiseBtn, canLocalPlayerMove);
@@ -777,6 +788,18 @@ namespace CleverVsSmart.Presentation
             }
         }
 
+        private void HandleBoardSnapshotRestored()
+        {
+            hasMovedThisTurn = false;
+            isMoveInProgress = false;
+            UpdateRotationButtonStates();
+            if (boardGridView != null && boardGridView.SelectedTile == null)
+            {
+                boardGridView.SelectTile(2, 2);
+            }
+            Debug.Log("[GameManager] Board snapshot applied. UI and selection re-synchronized!");
+        }
+
         private void OnDestroy()
         {
             if (TurnService != null)
@@ -790,6 +813,10 @@ namespace CleverVsSmart.Presentation
             if (Context != null)
             {
                 Context.OnBonusTurnGranted -= HandleBonusTurnGranted;
+            }
+            if (NetworkMatchController.Instance != null)
+            {
+                NetworkMatchController.Instance.OnBoardSnapshotRestored -= HandleBoardSnapshotRestored;
             }
             if (Instance == this) Instance = null;
         }

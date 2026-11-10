@@ -304,6 +304,8 @@ namespace CleverVsSmart.Presentation
             // Bind to model events (unsubscribe first to avoid duplicate listeners)
             model.OnBoardInitialized -= HandleBoardInitialized;
             model.OnBoardInitialized += HandleBoardInitialized;
+            model.OnBoardStateRestored -= HandleBoardStateRestored;
+            model.OnBoardStateRestored += HandleBoardStateRestored;
             model.OnTileRotated -= HandleTileRotatedInModel;
             model.OnTileRotated += HandleTileRotatedInModel;
             model.OnVertexStateChanged -= HandleVertexStateChangedInModel;
@@ -313,6 +315,31 @@ namespace CleverVsSmart.Presentation
         private void HandleBoardInitialized()
         {
             RefreshTileViewsFromModel();
+        }
+
+        private void HandleBoardStateRestored()
+        {
+            RefreshAllFromModel();
+        }
+
+        public void RefreshAllFromModel()
+        {
+            if (_boundModel == null) return;
+            RefreshTileViewsFromModel();
+
+            // Refresh all 25 vertex views
+            for (int u = 0; u < GridBoardModel.VertWidth; u++)
+            {
+                for (int v = 0; v < GridBoardModel.VertHeight; v++)
+                {
+                    var vertModel = _boundModel.GetVertex(u, v);
+                    var vertView = _vertexViews != null ? _vertexViews[u, v] : null;
+                    if (vertModel != null && vertView != null)
+                    {
+                        vertView.RevealToken(vertModel.CurrentToken, vertModel.State);
+                    }
+                }
+            }
         }
 
         public void RefreshTileViewsFromModel()

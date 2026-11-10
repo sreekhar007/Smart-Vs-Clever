@@ -24,6 +24,7 @@ namespace CleverVsSmart.Model
         public event Action<int, int, TileOrientation, RotationDirection> OnTileRotated;
         public event Action<int, int, TokenType, VertexState, int> OnVertexStateChanged;
         public event Action OnBoardInitialized;
+        public event Action OnBoardStateRestored;
 
         public GridBoardModel()
         {
@@ -120,6 +121,27 @@ namespace CleverVsSmart.Model
                 }
             }
             return count;
+        }
+
+        public void SetTileOrientationDirect(int x, int y, TileOrientation orientation)
+        {
+            if (x >= 0 && x < Width && y >= 0 && y < Height)
+            {
+                _tiles[x, y]?.SetOrientationDirect(orientation);
+            }
+        }
+
+        public void SetVertexDirect(int u, int v, TokenType token, VertexState state, bool isClosedSquare)
+        {
+            if (u >= 0 && u < VertWidth && v >= 0 && v < VertHeight)
+            {
+                _vertices[u, v]?.SetDirectState(token, state, isClosedSquare);
+            }
+        }
+
+        public void TriggerBoardStateRestored()
+        {
+            OnBoardStateRestored?.Invoke();
         }
     }
 }
