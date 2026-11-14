@@ -1,0 +1,58 @@
+﻿# Standard Unity .gitignore
+
+# Unity Generated folders
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/[Aa]ssets/Plugins/Editor/JetBrains*
+
+# Android Builds, Keystores, Mappings & Backups
+*.aab
+*.apk
+*.keystore
+*.jks
+*_mapping.txt
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+.utmp/
+*.unitypackage
+
+# Visual Studio / MonoDevelop / Rider generated
+.vsconfig
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+.vs/
+.idea/
+.gradle/
+ExportedObj/
+.consulo/
+CrashReports/
+
+# OS generated
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Scratch / local agent artifacts
+/scratch/

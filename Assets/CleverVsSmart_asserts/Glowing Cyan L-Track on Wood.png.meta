@@ -1,0 +1,626 @@
+fileFormatVersion: 2
+guid: 0c9af2281b44f1445908e09b94b7583e
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -8026639608641010632
+    second: Glowing Cyan L-Track on Wood_0
+  - first:
+      213: -4810926438388599874
+    second: Glowing Cyan L-Track on Wood_1
+  - first:
+      213: -273273289089990340
+    second: Glowing Cyan L-Track on Wood_2
+  - first:
+      213: 7098079146716428383
+    second: Glowing Cyan L-Track on Wood_3
+  - first:
+      213: -5243093514866508324
+    second: Glowing Cyan L-Track on Wood_4
+  - first:
+      213: -8528916034676525817
+    second: Glowing Cyan L-Track on Wood_5
+  - first:
+      213: -8514506407012351483
+    second: Glowing Cyan L-Track on Wood_6
+  - first:
+      213: -6323528534382398120
+    second: Glowing Cyan L-Track on Wood_7
+  - first:
+      213: 6085350729755731081
+    second: Glowing Cyan L-Track on Wood_8
+  - first:
+      213: 1048765834653658404
+    second: Glowing Cyan L-Track on Wood_9
+  - first:
+      213: -477266689734160064
+    second: Glowing Cyan L-Track on Wood_10
+  - first:
+      213: -6475697938004573371
+    second: Glowing Cyan L-Track on Wood_11
+  - first:
+      213: 2705908188139697582
+    second: Glowing Cyan L-Track on Wood_12
+  - first:
+      213: 8614491851395136175
+    second: Glowing Cyan L-Track on Wood_13
+  - first:
+      213: 4988313817782744565
+    second: Glowing Cyan L-Track on Wood_14
+  - first:
+      213: 6059892501256298867
+    second: Glowing Cyan L-Track on Wood_15
+  - first:
+      213: 3336989476414678649
+    second: Glowing Cyan L-Track on Wood_16
+  - first:
+      213: 2662313800269227558
+    second: Glowing Cyan L-Track on Wood_17
+  - first:
+      213: -926724551085079043
+    second: Glowing Cyan L-Track on Wood_18
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_0
+      rect:
+        serializedVersion: 2
+        x: 104
+        y: 114
+        width: 1034
+        height: 1033
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 8344fda8dc5ab9090800000000000000
+      internalID: -8026639608641010632
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_1
+      rect:
+        serializedVersion: 2
+        x: 246
+        y: 1173
+        width: 12
+        height: 29
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: eb3ff47c4e72c3db0800000000000000
+      internalID: -4810926438388599874
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_2
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 95
+        width: 6
+        height: 19
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c3140353463253cf0800000000000000
+      internalID: -273273289089990340
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_3
+      rect:
+        serializedVersion: 2
+        x: 15
+        y: 101
+        width: 20
+        height: 34
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: f58f3af6061718260800000000000000
+      internalID: 7098079146716428383
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_4
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 55
+        width: 5
+        height: 18
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: cdd3a323a3acc37b0800000000000000
+      internalID: -5243093514866508324
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_5
+      rect:
+        serializedVersion: 2
+        x: 281
+        y: 71
+        width: 7
+        height: 11
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 705f8f9fd0433a980800000000000000
+      internalID: -8528916034676525817
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_6
+      rect:
+        serializedVersion: 2
+        x: 338
+        y: 63
+        width: 11
+        height: 9
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 502cd3cd88566d980800000000000000
+      internalID: -8514506407012351483
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_7
+      rect:
+        serializedVersion: 2
+        x: 838
+        y: 71
+        width: 9
+        height: 9
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 855371d2d405e38a0800000000000000
+      internalID: -6323528534382398120
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_8
+      rect:
+        serializedVersion: 2
+        x: 932
+        y: 63
+        width: 27
+        height: 18
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98421c44f32837450800000000000000
+      internalID: 6085350729755731081
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_9
+      rect:
+        serializedVersion: 2
+        x: 1131
+        y: 71
+        width: 12
+        height: 10
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 42de81358f6fd8e00800000000000000
+      internalID: 1048765834653658404
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_10
+      rect:
+        serializedVersion: 2
+        x: 249
+        y: 39
+        width: 11
+        height: 10
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 041d44f69786069f0800000000000000
+      internalID: -477266689734160064
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_11
+      rect:
+        serializedVersion: 2
+        x: 265
+        y: 24
+        width: 23
+        height: 16
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 543028cf803b126a0800000000000000
+      internalID: -6475697938004573371
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_12
+      rect:
+        serializedVersion: 2
+        x: 279
+        y: 37
+        width: 7
+        height: 16
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: ea533ec19215d8520800000000000000
+      internalID: 2705908188139697582
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_13
+      rect:
+        serializedVersion: 2
+        x: 410
+        y: 39
+        width: 7
+        height: 10
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: faa77e282b2dc8770800000000000000
+      internalID: 8614491851395136175
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_14
+      rect:
+        serializedVersion: 2
+        x: 647
+        y: 21
+        width: 23
+        height: 28
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 5f5fc11fcfc0a3540800000000000000
+      internalID: 4988313817782744565
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_15
+      rect:
+        serializedVersion: 2
+        x: 329
+        y: 31
+        width: 8
+        height: 7
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 3716f6a8f10191450800000000000000
+      internalID: 6059892501256298867
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_16
+      rect:
+        serializedVersion: 2
+        x: 344
+        y: 25
+        width: 9
+        height: 9
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 976e9e8af3e5f4e20800000000000000
+      internalID: 3336989476414678649
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_17
+      rect:
+        serializedVersion: 2
+        x: 555
+        y: 25
+        width: 11
+        height: 8
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 626eaa9bb4072f420800000000000000
+      internalID: 2662313800269227558
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glowing Cyan L-Track on Wood_18
+      rect:
+        serializedVersion: 2
+        x: 619
+        y: 25
+        width: 7
+        height: 8
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: df5c0f74eec9323f0800000000000000
+      internalID: -926724551085079043
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: f2706192fa253d6428e8ee2fb29a3418
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Glowing Cyan L-Track on Wood_0: -8026639608641010632
+      Glowing Cyan L-Track on Wood_1: -4810926438388599874
+      Glowing Cyan L-Track on Wood_10: -477266689734160064
+      Glowing Cyan L-Track on Wood_11: -6475697938004573371
+      Glowing Cyan L-Track on Wood_12: 2705908188139697582
+      Glowing Cyan L-Track on Wood_13: 8614491851395136175
+      Glowing Cyan L-Track on Wood_14: 4988313817782744565
+      Glowing Cyan L-Track on Wood_15: 6059892501256298867
+      Glowing Cyan L-Track on Wood_16: 3336989476414678649
+      Glowing Cyan L-Track on Wood_17: 2662313800269227558
+      Glowing Cyan L-Track on Wood_18: -926724551085079043
+      Glowing Cyan L-Track on Wood_2: -273273289089990340
+      Glowing Cyan L-Track on Wood_3: 7098079146716428383
+      Glowing Cyan L-Track on Wood_4: -5243093514866508324
+      Glowing Cyan L-Track on Wood_5: -8528916034676525817
+      Glowing Cyan L-Track on Wood_6: -8514506407012351483
+      Glowing Cyan L-Track on Wood_7: -6323528534382398120
+      Glowing Cyan L-Track on Wood_8: 6085350729755731081
+      Glowing Cyan L-Track on Wood_9: 1048765834653658404
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

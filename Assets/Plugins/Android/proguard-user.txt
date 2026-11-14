@@ -1,0 +1,16 @@
+﻿# ProGuard / R8 Keep Rules for CleverVsSmart
+# Keep Google Play Games Services & Bridge classes used via JNI/Reflection
+
+-keep class com.google.android.gms.games.** { *; }
+-keep interface com.google.android.gms.games.** { *; }
+-keep class com.google.games.bridge.** { *; }
+-keep interface com.google.games.bridge.** { *; }
+-keep class com.google.android.gms.common.** { *; }
+-keep class com.google.android.gms.tasks.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+-keep class com.google.android.gms.signin.** { *; }
+-keep class com.google.android.gms.nearby.** { *; }
+
+-dontwarn com.google.android.gms.games.**
+-dontwarn com.google.games.bridge.**
+-dontwarn com.google.android.gms.**

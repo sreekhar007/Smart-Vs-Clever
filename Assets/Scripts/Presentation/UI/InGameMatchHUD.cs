@@ -1,0 +1,1164 @@
+using System.Collections;
+using CleverVsSmart.Core.Enums;
+using CleverVsSmart.Model;
+using CleverVsSmart.Services;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace CleverVsSmart.Presentation.UI
+{
+    /// <summary>
+    /// Displays a sleek, non-intrusive mobile HUD showing:
+    /// 1. Top-Left: Player 1 (Smart) live score, turn timer pill, and 2X multiplier badge
+    /// 2. Top-Right: Player 2 (Clever) live score, turn timer pill, and 2X multiplier badge
+    /// 3. Top-Center Capsule: 5:00 Match countdown timer, remaining mystery boosts counter, and claimed tiles progress
+    /// 4. Center Persistent Banner: Active Bonus Moves tracker that stays on screen during bonus streak until turn ends.
+    /// 5. Animated floating delta and boost notifications
+    /// Built cleanly with 0 raw emojis to prevent square missing-glyph boxes (□).
+    /// </summary>
+    public class InGameMatchHUD : MonoBehaviour
+    {
+        public static InGameMatchHUD Instance { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void InitSceneHook()
+        {
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            CheckAndBootstrap(SceneManager.GetActiveScene());
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            CheckAndBootstrap(scene);
+        }
+
+        private static void CheckAndBootstrap(Scene scene)
+        {
+            if (scene.name == "MainGameesceeen" || scene.name == "MainGameScene")
+            {
+                if (FindFirstObjectByType<InGameMatchHUD>() == null)
+                {
+                    var go = new GameObject("[InGameMatchHUD]");
+                    go.AddComponent<InGameMatchHUD>();
+                    Debug.Log("[InGameMatchHUD] Auto-bootstrapped in MainGameesceeen!");
+                }
+            }
+        }
+
+        private Canvas _canvas;
+        private CanvasScaler _scaler;
+
+        // Smart (P1) UI - Anchored Top-Left
+        private TextMeshProUGUI _smartScoreText;
+        private GameObject _smartTurnBadge;
+        private TextMeshProUGUI _smartTurnText;
+        private GameObject _smartMultBadge;
+        private RectTransform _smartCardRect;
+
+        // Clever (P2) UI - Anchored Top-Right
+        private TextMeshProUGUI _cleverScoreText;
+        private GameObject _cleverTurnBadge;
+        private TextMeshProUGUI _cleverTurnText;
+        private GameObject _cleverMultBadge;
+        private RectTransform _cleverCardRect;
+
+        // Top-Center Status Capsule
+        private TextMeshProUGUI _matchTimerText;
+        private TextMeshProUGUI _boostsCountText;
+        private TextMeshProUGUI _boardProgressText;
+
+        // Token Radar Capsule (Coins, Gems, Stars, Traps)
+        private GameObject _radarCapsuleGo;
+        private TextMeshProUGUI _coinRadarText;
+        private TextMeshProUGUI _gemRadarText;
+        private TextMeshProUGUI _starRadarText;
+        private TextMeshProUGUI _trapRadarText;
+
+        // Big Center Turn Timer Banner
+        private GameObject _centerTurnBannerGo;
+        private TextMeshProUGUI _centerTurnBannerText;
+        private Image _centerTurnBannerBg;
+        private Outline _centerTurnBannerOutline;
+
+        // Active Bonus Moves Tracker Banner (Persists on screen during bonus streak until turn ends)
+        private GameObject _activeBonusBanner;
+        private TextMeshProUGUI _activeBonusText;
+        private Outline _activeBonusOutline;
+        private Image _activeBonusPillBg;
+        private TextMeshProUGUI _activeBonusPillText;
+        private bool _isBonusStreakActive = false;
+        private Coroutine _bonusBannerPulseRoutine;
+
+        // Floating notifications
+        private TextMeshProUGUI _floatingDeltaText;
+        private Coroutine _floatingDeltaRoutine;
+        private TextMeshProUGUI _floatingBoostText;
+        private Coroutine _floatingBoostRoutine;
+
+        private void Awake()
+        {
+            if (Instance == null)
+            {
+                Instance = this;
+            }
+            else if (Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            BuildHUDCanvas();
+        }
+
+        private void Start()
+        {
+            SubscribeToGameEvents();
+            RefreshAll();
+        }
+
+        private void Update()
+        {
+            if (GameManager.Instance == null) return;
+
+            // 1. Live Turn Timer Countdown
+            var turn = GameManager.Instance.TurnService;
+            if (turn != null && turn.IsTurnActive)
+            {
+                int sec = Mathf.CeilToInt(turn.RemainingTurnTime);
+                int moves = turn.RemainingMoves;
+                bool isSmart = turn.CurrentPlayer == PlayerId.Smart;
+
+                string badgeStr = moves > 1 ? $"{moves} MOVES! ({sec}s)" : $"YOUR TURN ({sec}s)";
+                if (isSmart)
+                {
+                    if (_smartTurnText != null) _smartTurnText.text = badgeStr;
+                }
+                else
+                {
+                    if (_cleverTurnText != null) _cleverTurnText.text = badgeStr;
+                }
+
+                if (_centerTurnBannerText != null)
+                {
+                    string pName = isSmart ? "SMART (P1)" : "CLEVER (P2)";
+                    string mStr = moves > 1 ? $"  •  {moves} MOVES" : "";
+                    _centerTurnBannerText.text = $"{pName}'S TURN  •  {sec}s{mStr}";
+                }
+            }
+
+            // 2. Live Match Timer Countdown
+            var ctx = GameManager.Instance.Context;
+            if (ctx != null)
+            {
+                HandleMatchTimerUpdated(ctx.RemainingMatchTime);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeFromGameEvents();
+            if (Instance == this) Instance = null;
+        }
+
+        public void SubscribeToGameEvents()
+        {
+            if (GameManager.Instance == null) return;
+
+            var scoreService = GameManager.Instance.ScoreService;
+            if (scoreService != null)
+            {
+                scoreService.OnScoreChanged += HandleScoreChanged;
+                scoreService.OnMultiplierChanged += HandleMultiplierChanged;
+            }
+
+            var turnService = GameManager.Instance.TurnService;
+            if (turnService != null)
+            {
+                turnService.OnTurnStarted += HandleTurnStarted;
+                turnService.OnTurnEnded += HandleTurnEnded;
+                turnService.OnTurnTimerUpdated += HandleTurnTimerUpdated;
+                turnService.OnRemainingMovesChanged += HandleRemainingMovesChanged;
+            }
+
+            var gridModel = GameManager.Instance.GridModel;
+            if (gridModel != null)
+            {
+                gridModel.OnVertexStateChanged += HandleVertexStateChanged;
+                gridModel.OnTileBoostDiscovered += HandleTileBoostDiscovered;
+            }
+
+            var context = GameManager.Instance.Context;
+            if (context != null)
+            {
+                context.OnMatchTimerUpdated += HandleMatchTimerUpdated;
+                context.OnBonusTurnGranted += HandleBonusTurnGranted;
+            }
+        }
+
+        public void UnsubscribeFromGameEvents()
+        {
+            if (GameManager.Instance == null) return;
+
+            var scoreService = GameManager.Instance.ScoreService;
+            if (scoreService != null)
+            {
+                scoreService.OnScoreChanged -= HandleScoreChanged;
+                scoreService.OnMultiplierChanged -= HandleMultiplierChanged;
+            }
+
+            var turnService = GameManager.Instance.TurnService;
+            if (turnService != null)
+            {
+                turnService.OnTurnStarted -= HandleTurnStarted;
+                turnService.OnTurnEnded -= HandleTurnEnded;
+                turnService.OnTurnTimerUpdated -= HandleTurnTimerUpdated;
+                turnService.OnRemainingMovesChanged -= HandleRemainingMovesChanged;
+            }
+
+            var gridModel = GameManager.Instance.GridModel;
+            if (gridModel != null)
+            {
+                gridModel.OnVertexStateChanged -= HandleVertexStateChanged;
+                gridModel.OnTileBoostDiscovered -= HandleTileBoostDiscovered;
+            }
+
+            var context = GameManager.Instance.Context;
+            if (context != null)
+            {
+                context.OnMatchTimerUpdated -= HandleMatchTimerUpdated;
+                context.OnBonusTurnGranted -= HandleBonusTurnGranted;
+            }
+        }
+
+        public void RefreshAll()
+        {
+            if (GameManager.Instance == null) return;
+
+            var scoreService = GameManager.Instance.ScoreService;
+            if (scoreService != null)
+            {
+                int smartScore = scoreService.GetScore(PlayerId.Smart);
+                int cleverScore = scoreService.GetScore(PlayerId.Clever);
+                if (_smartScoreText != null) _smartScoreText.text = smartScore.ToString();
+                if (_cleverScoreText != null) _cleverScoreText.text = cleverScore.ToString();
+
+                int smartMult = scoreService.GetMultiplier(PlayerId.Smart);
+                int cleverMult = scoreService.GetMultiplier(PlayerId.Clever);
+                if (_smartMultBadge != null) _smartMultBadge.SetActive(smartMult > 1);
+                if (_cleverMultBadge != null) _cleverMultBadge.SetActive(cleverMult > 1);
+            }
+
+            var context = GameManager.Instance.Context;
+            if (context != null)
+            {
+                HandleMatchTimerUpdated(context.RemainingMatchTime);
+            }
+
+            var turnService = GameManager.Instance.TurnService;
+            if (turnService != null)
+            {
+                SetTurnIndicator(turnService.CurrentPlayer);
+                UpdateTurnBadges();
+                if (turnService.RemainingMoves > 1)
+                {
+                    _isBonusStreakActive = true;
+                }
+                UpdateActiveBonusBanner();
+            }
+
+            RefreshBoardTokens();
+            RefreshBoostsCount();
+            RefreshRadarCounts();
+        }
+
+        private void RefreshBoardTokens()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.GridModel == null) return;
+
+            var grid = GameManager.Instance.GridModel;
+            int revealedCount = grid.CountTotalRevealedVertices();
+            int totalVertices = GridBoardModel.VertWidth * GridBoardModel.VertHeight;
+
+            if (_boardProgressText != null)
+            {
+                _boardProgressText.text = $"TILES: {revealedCount}/{totalVertices}";
+            }
+        }
+
+        private void HandleScoreChanged(PlayerId player, int newScore, int delta)
+        {
+            if (player == PlayerId.Smart)
+            {
+                if (_smartScoreText != null)
+                {
+                    _smartScoreText.text = newScore.ToString();
+                    StartCoroutine(PunchRectRoutine(_smartCardRect));
+                }
+            }
+            else
+            {
+                if (_cleverScoreText != null)
+                {
+                    _cleverScoreText.text = newScore.ToString();
+                    StartCoroutine(PunchRectRoutine(_cleverCardRect));
+                }
+            }
+
+            if (delta != 0)
+            {
+                ShowFloatingDelta(player, delta);
+            }
+
+            RefreshBoardTokens();
+        }
+
+        private void HandleMultiplierChanged(PlayerId player, int newMultiplier)
+        {
+            if (player == PlayerId.Smart)
+            {
+                if (_smartMultBadge != null) _smartMultBadge.SetActive(newMultiplier > 1);
+            }
+            else
+            {
+                if (_cleverMultBadge != null) _cleverMultBadge.SetActive(newMultiplier > 1);
+            }
+        }
+
+        private void HandleTurnStarted(PlayerId player)
+        {
+            _isBonusStreakActive = false;
+            SetTurnIndicator(player);
+            UpdateTurnBadges();
+            UpdateActiveBonusBanner();
+        }
+
+        private void HandleTurnEnded(PlayerId player)
+        {
+            _isBonusStreakActive = false;
+            UpdateActiveBonusBanner();
+        }
+
+        private void HandleTurnTimerUpdated(float remaining, float total)
+        {
+            UpdateTurnBadges();
+            if (_isBonusStreakActive)
+            {
+                UpdateActiveBonusBanner();
+            }
+        }
+
+        private void HandleRemainingMovesChanged(int remainingMoves)
+        {
+            if (remainingMoves > 1)
+            {
+                _isBonusStreakActive = true;
+            }
+            else if (remainingMoves <= 0)
+            {
+                _isBonusStreakActive = false;
+            }
+            UpdateTurnBadges();
+            UpdateActiveBonusBanner();
+        }
+
+        private void HandleBonusTurnGranted(PlayerId player, int newSquaresCount)
+        {
+            _isBonusStreakActive = true;
+            UpdateTurnBadges();
+            UpdateActiveBonusBanner(triggerBounce: true);
+        }
+
+        private void UpdateTurnBadges()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.TurnService == null) return;
+
+            var turn = GameManager.Instance.TurnService;
+            int sec = Mathf.CeilToInt(turn.RemainingTurnTime);
+            int moves = turn.RemainingMoves;
+
+            string badgeStr = moves > 1 ? $"{moves} MOVES! ({sec}s)" : $"YOUR TURN ({sec}s)";
+
+            if (turn.CurrentPlayer == PlayerId.Smart)
+            {
+                if (_smartTurnText != null) _smartTurnText.text = badgeStr;
+            }
+            else
+            {
+                if (_cleverTurnText != null) _cleverTurnText.text = badgeStr;
+            }
+        }
+
+        private void HandleMatchTimerUpdated(float remainingSec)
+        {
+            if (_matchTimerText == null) return;
+
+            int minutes = Mathf.FloorToInt(remainingSec / 60f);
+            int seconds = Mathf.FloorToInt(remainingSec % 60f);
+            _matchTimerText.text = $"TIME: {minutes:00}:{seconds:00}";
+
+            if (remainingSec <= 30f)
+            {
+                _matchTimerText.color = (Mathf.Repeat(Time.time * 2f, 1f) > 0.5f) ? new Color(1f, 0.25f, 0.25f) : new Color(1f, 0.85f, 0.2f);
+            }
+            else
+            {
+                _matchTimerText.color = new Color(1f, 0.88f, 0.35f);
+            }
+        }
+
+        private void RefreshBoostsCount()
+        {
+            if (GameManager.Instance?.GridModel != null && _boostsCountText != null)
+            {
+                int remaining = GameManager.Instance.GridModel.RemainingHiddenBoosts;
+                _boostsCountText.text = $"BOOSTS: {remaining}/{GridBoardModel.TotalInitialBoosts}";
+            }
+        }
+
+        private void HandleTileBoostDiscovered(int x, int y, int boostAmount, int remainingBoosts)
+        {
+            _isBonusStreakActive = true;
+            RefreshBoostsCount();
+            ShowFloatingBoost(boostAmount, remainingBoosts);
+            UpdateTurnBadges();
+            UpdateActiveBonusBanner(triggerBounce: true);
+        }
+
+        private void ShowFloatingBoost(int boostAmount, int remainingBoosts)
+        {
+            if (_floatingBoostText == null) return;
+            if (_floatingBoostRoutine != null) StopCoroutine(_floatingBoostRoutine);
+
+            _floatingBoostText.text = $"+{boostAmount} BONUS MOVES UNCOVERED! ({remainingBoosts}/15 Left)";
+            _floatingBoostText.color = new Color(0.12f, 1f, 0.88f, 1f);
+            _floatingBoostRoutine = StartCoroutine(FloatingBoostAnimation());
+        }
+
+        private IEnumerator FloatingBoostAnimation()
+        {
+            if (_floatingBoostText == null) yield break;
+
+            _floatingBoostText.gameObject.SetActive(true);
+            var rect = _floatingBoostText.rectTransform;
+            Vector2 startPos = new Vector2(0f, -56f);
+            Vector2 endPos = new Vector2(0f, -96f);
+
+            float elapsed = 0f;
+            float duration = 2.0f;
+            Color baseColor = _floatingBoostText.color;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+
+                rect.anchoredPosition = Vector2.Lerp(startPos, endPos, t);
+                float alpha = t > 0.7f ? Mathf.Lerp(1f, 0f, (t - 0.7f) / 0.3f) : 1f;
+                _floatingBoostText.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
+
+                yield return null;
+            }
+
+            _floatingBoostText.gameObject.SetActive(false);
+        }
+
+        public void RefreshRadarCounts()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.GridModel == null) return;
+            var grid = GameManager.Instance.GridModel;
+
+            int coins = grid.CountRemainingHiddenTokens(TokenType.PlusOne);
+            int gems = grid.CountRemainingHiddenTokens(TokenType.PlusTwo);
+            int stars = grid.CountRemainingHiddenTokens(TokenType.DoubleBonus);
+            int traps = grid.CountRemainingHiddenTokens(TokenType.SkullTrap);
+
+            if (_coinRadarText != null) _coinRadarText.text = $"+1 COIN: {coins}";
+            if (_gemRadarText != null) _gemRadarText.text = $"+2 GEM: {gems}";
+            if (_starRadarText != null) _starRadarText.text = $"2X STAR: {stars}";
+            if (_trapRadarText != null) _trapRadarText.text = $"TRAP: {traps}";
+        }
+
+        private void HandleVertexStateChanged(int u, int v, TokenType token, VertexState state, int pointDelta)
+        {
+            RefreshBoardTokens();
+            RefreshRadarCounts();
+        }
+
+        private void SetTurnIndicator(PlayerId activePlayer)
+        {
+            bool isSmart = activePlayer == PlayerId.Smart;
+            if (_smartTurnBadge != null) _smartTurnBadge.SetActive(isSmart);
+            if (_cleverTurnBadge != null) _cleverTurnBadge.SetActive(!isSmart);
+
+            if (_smartCardRect != null)
+            {
+                var bg = _smartCardRect.GetComponent<Image>();
+                if (bg != null) bg.color = isSmart ? new Color(0.10f, 0.24f, 0.44f, 0.95f) : new Color(0.06f, 0.12f, 0.22f, 0.65f);
+            }
+            if (_cleverCardRect != null)
+            {
+                var bg = _cleverCardRect.GetComponent<Image>();
+                if (bg != null) bg.color = !isSmart ? new Color(0.42f, 0.20f, 0.08f, 0.95f) : new Color(0.20f, 0.10f, 0.06f, 0.65f);
+            }
+
+            if (_centerTurnBannerBg != null)
+            {
+                _centerTurnBannerBg.color = isSmart ? new Color(0.08f, 0.25f, 0.45f, 0.92f) : new Color(0.45f, 0.2f, 0.08f, 0.92f);
+            }
+            if (_centerTurnBannerOutline != null)
+            {
+                _centerTurnBannerOutline.effectColor = isSmart ? new Color(0.2f, 0.85f, 1f, 0.85f) : new Color(1f, 0.6f, 0.15f, 0.85f);
+            }
+        }
+
+        private void ShowFloatingDelta(PlayerId player, int delta)
+        {
+            if (_floatingDeltaText == null) return;
+            if (_floatingDeltaRoutine != null) StopCoroutine(_floatingDeltaRoutine);
+
+            string sign = delta > 0 ? $"+{delta}" : $"{delta}";
+            string pName = player == PlayerId.Smart ? "SMART" : "CLEVER";
+            Color col = delta > 0 ? (player == PlayerId.Smart ? new Color(0.2f, 0.8f, 1f) : new Color(1f, 0.6f, 0.2f)) : new Color(1f, 0.3f, 0.3f);
+
+            _floatingDeltaText.text = $"{pName} {sign} PTS!";
+            _floatingDeltaText.color = col;
+            _floatingDeltaRoutine = StartCoroutine(FloatingDeltaAnimation());
+        }
+
+        private IEnumerator FloatingDeltaAnimation()
+        {
+            if (_floatingDeltaText == null) yield break;
+
+            _floatingDeltaText.gameObject.SetActive(true);
+            var rect = _floatingDeltaText.rectTransform;
+            Vector2 startPos = new Vector2(0f, -56f);
+            Vector2 endPos = new Vector2(0f, -86f);
+
+            float elapsed = 0f;
+            float duration = 1.3f;
+            Color baseColor = _floatingDeltaText.color;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+
+                rect.anchoredPosition = Vector2.Lerp(startPos, endPos, t);
+                float alpha = t > 0.6f ? Mathf.Lerp(1f, 0f, (t - 0.6f) / 0.4f) : 1f;
+                _floatingDeltaText.color = new Color(baseColor.r, baseColor.g, baseColor.b, alpha);
+
+                yield return null;
+            }
+
+            _floatingDeltaText.gameObject.SetActive(false);
+        }
+
+        private IEnumerator PunchRectRoutine(RectTransform target)
+        {
+            if (target == null) yield break;
+
+            Vector3 baseScale = Vector3.one;
+            Vector3 punchScale = new Vector3(1.10f, 1.10f, 1f);
+
+            float half = 0.1f;
+            float elapsed = 0f;
+            while (elapsed < half)
+            {
+                elapsed += Time.deltaTime;
+                target.localScale = Vector3.Lerp(baseScale, punchScale, elapsed / half);
+                yield return null;
+            }
+            elapsed = 0f;
+            while (elapsed < half)
+            {
+                elapsed += Time.deltaTime;
+                target.localScale = Vector3.Lerp(punchScale, baseScale, elapsed / half);
+                yield return null;
+            }
+            target.localScale = baseScale;
+        }
+
+        #region Runtime UI Canvas Builder
+
+        private void BuildHUDCanvas()
+        {
+            var canvasObj = new GameObject("[InGameMatchHUD_Canvas]");
+            _canvas = canvasObj.AddComponent<Canvas>();
+            _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _canvas.sortingOrder = 50;
+
+            _scaler = canvasObj.AddComponent<CanvasScaler>();
+            _scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            _scaler.referenceResolution = new Vector2(1920, 1080);
+            _scaler.matchWidthOrHeight = 1.0f; // Fixed 1080p height, dynamic full width
+
+            canvasObj.AddComponent<GraphicRaycaster>();
+
+            // Ensure EventSystem exists
+            if (FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>() == null)
+            {
+                var esGo = new GameObject("EventSystem");
+                esGo.AddComponent<UnityEngine.EventSystems.EventSystem>();
+#if ENABLE_INPUT_SYSTEM
+                esGo.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+#else
+                esGo.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+#endif
+            }
+
+            // Top HUD Root Container
+            var topBar = new GameObject("TopHUD_Bar");
+            topBar.transform.SetParent(canvasObj.transform, false);
+            var barRect = topBar.AddComponent<RectTransform>();
+            barRect.anchorMin = new Vector2(0f, 1f);
+            barRect.anchorMax = new Vector2(1f, 1f);
+            barRect.pivot = new Vector2(0.5f, 1f);
+            barRect.sizeDelta = new Vector2(0, 135);
+            barRect.anchoredPosition = Vector2.zero;
+
+            // Left: Smart Player Card (Anchored Top-Left)
+            _smartCardRect = CreatePlayerCard(topBar.transform, isSmart: true);
+
+            // Right: Clever Player Card (Anchored Top-Right)
+            _cleverCardRect = CreatePlayerCard(topBar.transform, isSmart: false);
+
+            // Center Row 1: Match Timer, Boosts Counter & Progress Capsule
+            CreateCenterStatus(topBar.transform);
+
+            // Center Row 2: Token Radar Capsule (Coins, Gems, Stars, Traps)
+            CreateRadarCapsule(topBar.transform);
+
+            // Center Row 3: Prominent 20s Turn Countdown Banner
+            CreateCenterTurnBanner(topBar.transform);
+
+            // Floating Delta Text
+            var deltaGo = new GameObject("FloatingDeltaText");
+            deltaGo.transform.SetParent(topBar.transform, false);
+            var deltaRect = deltaGo.AddComponent<RectTransform>();
+            deltaRect.anchorMin = new Vector2(0.5f, 1f);
+            deltaRect.anchorMax = new Vector2(0.5f, 1f);
+            deltaRect.pivot = new Vector2(0.5f, 1f);
+            deltaRect.sizeDelta = new Vector2(400, 35);
+            deltaRect.anchoredPosition = new Vector2(0, -125);
+
+            _floatingDeltaText = deltaGo.AddComponent<TextMeshProUGUI>();
+            _floatingDeltaText.alignment = TextAlignmentOptions.Center;
+            _floatingDeltaText.fontSize = 24;
+            _floatingDeltaText.fontStyle = FontStyles.Bold;
+            _floatingDeltaText.textWrappingMode = TextWrappingModes.NoWrap;
+            _floatingDeltaText.text = "";
+            deltaGo.SetActive(false);
+
+            // Floating Boost Text
+            var boostGo = new GameObject("FloatingBoostText");
+            boostGo.transform.SetParent(topBar.transform, false);
+            var boostRect = boostGo.AddComponent<RectTransform>();
+            boostRect.anchorMin = new Vector2(0.5f, 1f);
+            boostRect.anchorMax = new Vector2(0.5f, 1f);
+            boostRect.pivot = new Vector2(0.5f, 1f);
+            boostRect.sizeDelta = new Vector2(600, 38);
+            boostRect.anchoredPosition = new Vector2(0, -125);
+
+            _floatingBoostText = boostGo.AddComponent<TextMeshProUGUI>();
+            _floatingBoostText.alignment = TextAlignmentOptions.Center;
+            _floatingBoostText.fontSize = 22;
+            _floatingBoostText.fontStyle = FontStyles.Bold;
+            _floatingBoostText.textWrappingMode = TextWrappingModes.NoWrap;
+            _floatingBoostText.text = "";
+            boostGo.SetActive(false);
+
+            // Active Bonus Moves Tracker Banner (Persists during bonus streak until turn ends)
+            CreateActiveBonusBanner(canvasObj.transform);
+        }
+
+        private RectTransform CreatePlayerCard(Transform parent, bool isSmart)
+        {
+            var cardGo = new GameObject(isSmart ? "SmartCard" : "CleverCard");
+            cardGo.transform.SetParent(parent, false);
+
+            var rect = cardGo.AddComponent<RectTransform>();
+            if (isSmart)
+            {
+                rect.anchorMin = new Vector2(0f, 1f);
+                rect.anchorMax = new Vector2(0f, 1f);
+                rect.pivot = new Vector2(0f, 1f);
+                rect.anchoredPosition = new Vector2(25, -14);
+            }
+            else
+            {
+                rect.anchorMin = new Vector2(1f, 1f);
+                rect.anchorMax = new Vector2(1f, 1f);
+                rect.pivot = new Vector2(1f, 1f);
+                rect.anchoredPosition = new Vector2(-25, -14);
+            }
+            rect.sizeDelta = new Vector2(230, 68);
+
+            var bg = cardGo.AddComponent<Image>();
+            bg.color = isSmart
+                ? new Color(0.08f, 0.16f, 0.28f, 0.88f)
+                : new Color(0.28f, 0.14f, 0.08f, 0.88f);
+
+            var outline = cardGo.AddComponent<Outline>();
+            outline.effectColor = isSmart
+                ? new Color(0.2f, 0.7f, 1f, 0.75f)
+                : new Color(1f, 0.58f, 0.15f, 0.75f);
+            outline.effectDistance = isSmart ? new Vector2(2, -2) : new Vector2(-2, -2);
+
+            // Player Name Text
+            var nameGo = new GameObject("PlayerName");
+            nameGo.transform.SetParent(cardGo.transform, false);
+            var nameRect = nameGo.AddComponent<RectTransform>();
+            nameRect.anchorMin = new Vector2(isSmart ? 0.06f : 0.35f, 0.48f);
+            nameRect.anchorMax = new Vector2(isSmart ? 0.65f : 0.94f, 0.92f);
+            nameRect.offsetMin = Vector2.zero;
+            nameRect.offsetMax = Vector2.zero;
+
+            var nameTxt = nameGo.AddComponent<TextMeshProUGUI>();
+            nameTxt.text = isSmart ? "SMART (P1)" : "CLEVER (P2)";
+            nameTxt.fontSize = 13;
+            nameTxt.fontStyle = FontStyles.Bold;
+            nameTxt.color = isSmart ? new Color(0.6f, 0.88f, 1f) : new Color(1f, 0.8f, 0.6f);
+            nameTxt.alignment = isSmart ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
+            nameTxt.textWrappingMode = TextWrappingModes.NoWrap;
+
+            // Score Number
+            var scoreGo = new GameObject("ScoreText");
+            scoreGo.transform.SetParent(cardGo.transform, false);
+            var scoreRect = scoreGo.AddComponent<RectTransform>();
+            scoreRect.anchorMin = new Vector2(isSmart ? 0.65f : 0.06f, 0.08f);
+            scoreRect.anchorMax = new Vector2(isSmart ? 0.94f : 0.35f, 0.92f);
+            scoreRect.offsetMin = Vector2.zero;
+            scoreRect.offsetMax = Vector2.zero;
+
+            var scoreTxt = scoreGo.AddComponent<TextMeshProUGUI>();
+            scoreTxt.text = "0";
+            scoreTxt.fontSize = 28;
+            scoreTxt.fontStyle = FontStyles.Bold;
+            scoreTxt.color = Color.white;
+            scoreTxt.alignment = TextAlignmentOptions.Center;
+            scoreTxt.textWrappingMode = TextWrappingModes.NoWrap;
+
+            if (isSmart) _smartScoreText = scoreTxt;
+            else _cleverScoreText = scoreTxt;
+
+            // Turn Indicator Badge (Pill)
+            var turnBadgeGo = new GameObject("TurnPill");
+            turnBadgeGo.transform.SetParent(cardGo.transform, false);
+            var turnRect = turnBadgeGo.AddComponent<RectTransform>();
+            turnRect.anchorMin = new Vector2(isSmart ? 0.06f : 0.35f, 0.10f);
+            turnRect.anchorMax = new Vector2(isSmart ? 0.65f : 0.94f, 0.46f);
+            turnRect.offsetMin = Vector2.zero;
+            turnRect.offsetMax = Vector2.zero;
+
+            var turnBg = turnBadgeGo.AddComponent<Image>();
+            turnBg.color = isSmart
+                ? new Color(0.15f, 0.55f, 0.95f, 0.95f)
+                : new Color(0.95f, 0.5f, 0.1f, 0.95f);
+
+            var turnTxtGo = new GameObject("TurnLabel");
+            turnTxtGo.transform.SetParent(turnBadgeGo.transform, false);
+            var turnTxtRect = turnTxtGo.AddComponent<RectTransform>();
+            turnTxtRect.anchorMin = Vector2.zero;
+            turnTxtRect.anchorMax = Vector2.one;
+            turnTxtRect.offsetMin = Vector2.zero;
+            turnTxtRect.offsetMax = Vector2.zero;
+
+            var turnTxt = turnTxtGo.AddComponent<TextMeshProUGUI>();
+            turnTxt.text = "YOUR TURN (20s)";
+            turnTxt.fontSize = 10;
+            turnTxt.fontStyle = FontStyles.Bold;
+            turnTxt.alignment = TextAlignmentOptions.Center;
+            turnTxt.color = Color.white;
+            turnTxt.textWrappingMode = TextWrappingModes.NoWrap;
+
+            if (isSmart)
+            {
+                _smartTurnBadge = turnBadgeGo;
+                _smartTurnText = turnTxt;
+                _smartTurnBadge.SetActive(true);
+            }
+            else
+            {
+                _cleverTurnBadge = turnBadgeGo;
+                _cleverTurnText = turnTxt;
+                _cleverTurnBadge.SetActive(false);
+            }
+
+            // 2X Multiplier Badge
+            var multGo = new GameObject("MultBadge");
+            multGo.transform.SetParent(cardGo.transform, false);
+            var multRect = multGo.AddComponent<RectTransform>();
+            multRect.anchorMin = new Vector2(isSmart ? 1f : 0f, 1f);
+            multRect.anchorMax = new Vector2(isSmart ? 1f : 0f, 1f);
+            multRect.pivot = new Vector2(isSmart ? 0.8f : 0.2f, 0.8f);
+            multRect.sizeDelta = new Vector2(36, 20);
+            multRect.anchoredPosition = new Vector2(isSmart ? 6 : -6, 6);
+
+            var multBg = multGo.AddComponent<Image>();
+            multBg.color = new Color(1f, 0.85f, 0.1f, 1f);
+
+            var multTxtGo = new GameObject("MultText");
+            multTxtGo.transform.SetParent(multGo.transform, false);
+            var multTxtRect = multTxtGo.AddComponent<RectTransform>();
+            multTxtRect.anchorMin = Vector2.zero;
+            multTxtRect.anchorMax = Vector2.one;
+            multTxtRect.offsetMin = Vector2.zero;
+            multTxtRect.offsetMax = Vector2.zero;
+
+            var multTxt = multTxtGo.AddComponent<TextMeshProUGUI>();
+            multTxt.text = "2X";
+            multTxt.fontSize = 11;
+            multTxt.fontStyle = FontStyles.Bold;
+            multTxt.color = new Color(0.2f, 0.1f, 0.0f);
+            multTxt.alignment = TextAlignmentOptions.Center;
+            multTxt.textWrappingMode = TextWrappingModes.NoWrap;
+
+            if (isSmart) _smartMultBadge = multGo;
+            else _cleverMultBadge = multGo;
+            multGo.SetActive(false);
+
+            return rect;
+        }
+
+        private void CreateCenterStatus(Transform parent)
+        {
+            var centerGo = new GameObject("CenterStatusCapsule");
+            centerGo.transform.SetParent(parent, false);
+
+            var rect = centerGo.AddComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(490, 36);
+            rect.anchoredPosition = new Vector2(0, -12);
+
+            var bg = centerGo.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.10f, 0.15f, 0.85f);
+
+            var outline = centerGo.AddComponent<Outline>();
+            outline.effectColor = new Color(0.85f, 0.75f, 0.45f, 0.45f);
+            outline.effectDistance = new Vector2(1, -1);
+
+            var layout = centerGo.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = 8f;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            // 1. Match Timer Text
+            var timerGo = new GameObject("MatchTimer");
+            timerGo.transform.SetParent(centerGo.transform, false);
+            var timerLe = timerGo.AddComponent<LayoutElement>();
+            timerLe.preferredWidth = 125f;
+            timerLe.preferredHeight = 32f;
+            var timerRect = timerGo.GetComponent<RectTransform>();
+            timerRect.sizeDelta = new Vector2(125f, 32f);
+
+            _matchTimerText = timerGo.AddComponent<TextMeshProUGUI>();
+            _matchTimerText.text = "TIME: 05:00";
+            _matchTimerText.fontSize = 14;
+            _matchTimerText.fontStyle = FontStyles.Bold;
+            _matchTimerText.alignment = TextAlignmentOptions.Center;
+            _matchTimerText.color = new Color(1f, 0.88f, 0.35f);
+            _matchTimerText.textWrappingMode = TextWrappingModes.NoWrap;
+
+            // Divider 1
+            CreateDivider(centerGo.transform);
+
+            // 2. Boosts Counter Text
+            var boostsGo = new GameObject("BoostsCount");
+            boostsGo.transform.SetParent(centerGo.transform, false);
+            var boostsLe = boostsGo.AddComponent<LayoutElement>();
+            boostsLe.preferredWidth = 160f;
+            boostsLe.preferredHeight = 32f;
+            var boostsRect = boostsGo.GetComponent<RectTransform>();
+            boostsRect.sizeDelta = new Vector2(160f, 32f);
+
+            _boostsCountText = boostsGo.AddComponent<TextMeshProUGUI>();
+            _boostsCountText.text = "BOOSTS: 15 / 15";
+            _boostsCountText.fontSize = 14;
+            _boostsCountText.fontStyle = FontStyles.Bold;
+            _boostsCountText.alignment = TextAlignmentOptions.Center;
+            _boostsCountText.color = new Color(0.12f, 0.95f, 1f);
+            _boostsCountText.textWrappingMode = TextWrappingModes.NoWrap;
+
+            // Divider 2
+            CreateDivider(centerGo.transform);
+
+            // 3. Board Progress Text
+            var progGo = new GameObject("BoardProgress");
+            progGo.transform.SetParent(centerGo.transform, false);
+            var progLe = progGo.AddComponent<LayoutElement>();
+            progLe.preferredWidth = 125f;
+            progLe.preferredHeight = 32f;
+            var progRect = progGo.GetComponent<RectTransform>();
+            progRect.sizeDelta = new Vector2(125f, 32f);
+
+            _boardProgressText = progGo.AddComponent<TextMeshProUGUI>();
+            _boardProgressText.text = "TILES: 0 / 25";
+            _boardProgressText.fontSize = 13;
+            _boardProgressText.fontStyle = FontStyles.Bold;
+            _boardProgressText.alignment = TextAlignmentOptions.Center;
+            _boardProgressText.color = new Color(0.88f, 0.92f, 0.95f);
+            _boardProgressText.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+
+        private void CreateDivider(Transform parent)
+        {
+            var divGo = new GameObject("Divider");
+            divGo.transform.SetParent(parent, false);
+            var divLe = divGo.AddComponent<LayoutElement>();
+            divLe.preferredWidth = 12f;
+            divLe.preferredHeight = 32f;
+            var divRect = divGo.GetComponent<RectTransform>();
+            divRect.sizeDelta = new Vector2(12f, 32f);
+
+            var divTxt = divGo.AddComponent<TextMeshProUGUI>();
+            divTxt.text = "|";
+            divTxt.fontSize = 13;
+            divTxt.alignment = TextAlignmentOptions.Center;
+            divTxt.color = new Color(0.55f, 0.6f, 0.7f, 0.6f);
+            divTxt.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+
+        private void CreateRadarCapsule(Transform parent)
+        {
+            _radarCapsuleGo = new GameObject("RadarCapsule");
+            _radarCapsuleGo.transform.SetParent(parent, false);
+
+            var rect = _radarCapsuleGo.AddComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(520, 28);
+            rect.anchoredPosition = new Vector2(0, -50);
+
+            var bg = _radarCapsuleGo.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.08f, 0.12f, 0.90f);
+
+            var outline = _radarCapsuleGo.AddComponent<Outline>();
+            outline.effectColor = new Color(0.35f, 0.6f, 0.8f, 0.5f);
+            outline.effectDistance = new Vector2(1, -1);
+
+            var layout = _radarCapsuleGo.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = 8f;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            // 1. Plus One (+1 Coin)
+            _coinRadarText = CreateRadarLabel(_radarCapsuleGo.transform, "+1 COIN: 0", new Color(1f, 0.85f, 0.2f), 105f);
+
+            CreateDivider(_radarCapsuleGo.transform);
+
+            // 2. Plus Two (+2 Gem)
+            _gemRadarText = CreateRadarLabel(_radarCapsuleGo.transform, "+2 GEM: 0", new Color(0.2f, 0.9f, 1f), 100f);
+
+            CreateDivider(_radarCapsuleGo.transform);
+
+            // 3. Double Star (2X Star)
+            _starRadarText = CreateRadarLabel(_radarCapsuleGo.transform, "2X STAR: 0", new Color(1f, 0.55f, 0.95f), 105f);
+
+            CreateDivider(_radarCapsuleGo.transform);
+
+            // 4. Trap (Skull Trap)
+            _trapRadarText = CreateRadarLabel(_radarCapsuleGo.transform, "TRAP: 0", new Color(1f, 0.35f, 0.3f), 95f);
+        }
+
+        private TextMeshProUGUI CreateRadarLabel(Transform parent, string defaultText, Color textColor, float width)
+        {
+            var go = new GameObject("RadarLabel");
+            go.transform.SetParent(parent, false);
+
+            var le = go.AddComponent<LayoutElement>();
+            le.preferredWidth = width;
+            le.preferredHeight = 26f;
+
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(width, 26f);
+
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.text = defaultText;
+            tmp.fontSize = 12;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = textColor;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+
+            return tmp;
+        }
+
+        private void CreateCenterTurnBanner(Transform parent)
+        {
+            _centerTurnBannerGo = new GameObject("CenterTurnBanner");
+            _centerTurnBannerGo.transform.SetParent(parent, false);
+
+            var rect = _centerTurnBannerGo.AddComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(420, 32);
+            rect.anchoredPosition = new Vector2(0, -84);
+
+            _centerTurnBannerBg = _centerTurnBannerGo.AddComponent<Image>();
+            _centerTurnBannerBg.color = new Color(0.08f, 0.25f, 0.45f, 0.92f);
+
+            _centerTurnBannerOutline = _centerTurnBannerGo.AddComponent<Outline>();
+            _centerTurnBannerOutline.effectColor = new Color(0.2f, 0.85f, 1f, 0.85f);
+            _centerTurnBannerOutline.effectDistance = new Vector2(1, -1);
+
+            var txtGo = new GameObject("TurnText");
+            txtGo.transform.SetParent(_centerTurnBannerGo.transform, false);
+            var txtRt = txtGo.AddComponent<RectTransform>();
+            txtRt.anchorMin = Vector2.zero;
+            txtRt.anchorMax = Vector2.one;
+            txtRt.offsetMin = Vector2.zero;
+            txtRt.offsetMax = Vector2.zero;
+
+            _centerTurnBannerText = txtGo.AddComponent<TextMeshProUGUI>();
+            _centerTurnBannerText.text = "SMART (P1)'S TURN  •  20s";
+            _centerTurnBannerText.fontSize = 13;
+            _centerTurnBannerText.fontStyle = FontStyles.Bold;
+            _centerTurnBannerText.alignment = TextAlignmentOptions.Center;
+            _centerTurnBannerText.color = Color.white;
+            _centerTurnBannerText.textWrappingMode = TextWrappingModes.NoWrap;
+        }
+
+        private void CreateActiveBonusBanner(Transform parent)
+        {
+            var bannerGo = new GameObject("ActiveBonusMovesBanner");
+            bannerGo.transform.SetParent(parent, false);
+
+            var rect = bannerGo.AddComponent<RectTransform>();
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(530, 42);
+            rect.anchoredPosition = new Vector2(0, -195);
+
+            var bg = bannerGo.AddComponent<Image>();
+            bg.color = new Color(0.06f, 0.09f, 0.14f, 0.94f);
+
+            _activeBonusOutline = bannerGo.AddComponent<Outline>();
+            _activeBonusOutline.effectColor = new Color(0.12f, 0.9f, 1f, 0.95f);
+            _activeBonusOutline.effectDistance = new Vector2(2, -2);
+
+            var layout = bannerGo.AddComponent<HorizontalLayoutGroup>();
+            layout.childAlignment = TextAnchor.MiddleCenter;
+            layout.spacing = 10f;
+            layout.childControlWidth = false;
+            layout.childControlHeight = false;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = false;
+
+            // 1. Left Pill: "BONUS ACTIVE"
+            var pillGo = new GameObject("BonusTagPill");
+            pillGo.transform.SetParent(bannerGo.transform, false);
+            var pillLe = pillGo.AddComponent<LayoutElement>();
+            pillLe.preferredWidth = 115f;
+            pillLe.preferredHeight = 26f;
+            var pillRect = pillGo.GetComponent<RectTransform>();
+            pillRect.sizeDelta = new Vector2(115f, 26f);
+
+            _activeBonusPillBg = pillGo.AddComponent<Image>();
+            _activeBonusPillBg.color = new Color(0.12f, 0.85f, 1f, 1f);
+
+            var pillTxtGo = new GameObject("TagText");
+            pillTxtGo.transform.SetParent(pillGo.transform, false);
+            var pillTxtRect = pillTxtGo.AddComponent<RectTransform>();
+            pillTxtRect.anchorMin = Vector2.zero;
+            pillTxtRect.anchorMax = Vector2.one;
+            pillTxtRect.sizeDelta = Vector2.zero;
+
+            _activeBonusPillText = pillTxtGo.AddComponent<TextMeshProUGUI>();
+            _activeBonusPillText.text = "BONUS ACTIVE";
+            _activeBonusPillText.fontSize = 11;
+            _activeBonusPillText.fontStyle = FontStyles.Bold;
+            _activeBonusPillText.alignment = TextAlignmentOptions.Center;
+            _activeBonusPillText.color = Color.black;
+            _activeBonusPillText.textWrappingMode = TextWrappingModes.NoWrap;
+
+            // 2. Main Tracker Text
+            var txtGo = new GameObject("TrackerText");
+            txtGo.transform.SetParent(bannerGo.transform, false);
+            var txtLe = txtGo.AddComponent<LayoutElement>();
+            txtLe.preferredWidth = 380f;
+            txtLe.preferredHeight = 32f;
+            var txtRect = txtGo.GetComponent<RectTransform>();
+            txtRect.sizeDelta = new Vector2(380f, 32f);
+
+            _activeBonusText = txtGo.AddComponent<TextMeshProUGUI>();
+            _activeBonusText.text = "SMART: 2 BONUS MOVES LEFT  |  18s LEFT";
+            _activeBonusText.fontSize = 15;
+            _activeBonusText.fontStyle = FontStyles.Bold;
+            _activeBonusText.alignment = TextAlignmentOptions.Center;
+            _activeBonusText.color = Color.white;
+            _activeBonusText.textWrappingMode = TextWrappingModes.NoWrap;
+
+            _activeBonusBanner = bannerGo;
+            _activeBonusBanner.SetActive(false);
+        }
+
+        private void UpdateActiveBonusBanner(bool triggerBounce = false)
+        {
+            if (_activeBonusBanner == null) return;
+
+            var turn = GameManager.Instance?.TurnService;
+            if (turn == null || !_isBonusStreakActive || !turn.IsTurnActive || turn.RemainingMoves <= 0)
+            {
+                _isBonusStreakActive = false;
+                if (_activeBonusBanner.activeSelf)
+                {
+                    _activeBonusBanner.SetActive(false);
+                }
+                return;
+            }
+
+            if (!_activeBonusBanner.activeSelf)
+            {
+                _activeBonusBanner.SetActive(true);
+                triggerBounce = true;
+            }
+
+            int sec = Mathf.CeilToInt(turn.RemainingTurnTime);
+            int moves = turn.RemainingMoves;
+            bool isSmart = turn.CurrentPlayer == PlayerId.Smart;
+
+            string pName = isSmart ? "<color=#5CE1FF>SMART</color>" : "<color=#FFA742>CLEVER</color>";
+            string moveWord = moves == 1 ? "FINAL BONUS MOVE!" : $"{moves} BONUS MOVES REMAINING";
+
+            if (_activeBonusText != null)
+            {
+                _activeBonusText.text = $"{pName}: <b>{moveWord}</b>  |  <color=#FFD54F>{sec}s LEFT</color>";
+            }
+
+            if (_activeBonusOutline != null)
+            {
+                _activeBonusOutline.effectColor = isSmart
+                    ? new Color(0.12f, 0.9f, 1f, 0.95f)
+                    : new Color(1f, 0.6f, 0.1f, 0.95f);
+            }
+
+            if (_activeBonusPillBg != null)
+            {
+                _activeBonusPillBg.color = isSmart
+                    ? new Color(0.12f, 0.85f, 1f, 1f)
+                    : new Color(1f, 0.65f, 0.12f, 1f);
+            }
+
+            if (triggerBounce)
+            {
+                if (_bonusBannerPulseRoutine != null) StopCoroutine(_bonusBannerPulseRoutine);
+                _bonusBannerPulseRoutine = StartCoroutine(PunchRectRoutine(_activeBonusBanner.GetComponent<RectTransform>()));
+            }
+        }
+
+        #endregion
+    }
+}

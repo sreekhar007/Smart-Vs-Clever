@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "435883344720",
+    "project_id": "smartvsclever",
+    "storage_bucket": "smartvsclever.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:435883344720:android:3795c423d27271b230e255",
+        "android_client_info": {
+          "package_name": "com.sreek.clevervssmart"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD2wCakzrVGQzVPNe6PGV2ifMM1QOv6YrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
