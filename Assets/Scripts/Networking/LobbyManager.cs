@@ -5,6 +5,7 @@ using Unity.Services.Authentication;
 using Unity.Services.Lobbies;
 using Unity.Services.Lobbies.Models;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace CleverVsSmart.Networking
 {
@@ -78,7 +79,8 @@ namespace CleverVsSmart.Networking
 
         private async void HandleLobbyPolling()
         {
-            if (!_isPollingForOpponent || CurrentLobby == null) return;
+            if (CurrentLobby == null) return;
+            if (SceneManager.GetActiveScene().name == "MainGameesceeen") return;
 
             _pollTimer -= Time.deltaTime;
             if (_pollTimer <= 0f)
@@ -90,17 +92,53 @@ namespace CleverVsSmart.Networking
                     CurrentLobby = updatedLobby;
 
                     // When 2 players are present (Host + Client)
-                    if (updatedLobby.Players != null && updatedLobby.Players.Count >= 2)
+                    if (updatedLobby.Players != null && updatedLobby.Players.Count >= 2 && _isPollingForOpponent)
                     {
                         _isPollingForOpponent = false;
                         Debug.Log("[LobbyManager] Opponent joined the lobby! Match ready to start.");
-                        OnLobbyStatus?.Invoke("Opponent found! Match is starting...");
+                        OnLobbyStatus?.Invoke("Opponent found! Match ready.");
                         OnOpponentJoined?.Invoke();
+                    }
+
+                    // Fail-safe Client Transition: If Host marked GameStarted = true in Lobby Data
+                    if (!IsLobbyHost && updatedLobby.Data != null &&
+                        updatedLobby.Data.TryGetValue("GameStarted", out var startedData) &&
+                        startedData.Value == "true")
+                    {
+                        Debug.Log("[LobbyManager] Host started the game (detected via Lobby)! Loading MainGameesceeen...");
+                        CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+                        if (SceneManager.GetActiveScene().name != "MainGameesceeen")
+                        {
+                            SceneManager.LoadScene("MainGameesceeen");
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
                     Debug.LogWarning($"[LobbyManager] Lobby polling warning: {ex.Message}");
+                }
+            }
+        }
+
+        public async Task SetLobbyGameStarted()
+        {
+            if (CurrentLobby != null && IsLobbyHost)
+            {
+                try
+                {
+                    var options = new UpdateLobbyOptions
+                    {
+                        Data = new Dictionary<string, DataObject>
+                        {
+                            { "GameStarted", new DataObject(DataObject.VisibilityOptions.Member, "true") }
+                        }
+                    };
+                    CurrentLobby = await LobbyService.Instance.UpdateLobbyAsync(CurrentLobby.Id, options);
+                    Debug.Log("[LobbyManager] Marked lobby as GameStarted = true in Lobby metadata.");
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[LobbyManager] Failed to update lobby GameStarted: {ex.Message}");
                 }
             }
         }

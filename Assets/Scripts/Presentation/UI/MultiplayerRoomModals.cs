@@ -62,6 +62,11 @@ namespace CleverVsSmart.Presentation.UI
                 var lobbyGo = new GameObject("[LobbyManager]");
                 lobbyGo.AddComponent<LobbyManager>();
             }
+            if (NetworkMatchController.Instance == null)
+            {
+                var netGo = new GameObject("[NetworkMatchController]");
+                netGo.AddComponent<NetworkMatchController>();
+            }
         }
 
         public static void FixEventSystemInputModule(UnityEngine.EventSystems.EventSystem es)

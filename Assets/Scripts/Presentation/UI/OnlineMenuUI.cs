@@ -75,6 +75,13 @@ namespace CleverVsSmart.Presentation.UI
                 modalGo.AddComponent<MultiplayerRoomModals>();
             }
 
+            // Ensure NetworkMatchController exists so packets are handled in all scenes
+            if (NetworkMatchController.Instance == null)
+            {
+                var netGo = new GameObject("[NetworkMatchController]");
+                netGo.AddComponent<NetworkMatchController>();
+            }
+
             // Fix EventSystem for Unity New Input System
             var es = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
             if (es == null)

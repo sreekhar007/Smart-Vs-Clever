@@ -373,7 +373,7 @@ namespace CleverVsSmart.Presentation
             }
 
             // Setup Network Session (Online or Pass & Play)
-            bool isOnline = IsOnlineMatch && ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected;
+            bool isOnline = IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || ConnectionManager.Instance.Driver.IsCreated));
             if (isOnline)
             {
                 var netController = NetworkMatchController.Instance;
@@ -548,24 +548,24 @@ namespace CleverVsSmart.Presentation
         private void BindUIButtons()
         {
             if (rotateClockwiseBtn != null)
-                rotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise));
+                rotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise));
 
             if (rotateCounterClockwiseBtn != null)
-                rotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise));
+                rotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise));
 
             if (p2RotateClockwiseBtn != null)
-                p2RotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise));
+                p2RotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise));
 
             if (p2RotateCounterClockwiseBtn != null)
-                p2RotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise));
+                p2RotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise));
 
             // Player 1 2D Sprite Buttons
-            SetupSpriteButton(p1RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise), "P1 Rotate Anti-Clockwise");
-            SetupSpriteButton(p1RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise), "P1 Rotate Clockwise");
+            SetupSpriteButton(p1RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise), "P1 Rotate Anti-Clockwise");
+            SetupSpriteButton(p1RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise), "P1 Rotate Clockwise");
 
             // Player 2 2D Sprite Buttons
-            SetupSpriteButton(p2RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise), "P2 Rotate Anti-Clockwise");
-            SetupSpriteButton(p2RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise), "P2 Rotate Clockwise");
+            SetupSpriteButton(p2RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise), "P2 Rotate Anti-Clockwise");
+            SetupSpriteButton(p2RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise), "P2 Rotate Clockwise");
 
             // Legacy fallback
             if (rotateClockwiseSpriteBtn != null)
@@ -811,27 +811,25 @@ namespace CleverVsSmart.Presentation
 
         public void UpdateRotationButtonStates()
         {
-            bool isOnline = IsOnlineMatch && NetworkSession != null && NetworkSession.IsMultiplayerOnline;
+            bool isOnline = (IsOnlineMatch || (NetworkSession != null && NetworkSession.IsMultiplayerOnline));
             PlayerId activePlayer = TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart;
             bool hasMovesRemaining = TurnService != null && TurnService.IsTurnActive && TurnService.HasMovesRemaining;
             bool canPlayerAct = hasMovesRemaining && !isMoveInProgress;
 
             if (isOnline)
             {
-                PlayerId localId = NetworkSession.LocalPlayerId;
+                PlayerId localId = NetworkSession != null ? NetworkSession.LocalPlayerId : PlayerId.Smart;
                 bool isWaitingForAck = NetworkMatchController.Instance != null && NetworkMatchController.Instance.IsWaitingForHostAck;
                 bool canLocalPlayerMove = (localId == activePlayer) && canPlayerAct && !isWaitingForAck;
 
                 SetButtonInteractable(rotateClockwiseBtn, canLocalPlayerMove);
                 SetButtonInteractable(rotateCounterClockwiseBtn, canLocalPlayerMove);
 
-                bool canP1Move = (localId == PlayerId.Smart) && canLocalPlayerMove;
-                bool canP2Move = (localId == PlayerId.Clever) && canLocalPlayerMove;
-
-                SetSpriteButtonInteractable(p1RotateClockwiseSprite, canP1Move);
-                SetSpriteButtonInteractable(p1RotateCounterClockwiseSprite, canP1Move);
-                SetSpriteButtonInteractable(p2RotateClockwiseSprite, canP2Move);
-                SetSpriteButtonInteractable(p2RotateCounterClockwiseSprite, canP2Move);
+                // In Online Mode on mobile, both left and right button pairs are active on local player's turn so either thumb can rotate
+                SetSpriteButtonInteractable(p1RotateClockwiseSprite, canLocalPlayerMove);
+                SetSpriteButtonInteractable(p1RotateCounterClockwiseSprite, canLocalPlayerMove);
+                SetSpriteButtonInteractable(p2RotateClockwiseSprite, canLocalPlayerMove);
+                SetSpriteButtonInteractable(p2RotateCounterClockwiseSprite, canLocalPlayerMove);
 
                 SetSpriteButtonInteractable(rotateClockwiseSpriteBtn, canLocalPlayerMove);
                 SetSpriteButtonInteractable(rotateCounterClockwiseSpriteBtn, canLocalPlayerMove);

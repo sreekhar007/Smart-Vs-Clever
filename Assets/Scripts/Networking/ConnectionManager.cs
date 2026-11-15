@@ -158,6 +158,16 @@ namespace CleverVsSmart.Networking
                         CurrentPingMs = Mathf.RoundToInt(Mathf.Max(1f, rtt * 1000f));
                         OnPingUpdated?.Invoke(CurrentPingMs);
                     }
+                    else if (msgType == NetworkMessageType.SceneTransition)
+                    {
+                        Debug.Log("[ConnectionManager] Received SceneTransition packet! Transitioning client to MainGameesceeen...");
+                        CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+                        if (SceneManager.GetActiveScene().name != "MainGameesceeen")
+                        {
+                            SceneManager.LoadScene("MainGameesceeen");
+                        }
+                        OnDataReceived?.Invoke(msgType, stream);
+                    }
                     else
                     {
                         OnDataReceived?.Invoke(msgType, stream);
@@ -354,6 +364,16 @@ namespace CleverVsSmart.Networking
             writer.WriteByte((byte)type);
             payloadWriter?.Invoke(ref writer);
             Driver.EndSend(writer);
+
+            // Immediately flush outgoing transport pipeline to socket
+            try
+            {
+                Driver.ScheduleUpdate().Complete();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[ConnectionManager] Send flush warning: {ex.Message}");
+            }
         }
 
         public void StartGame()
@@ -361,7 +381,16 @@ namespace CleverVsSmart.Networking
             if (IsHost)
             {
                 Debug.Log("[ConnectionManager] Host starting game -> notifying client & loading MainGameesceeen");
+
+                // 1. Send SceneTransition packet over Reliable Relay pipeline
                 SendPacket(NetworkMessageType.SceneTransition, null);
+
+                // 2. Dual-redundancy: Update Lobby Data with GameStarted = true
+                if (LobbyManager.Instance != null && LobbyManager.Instance.IsLobbyHost)
+                {
+                    _ = LobbyManager.Instance.SetLobbyGameStarted();
+                }
+
                 CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                 SceneManager.LoadScene("MainGameesceeen");
             }

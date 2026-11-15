@@ -37,6 +37,7 @@ namespace CleverVsSmart.Networking
         private ushort _moveSequenceId = 0;
         private float _reconnectionTimer = 0f;
         private bool _isClientReadyReceived = false;
+        private Coroutine _clientReadyCoroutine = null;
 
         public event Action<TileMoveNetworkData> OnRemoteMoveReceived;
         public event Action<int, int, PlayerId> OnRemoteTileSelected;
@@ -109,8 +110,8 @@ namespace CleverVsSmart.Networking
                         GameManager.Instance.StartNewMatch(CurrentMatchSeed);
                     }
 
-                    // If client was already marked ready, send seed immediately
-                    if (_isClientReadyReceived)
+                    // Send seed immediately if connection is established
+                    if (ConnectionManager.Instance.IsConnected || _isClientReadyReceived)
                     {
                         SendMatchSeed(CurrentMatchSeed);
                     }
@@ -118,16 +119,33 @@ namespace CleverVsSmart.Networking
                 else
                 {
                     // Client notifies Host that scene is ready to receive seed/snapshot
-                    Debug.Log("[NetworkMatchController] Client loaded MainGameesceeen. Sending ClientReady to Host...");
-                    SendClientReady();
-
-                    // If client already received seed in transit, initialize now
+                    Debug.Log("[NetworkMatchController] Client loaded MainGameesceeen. Starting ready handshake...");
+                    
                     if (CurrentMatchSeed != -1 && GameManager.Instance != null)
                     {
                         GameManager.Instance.StartNewMatch(CurrentMatchSeed);
                     }
+                    else
+                    {
+                        if (_clientReadyCoroutine != null) StopCoroutine(_clientReadyCoroutine);
+                        _clientReadyCoroutine = StartCoroutine(ClientReadyRetryRoutine());
+                    }
                 }
             }
+        }
+
+        private System.Collections.IEnumerator ClientReadyRetryRoutine()
+        {
+            while (CurrentMatchSeed == -1)
+            {
+                if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected)
+                {
+                    Debug.Log("[NetworkMatchController] Sending ClientReady to Host...");
+                    SendClientReady();
+                }
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            _clientReadyCoroutine = null;
         }
 
         #region Packet Reception
@@ -164,6 +182,11 @@ namespace CleverVsSmart.Networking
                     CurrentMatchSeed = receivedSeed;
                     CurrentActivePlayer = PlayerId.Smart;
                     Debug.Log($"[NetworkMatchController] Client received synced seed: {receivedSeed}");
+                    if (_clientReadyCoroutine != null)
+                    {
+                        StopCoroutine(_clientReadyCoroutine);
+                        _clientReadyCoroutine = null;
+                    }
                     if (GameManager.Instance != null)
                     {
                         GameManager.Instance.StartNewMatch(receivedSeed);
