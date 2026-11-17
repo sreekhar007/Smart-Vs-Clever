@@ -32,7 +32,7 @@ namespace CleverVsSmart.Networking
         private const float HeartbeatInterval = 15f;
         private float _heartbeatTimer;
 
-        private const float LobbyPollInterval = 1.5f;
+        private const float LobbyPollInterval = 0.6f;
         private float _pollTimer;
         private bool _isPollingForOpponent = false;
 
@@ -105,11 +105,24 @@ namespace CleverVsSmart.Networking
                         updatedLobby.Data.TryGetValue("GameStarted", out var startedData) &&
                         startedData.Value == "true")
                     {
-                        Debug.Log("[LobbyManager] Host started the game (detected via Lobby)! Loading MainGameesceeen...");
+                        int lobbySeed = -1;
+                        if (updatedLobby.Data.TryGetValue("MatchSeed", out var seedData) && int.TryParse(seedData.Value, out int parsedSeed))
+                        {
+                            lobbySeed = parsedSeed;
+                            NetworkMatchController.Instance?.SetMatchSeed(lobbySeed);
+                        }
+                        Debug.Log($"[LobbyManager] Host started the game (detected via Lobby)! MatchSeed: {lobbySeed}. Loading MainGameesceeen...");
                         CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                         if (SceneManager.GetActiveScene().name != "MainGameesceeen")
                         {
-                            SceneManager.LoadScene("MainGameesceeen");
+                            if (ConnectionManager.Instance != null)
+                            {
+                                ConnectionManager.Instance.StartCoroutine(ConnectionManager.Instance.LoadSceneAsyncWithDriver("MainGameesceeen"));
+                            }
+                            else
+                            {
+                                SceneManager.LoadSceneAsync("MainGameesceeen");
+                            }
                         }
                     }
                 }
@@ -120,21 +133,27 @@ namespace CleverVsSmart.Networking
             }
         }
 
-        public async Task SetLobbyGameStarted()
+        public async Task SetLobbyGameStarted(int seed = -1)
         {
             if (CurrentLobby != null && IsLobbyHost)
             {
                 try
                 {
+                    var dataDict = new Dictionary<string, DataObject>
+                    {
+                        { "GameStarted", new DataObject(DataObject.VisibilityOptions.Member, "true") }
+                    };
+                    if (seed != -1)
+                    {
+                        dataDict["MatchSeed"] = new DataObject(DataObject.VisibilityOptions.Member, seed.ToString());
+                    }
+
                     var options = new UpdateLobbyOptions
                     {
-                        Data = new Dictionary<string, DataObject>
-                        {
-                            { "GameStarted", new DataObject(DataObject.VisibilityOptions.Member, "true") }
-                        }
+                        Data = dataDict
                     };
                     CurrentLobby = await LobbyService.Instance.UpdateLobbyAsync(CurrentLobby.Id, options);
-                    Debug.Log("[LobbyManager] Marked lobby as GameStarted = true in Lobby metadata.");
+                    Debug.Log($"[LobbyManager] Marked lobby as GameStarted = true with MatchSeed: {seed}");
                 }
                 catch (Exception ex)
                 {
@@ -164,6 +183,7 @@ namespace CleverVsSmart.Networking
 
                 CurrentLobby = await LobbyService.Instance.CreateLobbyAsync(lobbyName, maxPlayers, options);
                 Debug.Log($"[LobbyManager] Lobby Created! Name: {CurrentLobby.Name}, Room Code: {CurrentLobby.LobbyCode}");
+                CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
 
                 _isPollingForOpponent = true;
                 _pollTimer = LobbyPollInterval;
@@ -211,6 +231,7 @@ namespace CleverVsSmart.Networking
                     bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
                     if (success)
                     {
+                        CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                         OnLobbyJoined?.Invoke(CurrentLobby);
                     }
                     return success;
@@ -225,7 +246,16 @@ namespace CleverVsSmart.Networking
             }
             catch (LobbyServiceException ex)
             {
-                string msg = $"Failed to join lobby: {ex.Message}";
+                // Fallback: If code is not found in Lobby, test if it's a direct Relay join code
+                Debug.LogWarning($"[LobbyManager] Lobby join failed: {ex.Message}. Testing direct Relay connection with [{lobbyCode}]...");
+                bool relaySuccess = await ConnectionManager.Instance.StartClientWithRelay(lobbyCode);
+                if (relaySuccess)
+                {
+                    CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+                    return true;
+                }
+
+                string msg = $"Failed to join room: {ex.Message}";
                 Debug.LogError($"[LobbyManager] {msg}");
                 OnLobbyError?.Invoke(msg);
                 return false;
@@ -257,6 +287,7 @@ namespace CleverVsSmart.Networking
                     bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
                     if (success)
                     {
+                        CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                         OnLobbyJoined?.Invoke(CurrentLobby);
                     }
                     return success;

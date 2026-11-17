@@ -70,11 +70,14 @@ namespace CleverVsSmart.Presentation
             if (_isPlayingShowcase)
             {
 #if ENABLE_INPUT_SYSTEM
-                if (UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton.wasPressedThisFrame)
+                if (UnityEngine.InputSystem.Mouse.current != null && UnityEngine.InputSystem.Mouse.current.leftButton != null && UnityEngine.InputSystem.Mouse.current.leftButton.wasPressedThisFrame)
                 {
                     _skipRequested = true;
                 }
-                else if (UnityEngine.InputSystem.Touchscreen.current != null && UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+                else if (UnityEngine.InputSystem.Touchscreen.current != null &&
+                         UnityEngine.InputSystem.Touchscreen.current.primaryTouch != null &&
+                         UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press != null &&
+                         UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
                 {
                     _skipRequested = true;
                 }

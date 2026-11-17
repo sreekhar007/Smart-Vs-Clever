@@ -27,15 +27,26 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshProUGUI _rematchBtnLabel;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void OnSceneLoaded()
+        private static void InitSceneHook()
         {
-            var activeScene = SceneManager.GetActiveScene();
-            if (activeScene.name == "MainGameesceeen")
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            CheckAndBootstrap(SceneManager.GetActiveScene());
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            CheckAndBootstrap(scene);
+        }
+
+        private static void CheckAndBootstrap(Scene scene)
+        {
+            if (scene.name == "MainGameesceeen" || scene.name == "MainGameScene")
             {
                 if (FindFirstObjectByType<MatchGameOverModal>() == null)
                 {
                     var go = new GameObject("[MatchGameOverModal]");
                     go.AddComponent<MatchGameOverModal>();
+                    Debug.Log("[MatchGameOverModal] Auto-bootstrapped in " + scene.name);
                 }
             }
         }
@@ -214,14 +225,18 @@ namespace CleverVsSmart.Presentation.UI
             {
                 if (winner.HasValue)
                 {
+                    bool isForfeit = CleverVsSmart.Networking.NetworkMatchController.Instance != null &&
+                                     CleverVsSmart.Networking.NetworkMatchController.Instance.IsForfeitWin;
+                    string suffix = isForfeit ? "\n<size=22><color=#FFCC00>(Opponent Disconnected)</color></size>" : "";
+
                     if (winner.Value == PlayerId.Smart)
                     {
-                        _winnerTitleText.text = "SMART (PLAYER 1) WINS!";
+                        _winnerTitleText.text = $"SMART (PLAYER 1) WINS!{suffix}";
                         _winnerTitleText.color = new Color(0.0f, 0.9f, 1.0f);
                     }
                     else
                     {
-                        _winnerTitleText.text = "CLEVER (PLAYER 2) WINS!";
+                        _winnerTitleText.text = $"CLEVER (PLAYER 2) WINS!{suffix}";
                         _winnerTitleText.color = new Color(1.0f, 0.7f, 0.0f);
                     }
                 }
@@ -251,8 +266,14 @@ namespace CleverVsSmart.Presentation.UI
             bool isOnline = gm?.NetworkSession != null && gm.NetworkSession.IsMultiplayerOnline;
             if (isOnline)
             {
+                bool isConnected = ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected;
                 bool isHost = ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost;
-                if (!isHost)
+                if (!isConnected)
+                {
+                    if (_rematchBtn != null) _rematchBtn.interactable = false;
+                    if (_rematchBtnLabel != null) _rematchBtnLabel.text = "DISCONNECTED";
+                }
+                else if (!isHost)
                 {
                     if (_rematchBtn != null) _rematchBtn.interactable = false;
                     if (_rematchBtnLabel != null) _rematchBtnLabel.text = "WAITING FOR HOST...";

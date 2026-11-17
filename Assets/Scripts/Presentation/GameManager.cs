@@ -19,6 +19,7 @@ namespace CleverVsSmart.Presentation
         [SerializeField] private BoardGridView boardGridView;
         [SerializeField] private HUDScoreView hudScoreView;
         [SerializeField] private TokenRadarView tokenRadarView;
+        public TokenRadarView TokenRadarView => tokenRadarView;
 
         [Header("Rotation UI Buttons (uGUI Canvas)")]
         [SerializeField] private Button rotateClockwiseBtn;
@@ -81,6 +82,7 @@ namespace CleverVsSmart.Presentation
             if (Context != null)
             {
                 Context.EnforceTileFreeze = enforceTileFreeze;
+                Context.SetRemainingMatchTimeDirect(300f);
             }
         }
 
@@ -119,15 +121,35 @@ namespace CleverVsSmart.Presentation
             AutoLocateSpriteButtons();
             BindUIButtons();
 
-            // In online multiplayer, Client waits for synchronized seed from Host
-            bool isOnlineClient = NetworkSession != null && NetworkSession.IsMultiplayerOnline && NetworkSession.LocalPlayerId == PlayerId.Clever;
-            if (!isOnlineClient)
+            // In online multiplayer:
+            // Host generates and sets CurrentMatchSeed authoritatively, transmitting to Client.
+            // Client waits for synchronized seed from Host.
+            bool isOnline = IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
+            if (isOnline)
             {
-                StartNewMatch();
+                if (NetworkMatchController.Instance != null && NetworkMatchController.Instance.CurrentMatchSeed != -1)
+                {
+                    StartNewMatch(NetworkMatchController.Instance.CurrentMatchSeed);
+                }
+                else if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+                {
+                    int matchSeed = UnityEngine.Random.Range(10000, 999999);
+                    NetworkMatchController.Instance?.SetMatchSeed(matchSeed);
+                    StartNewMatch(matchSeed);
+                }
+                else
+                {
+                    // Client device: If seed was not yet received via SceneTransition or handshake,
+                    // start with deterministic placeholder seed 10001 (immediately updated when Host transmits MatchSeed or Snapshot)
+                    StartNewMatch(10001);
+                }
+
+                // If Client already received a snapshot before scene Start(), apply it immediately
+                NetworkMatchController.Instance?.ApplyPendingSnapshotIfAny();
             }
-            else if (NetworkMatchController.Instance != null && NetworkMatchController.Instance.CurrentMatchSeed != -1)
+            else
             {
-                StartNewMatch(NetworkMatchController.Instance.CurrentMatchSeed);
+                StartNewMatch(-1);
             }
         }
 
@@ -135,9 +157,14 @@ namespace CleverVsSmart.Presentation
         {
             StateMachine?.Update(Time.deltaTime);
 
-            if (StateMachine?.CurrentState is PlayerTurnState)
+            if (StateMachine != null && !(StateMachine.CurrentState is MatchOverState))
             {
                 Context?.TickMatchTime(Time.deltaTime);
+            }
+
+            if (StateMachine == null || StateMachine.CurrentState is MatchOverState)
+            {
+                return;
             }
 
             HandleInputShortcuts();
@@ -150,18 +177,25 @@ namespace CleverVsSmart.Presentation
             bool clicked = false;
 
 #if ENABLE_INPUT_SYSTEM
-            var mouse = UnityEngine.InputSystem.Mouse.current;
-            var touch = UnityEngine.InputSystem.Touchscreen.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            try
             {
-                screenPos = mouse.position.ReadValue();
-                clicked = true;
+                var touch = UnityEngine.InputSystem.Touchscreen.current;
+                if (touch != null && touch.primaryTouch != null && touch.primaryTouch.press != null && touch.primaryTouch.press.wasPressedThisFrame)
+                {
+                    screenPos = touch.primaryTouch.position.ReadValue();
+                    clicked = true;
+                }
+                else
+                {
+                    var mouse = UnityEngine.InputSystem.Mouse.current;
+                    if (mouse != null && mouse.leftButton != null && mouse.leftButton.wasPressedThisFrame)
+                    {
+                        screenPos = mouse.position.ReadValue();
+                        clicked = true;
+                    }
+                }
             }
-            else if (touch != null && touch.primaryTouch.press.wasPressedThisFrame)
-            {
-                screenPos = touch.primaryTouch.position.ReadValue();
-                clicked = true;
-            }
+            catch { }
 #else
             if (Input.GetMouseButtonDown(0))
             {
@@ -172,10 +206,17 @@ namespace CleverVsSmart.Presentation
             if (!clicked) return;
 
             // If pointer is over uGUI Canvas UI (e.g. modals, buttons), let uGUI handle it
-            if (UnityEngine.EventSystems.EventSystem.current != null && 
-                UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+            try
             {
-                return;
+                if (UnityEngine.EventSystems.EventSystem.current != null && 
+                    UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())
+                {
+                    return;
+                }
+            }
+            catch
+            {
+                // Safety fallback for mobile touch pointer checks
             }
 
             var cam = Camera.main ?? FindFirstObjectByType<Camera>();
@@ -189,6 +230,10 @@ namespace CleverVsSmart.Presentation
             var tile = hit.GetComponentInParent<TilePieceView>();
             if (tile != null)
             {
+                if (!CanLocalPlayerInteractWithBoard())
+                {
+                    return; // Non-active player has zero board touch access
+                }
                 tile.HandleClick();
                 return;
             }
@@ -204,6 +249,11 @@ namespace CleverVsSmart.Presentation
 
         private void HandleInputShortcuts()
         {
+            if (IsOnlineMatch && NetworkMatchController.Instance != null && !NetworkMatchController.Instance.IsLocalTurn)
+            {
+                return; // Ignore keyboard inputs when waiting for opponent
+            }
+
             PlayerId activePlayer = TurnService?.CurrentPlayer ?? PlayerId.Smart;
 
 #if ENABLE_INPUT_SYSTEM
@@ -373,9 +423,10 @@ namespace CleverVsSmart.Presentation
             }
 
             // Setup Network Session (Online or Pass & Play)
-            bool isOnline = IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || ConnectionManager.Instance.Driver.IsCreated));
+            bool isOnline = IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
             if (isOnline)
             {
+                IsOnlineMatch = true;
                 var netController = NetworkMatchController.Instance;
                 if (netController == null)
                 {
@@ -399,8 +450,37 @@ namespace CleverVsSmart.Presentation
         {
             if (boardGridView != null)
             {
-                boardGridView.SetOpponentSelectedTile(x, y, player);
+                boardGridView.SelectRemoteTile(x, y, player);
             }
+        }
+
+        /// <summary>
+        /// Authoritatively rotates a tile on the board upon receiving Host-authoritative packet or approval.
+        /// Executes directly on GridBoardModel (firing OnTileRotated -> smooth view animation) with zero drift.
+        /// </summary>
+        public void ExecuteAuthoritativeTileRotation(int x, int y, RotationDirection direction, PlayerId player)
+        {
+            if (GridModel == null) return;
+
+            // 1. Move selection cursor to the rotated tile
+            if (boardGridView != null)
+            {
+                boardGridView.SelectRemoteTile(x, y, player);
+            }
+
+            // 2. Authoritatively rotate in domain model -> fires OnTileRotated -> animates visual tile
+            GridModel.RotateTile(x, y, direction);
+
+            // 3. Apply anti-deadlock lock
+            if (enforceTileFreeze && Context != null)
+            {
+                Context.SetLockedTile(x, y, player);
+                UpdateVisualFrozenTile();
+            }
+
+            // 4. Update button states
+            UpdateRotationButtonStates();
+            Debug.Log($"<color=#00FF88><b>[GameManager] Executed Authoritative Tile Rotation at ({x}, {y}) {direction} for {player}</b></color>");
         }
 
         private void HandleNetworkTurnChanged(PlayerId activePlayer)
@@ -418,6 +498,16 @@ namespace CleverVsSmart.Presentation
 
         private void HandleRemoteNetworkMove(TileMoveNetworkData move)
         {
+            // Only the Host processes incoming moves through the authoritative state machine validator.
+            // The Client executes authoritative moves directly via ExecuteAuthoritativeTileRotation.
+            if (NetworkSession != null && NetworkSession.IsMultiplayerOnline)
+            {
+                if (ConnectionManager.Instance != null && !ConnectionManager.Instance.IsHost)
+                {
+                    return;
+                }
+            }
+
             if (StateMachine?.CurrentState is PlayerTurnState playerTurnState)
             {
                 var command = new RotateTileCommand(GridModel, move.TileX, move.TileY, move.GetDirection(), (PlayerId)move.PlayerId);
@@ -454,65 +544,173 @@ namespace CleverVsSmart.Presentation
 
         private void AutoLocateSpriteButtons()
         {
-            // If already assigned via Inspector, keep them
+            // If already assigned via Inspector, position snugly on player platforms and ensure sortingOrder
             if (p1RotateCounterClockwiseSprite != null && p1RotateClockwiseSprite != null &&
                 p2RotateCounterClockwiseSprite != null && p2RotateClockwiseSprite != null)
             {
+                p1RotateCounterClockwiseSprite.SetActive(true);
+                p1RotateClockwiseSprite.SetActive(true);
+                p2RotateCounterClockwiseSprite.SetActive(true);
+                p2RotateClockwiseSprite.SetActive(true);
+
+                p1RotateCounterClockwiseSprite.transform.position = new Vector3(-6.75f, -3.35f, 0f);
+                p1RotateClockwiseSprite.transform.position = new Vector3(-5.20f, -3.35f, 0f);
+                p2RotateCounterClockwiseSprite.transform.position = new Vector3(5.20f, -3.35f, 0f);
+                p2RotateClockwiseSprite.transform.position = new Vector3(6.75f, -3.35f, 0f);
+
+                p1RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
+                p1RotateClockwiseSprite.transform.localScale = Vector3.one;
+                p2RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
+                p2RotateClockwiseSprite.transform.localScale = Vector3.one;
+
+                SetButtonSorting(p1RotateCounterClockwiseSprite, 15);
+                SetButtonSorting(p1RotateClockwiseSprite, 15);
+                SetButtonSorting(p2RotateCounterClockwiseSprite, 15);
+                SetButtonSorting(p2RotateClockwiseSprite, 15);
                 return;
             }
 
-            // Strategy 1: Find by exact GameObject names in the scene
-            if (p1RotateCounterClockwiseSprite == null)
-                p1RotateCounterClockwiseSprite = GameObject.Find("Main_game_screnn_elements_2");
-            if (p1RotateClockwiseSprite == null)
-                p1RotateClockwiseSprite = GameObject.Find("Main_game_screnn_elements_3");
-            if (p2RotateCounterClockwiseSprite == null)
-                p2RotateCounterClockwiseSprite = GameObject.Find("Main_game_screnn_elements_2 (1)");
-            if (p2RotateClockwiseSprite == null)
-                p2RotateClockwiseSprite = GameObject.Find("Main_game_screnn_elements_3 (1)");
+            var allSprites = FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var leftButtons = new System.Collections.Generic.List<GameObject>();
+            var rightButtons = new System.Collections.Generic.List<GameObject>();
 
-            if (p1RotateCounterClockwiseSprite != null && p1RotateClockwiseSprite != null &&
-                p2RotateCounterClockwiseSprite != null && p2RotateClockwiseSprite != null)
-            {
-                return;
-            }
-
-            // Strategy 2: Positional search
-            var allSprites = FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None);
             foreach (var sr in allSprites)
             {
                 string sName = sr.gameObject.name;
+                string spriteName = sr.sprite != null ? sr.sprite.name : "";
                 if (sName.Contains("Tail") || sName.Contains("Box2d") || sName.Contains("Board") || sName.Contains("Main Camera")) continue;
 
-                Vector3 pos = sr.transform.position;
-                // Buttons are located in lower half of screen (Y between -5.0 and -1.5)
-                if (pos.y < -1.5f && pos.y > -5.0f)
+                bool isRotationElement = sName.Contains("Main_game_screnn_elements_2") || sName.Contains("Main_game_screnn_elements_3") ||
+                                         spriteName.Contains("Main_game_screnn_elements_2") || spriteName.Contains("Main_game_screnn_elements_3");
+
+                if (isRotationElement)
                 {
-                    // Player 1 (Left side, X < -1.0: elements around x = -7.86 and -5.99)
-                    if (pos.x < -6.8f && p1RotateCounterClockwiseSprite == null)
+                    sr.sortingOrder = 10; // Elevate above background and terrain so never obscured
+                    if (sr.transform.position.x < 0f)
                     {
-                        p1RotateCounterClockwiseSprite = sr.gameObject;
+                        if (!leftButtons.Contains(sr.gameObject)) leftButtons.Add(sr.gameObject);
                     }
-                    else if (pos.x >= -6.8f && pos.x < -1.0f && p1RotateClockwiseSprite == null)
+                    else
                     {
-                        p1RotateClockwiseSprite = sr.gameObject;
-                    }
-                    // Player 2 (Right side, X > 1.0: elements around x = 6.06 and 7.93)
-                    else if (pos.x > 1.0f && pos.x < 7.0f && p2RotateCounterClockwiseSprite == null)
-                    {
-                        p2RotateCounterClockwiseSprite = sr.gameObject;
-                    }
-                    else if (pos.x >= 7.0f && p2RotateClockwiseSprite == null)
-                    {
-                        p2RotateClockwiseSprite = sr.gameObject;
+                        if (!rightButtons.Contains(sr.gameObject)) rightButtons.Add(sr.gameObject);
                     }
                 }
+            }
+
+            // Assign Left Buttons (Player 1 - Smart)
+            foreach (var go in leftButtons)
+            {
+                if (go.name.Contains("elements_2") && p1RotateCounterClockwiseSprite == null)
+                    p1RotateCounterClockwiseSprite = go;
+                else if (go.name.Contains("elements_3") && p1RotateClockwiseSprite == null)
+                    p1RotateClockwiseSprite = go;
+            }
+            if (leftButtons.Count >= 2)
+            {
+                leftButtons.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+                if (p1RotateCounterClockwiseSprite == null) p1RotateCounterClockwiseSprite = leftButtons[0];
+                if (p1RotateClockwiseSprite == null) p1RotateClockwiseSprite = leftButtons[1];
+            }
+
+            // Assign Right Buttons (Player 2 - Clever)
+            foreach (var go in rightButtons)
+            {
+                if (go.name.Contains("elements_2") && p2RotateCounterClockwiseSprite == null)
+                    p2RotateCounterClockwiseSprite = go;
+                else if (go.name.Contains("elements_3") && p2RotateClockwiseSprite == null)
+                    p2RotateClockwiseSprite = go;
+            }
+            if (rightButtons.Count >= 2)
+            {
+                rightButtons.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+                if (p2RotateCounterClockwiseSprite == null) p2RotateCounterClockwiseSprite = rightButtons[0];
+                if (p2RotateClockwiseSprite == null) p2RotateClockwiseSprite = rightButtons[1];
+            }
+
+            // Fail-safe duplication: If Counter-Clockwise button is missing on Left, duplicate Clockwise button and flip
+            if (p1RotateCounterClockwiseSprite == null && p1RotateClockwiseSprite != null)
+            {
+                var clone = Instantiate(p1RotateClockwiseSprite, new Vector3(-6.75f, -3.35f, 0f), Quaternion.identity);
+                clone.name = "Main_game_screnn_elements_2";
+                var cloneSr = clone.GetComponent<SpriteRenderer>();
+                if (cloneSr != null) { cloneSr.flipX = true; cloneSr.sortingOrder = 10; }
+                p1RotateCounterClockwiseSprite = clone;
+                Debug.Log("[GameManager] Spawned P1 Counter-Clockwise button duplicate at (-6.75, -3.35).");
+            }
+
+            // Fail-safe duplication: If Counter-Clockwise button is missing on Right, duplicate Clockwise button and flip
+            if (p2RotateCounterClockwiseSprite == null && p2RotateClockwiseSprite != null)
+            {
+                var clone = Instantiate(p2RotateClockwiseSprite, new Vector3(5.20f, -3.35f, 0f), Quaternion.identity);
+                clone.name = "Main_game_screnn_elements_2 (1)";
+                var cloneSr = clone.GetComponent<SpriteRenderer>();
+                if (cloneSr != null) { cloneSr.flipX = true; cloneSr.sortingOrder = 10; }
+                p2RotateCounterClockwiseSprite = clone;
+                Debug.Log("[GameManager] Spawned P2 Counter-Clockwise button duplicate at (5.20, -3.35).");
+            }
+
+            // Fail-safe: If Right buttons are missing entirely, clone from Left side
+            if (p2RotateClockwiseSprite == null && p1RotateClockwiseSprite != null)
+            {
+                var clone = Instantiate(p1RotateClockwiseSprite, new Vector3(6.75f, -3.35f, 0f), Quaternion.identity);
+                clone.name = "Main_game_screnn_elements_3 (1)";
+                var cloneSr = clone.GetComponent<SpriteRenderer>();
+                if (cloneSr != null) { cloneSr.sortingOrder = 10; }
+                p2RotateClockwiseSprite = clone;
+            }
+            if (p2RotateCounterClockwiseSprite == null && p1RotateCounterClockwiseSprite != null)
+            {
+                var clone = Instantiate(p1RotateCounterClockwiseSprite, new Vector3(5.20f, -3.35f, 0f), Quaternion.identity);
+                clone.name = "Main_game_screnn_elements_2 (1)";
+                var cloneSr = clone.GetComponent<SpriteRenderer>();
+                if (cloneSr != null) { cloneSr.sortingOrder = 10; }
+                p2RotateCounterClockwiseSprite = clone;
+            }
+
+            if (p1RotateCounterClockwiseSprite != null)
+            {
+                p1RotateCounterClockwiseSprite.transform.position = new Vector3(-6.75f, -3.35f, 0f);
+                p1RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
+            }
+            if (p1RotateClockwiseSprite != null)
+            {
+                p1RotateClockwiseSprite.transform.position = new Vector3(-5.20f, -3.35f, 0f);
+                p1RotateClockwiseSprite.transform.localScale = Vector3.one;
+            }
+            if (p2RotateCounterClockwiseSprite != null)
+            {
+                p2RotateCounterClockwiseSprite.transform.position = new Vector3(5.20f, -3.35f, 0f);
+                p2RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
+            }
+            if (p2RotateClockwiseSprite != null)
+            {
+                p2RotateClockwiseSprite.transform.position = new Vector3(6.75f, -3.35f, 0f);
+                p2RotateClockwiseSprite.transform.localScale = Vector3.one;
+            }
+
+            SetButtonSorting(p1RotateCounterClockwiseSprite, 15);
+            SetButtonSorting(p1RotateClockwiseSprite, 15);
+            SetButtonSorting(p2RotateCounterClockwiseSprite, 15);
+            SetButtonSorting(p2RotateClockwiseSprite, 15);
+
+            Debug.Log($"[GameManager] Sprite Buttons Located -> P1 CCW: {p1RotateCounterClockwiseSprite?.name}, P1 CW: {p1RotateClockwiseSprite?.name}, P2 CCW: {p2RotateCounterClockwiseSprite?.name}, P2 CW: {p2RotateClockwiseSprite?.name}");
+        }
+
+        private void SetButtonSorting(GameObject go, int order)
+        {
+            if (go == null) return;
+            var srs = go.GetComponentsInChildren<SpriteRenderer>(true);
+            foreach (var sr in srs)
+            {
+                if (sr != null) sr.sortingOrder = order;
             }
         }
 
         private void SetupSpriteButton(GameObject btnGo, UnityEngine.Events.UnityAction action, string label)
         {
             if (btnGo == null) return;
+
+            btnGo.SetActive(true);
 
             // 1. Ensure BoxCollider2D exists and is active so clicks register
             var col = btnGo.GetComponent<BoxCollider2D>();
@@ -523,9 +721,13 @@ namespace CleverVsSmart.Presentation
             col.enabled = true;
 
             var sr = btnGo.GetComponent<SpriteRenderer>();
-            if (sr != null && sr.sprite != null)
+            if (sr != null)
             {
-                col.size = sr.sprite.rect.size / sr.sprite.pixelsPerUnit;
+                sr.sortingOrder = 10; // Ensure visible above terrain!
+                if (sr.sprite != null)
+                {
+                    col.size = sr.sprite.rect.size / sr.sprite.pixelsPerUnit;
+                }
             }
 
             // 2. Ensure UIButtonJuice exists for click handling and bounce animation
@@ -548,24 +750,24 @@ namespace CleverVsSmart.Presentation
         private void BindUIButtons()
         {
             if (rotateClockwiseBtn != null)
-                rotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise));
+                rotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise));
 
             if (rotateCounterClockwiseBtn != null)
-                rotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise));
+                rotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise));
 
             if (p2RotateClockwiseBtn != null)
-                p2RotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise));
+                p2RotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise));
 
             if (p2RotateCounterClockwiseBtn != null)
-                p2RotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise));
+                p2RotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise));
 
-            // Player 1 2D Sprite Buttons
-            SetupSpriteButton(p1RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise), "P1 Rotate Anti-Clockwise");
-            SetupSpriteButton(p1RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise), "P1 Rotate Clockwise");
+            // Player 1 (Smart - Left) 2D Sprite Buttons
+            SetupSpriteButton(p1RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise), "P1 Rotate Anti-Clockwise");
+            SetupSpriteButton(p1RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise), "P1 Rotate Clockwise");
 
-            // Player 2 2D Sprite Buttons
-            SetupSpriteButton(p2RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise), "P2 Rotate Anti-Clockwise");
-            SetupSpriteButton(p2RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise), "P2 Rotate Clockwise");
+            // Player 2 (Clever - Right) 2D Sprite Buttons
+            SetupSpriteButton(p2RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise), "P2 Rotate Anti-Clockwise");
+            SetupSpriteButton(p2RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise), "P2 Rotate Clockwise");
 
             // Legacy fallback
             if (rotateClockwiseSpriteBtn != null)
@@ -592,6 +794,28 @@ namespace CleverVsSmart.Presentation
             if (NetworkMatchController.Instance != null)
             {
                 NetworkMatchController.Instance.SyncActivePlayer(newPlayer);
+                if (IsOnlineMatch && ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+                {
+                    NetworkMatchController.Instance.SendTurnStateSync(newPlayer, 20f, 1);
+                }
+            }
+
+            // Auto-select center tile (or adjacent unfrozen tile) for the active player and broadcast so both players see the active cursor
+            if (boardGridView != null)
+            {
+                if (GetAllowedLocalPlayer() == newPlayer)
+                {
+                    int autoX = 2;
+                    int autoY = 2;
+                    if (IsTileFrozenForLocalPlayer(autoX, autoY))
+                    {
+                        if (!IsTileFrozenForLocalPlayer(2, 3)) { autoX = 2; autoY = 3; }
+                        else if (!IsTileFrozenForLocalPlayer(3, 2)) { autoX = 3; autoY = 2; }
+                        else if (!IsTileFrozenForLocalPlayer(1, 2)) { autoX = 1; autoY = 2; }
+                        else { autoX = 2; autoY = 1; }
+                    }
+                    boardGridView.SelectTile(autoX, autoY);
+                }
             }
 
             string pName = newPlayer == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
@@ -613,6 +837,7 @@ namespace CleverVsSmart.Presentation
             if (Context != null)
             {
                 Context.EnforceTileFreeze = enforceTileFreeze;
+                Context.SetRemainingMatchTimeDirect(300f);
             }
 
             // 1. Initialize GridModel first so model and views are 100% in sync
@@ -649,6 +874,19 @@ namespace CleverVsSmart.Presentation
                 var worldGo = new GameObject("[WorldBoardLabelsPresenter]");
                 worldGo.AddComponent<CleverVsSmart.Presentation.UI.WorldBoardLabelsPresenter>();
                 Debug.Log("[GameManager] WorldBoardLabelsPresenter auto-bootstrapped.");
+            }
+            if (CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance == null && FindFirstObjectByType<CleverVsSmart.Presentation.UI.MatchGameOverModal>() == null)
+            {
+                var modalGo = new GameObject("[MatchGameOverModal]");
+                modalGo.AddComponent<CleverVsSmart.Presentation.UI.MatchGameOverModal>();
+                Debug.Log("[GameManager] MatchGameOverModal auto-bootstrapped.");
+            }
+            if (CleverVsSmart.Presentation.ScreenAspectAdapter.Instance == null && FindFirstObjectByType<CleverVsSmart.Presentation.ScreenAspectAdapter>() == null)
+            {
+                var adapterGo = new GameObject("[ScreenAspectAdapter]");
+                adapterGo.AddComponent<CleverVsSmart.Presentation.ScreenAspectAdapter>();
+                DontDestroyOnLoad(adapterGo);
+                Debug.Log("[GameManager] ScreenAspectAdapter auto-bootstrapped.");
             }
         }
 
@@ -809,54 +1047,111 @@ namespace CleverVsSmart.Presentation
             _moveLockCoroutine = null;
         }
 
+        public bool CanLocalPlayerInteractWithBoard()
+        {
+            if (StateMachine == null || StateMachine.CurrentState is MatchOverState) return false;
+
+            bool isOnline = IsOnlineMatch || 
+                            (NetworkSession != null && NetworkSession.IsMultiplayerOnline) || 
+                            (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
+            if (isOnline)
+            {
+                if (NetworkMatchController.Instance != null)
+                {
+                    // Strictly disallow board touch if it is NOT the local player's turn
+                    if (!NetworkMatchController.Instance.IsLocalTurn)
+                    {
+                        return false;
+                    }
+
+                    if (NetworkMatchController.Instance.IsWaitingForHostAck)
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    PlayerId localId = (ConnectionManager.Instance != null && !ConnectionManager.Instance.IsHost)
+                        ? PlayerId.Clever
+                        : (NetworkSession != null ? NetworkSession.LocalPlayerId : PlayerId.Smart);
+
+                    if (TurnService != null && TurnService.CurrentPlayer != localId)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (TurnService == null || !TurnService.IsTurnActive) return false;
+            if (!TurnService.HasMovesRemaining || isMoveInProgress) return false;
+
+            return true;
+        }
+
         public void UpdateRotationButtonStates()
         {
-            bool isOnline = (IsOnlineMatch || (NetworkSession != null && NetworkSession.IsMultiplayerOnline));
-            PlayerId activePlayer = TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart;
-            bool hasMovesRemaining = TurnService != null && TurnService.IsTurnActive && TurnService.HasMovesRemaining;
-            bool canPlayerAct = hasMovesRemaining && !isMoveInProgress;
+            bool isOnline = IsOnlineMatch || 
+                            (NetworkSession != null && NetworkSession.IsMultiplayerOnline) || 
+                            (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
+
+            PlayerId activePlayer = (isOnline && NetworkMatchController.Instance != null)
+                ? NetworkMatchController.Instance.CurrentActivePlayer
+                : (TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart);
+            bool isMatchOver = StateMachine != null && StateMachine.CurrentState is MatchOverState;
+            bool hasMovesRemaining = !isMatchOver && TurnService != null && TurnService.IsTurnActive && TurnService.HasMovesRemaining;
+
+            bool isTileFrozen = boardGridView != null && boardGridView.SelectedTile != null &&
+                                IsTileFrozenForLocalPlayer(boardGridView.SelectedTile.X, boardGridView.SelectedTile.Y);
+            bool canAct = hasMovesRemaining && !isMoveInProgress && !isTileFrozen;
+
+            bool isSmartTurn = (activePlayer == PlayerId.Smart) && !isMatchOver;
+            bool isCleverTurn = (activePlayer == PlayerId.Clever) && !isMatchOver;
+
+            // Visual Enable / Disable (Visible to BOTH players on BOTH screens):
+            // - During Smart's turn: Left buttons = ENABLED (bright full color), Right buttons = DISABLED (dimmed gray)
+            // - During Clever's turn: Right buttons = ENABLED (bright full color), Left buttons = DISABLED (dimmed gray)
+            bool p1VisuallyActive = isSmartTurn && canAct;
+            bool p2VisuallyActive = isCleverTurn && canAct;
+
+            bool canP1Click = false;
+            bool canP2Click = false;
 
             if (isOnline)
             {
-                PlayerId localId = NetworkSession != null ? NetworkSession.LocalPlayerId : PlayerId.Smart;
+                // Host is ALWAYS Smart (P1); Client is ALWAYS Clever (P2)
+                PlayerId localId = (ConnectionManager.Instance != null && !ConnectionManager.Instance.IsHost)
+                    ? PlayerId.Clever
+                    : (NetworkSession != null ? NetworkSession.LocalPlayerId : PlayerId.Smart);
+
                 bool isWaitingForAck = NetworkMatchController.Instance != null && NetworkMatchController.Instance.IsWaitingForHostAck;
-                bool canLocalPlayerMove = (localId == activePlayer) && canPlayerAct && !isWaitingForAck;
 
-                SetButtonInteractable(rotateClockwiseBtn, canLocalPlayerMove);
-                SetButtonInteractable(rotateCounterClockwiseBtn, canLocalPlayerMove);
-
-                // In Online Mode on mobile, both left and right button pairs are active on local player's turn so either thumb can rotate
-                SetSpriteButtonInteractable(p1RotateClockwiseSprite, canLocalPlayerMove);
-                SetSpriteButtonInteractable(p1RotateCounterClockwiseSprite, canLocalPlayerMove);
-                SetSpriteButtonInteractable(p2RotateClockwiseSprite, canLocalPlayerMove);
-                SetSpriteButtonInteractable(p2RotateCounterClockwiseSprite, canLocalPlayerMove);
-
-                SetSpriteButtonInteractable(rotateClockwiseSpriteBtn, canLocalPlayerMove);
-                SetSpriteButtonInteractable(rotateCounterClockwiseSpriteBtn, canLocalPlayerMove);
-
-                if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(false);
-                if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(false);
+                // Physical interactivity: Only local player on their own active turn can click
+                canP1Click = (localId == PlayerId.Smart) && isSmartTurn && canAct && !isWaitingForAck;
+                canP2Click = (localId == PlayerId.Clever) && isCleverTurn && canAct && !isWaitingForAck;
             }
             else
             {
-                // Local Pass & Play Mode:
-                bool canSmartMove = (activePlayer == PlayerId.Smart) && canPlayerAct;
-                bool canCleverMove = (activePlayer == PlayerId.Clever) && canPlayerAct;
-
-                SetButtonInteractable(rotateClockwiseBtn, canSmartMove);
-                SetButtonInteractable(rotateCounterClockwiseBtn, canSmartMove);
-
-                SetButtonInteractable(p2RotateClockwiseBtn, canCleverMove);
-                SetButtonInteractable(p2RotateCounterClockwiseBtn, canCleverMove);
-
-                SetSpriteButtonInteractable(p1RotateClockwiseSprite, canSmartMove);
-                SetSpriteButtonInteractable(p1RotateCounterClockwiseSprite, canSmartMove);
-                SetSpriteButtonInteractable(p2RotateClockwiseSprite, canCleverMove);
-                SetSpriteButtonInteractable(p2RotateCounterClockwiseSprite, canCleverMove);
-
-                SetSpriteButtonInteractable(rotateClockwiseSpriteBtn, canPlayerAct);
-                SetSpriteButtonInteractable(rotateCounterClockwiseSpriteBtn, canPlayerAct);
+                // Local Pass & Play: Active player clicks their side
+                canP1Click = isSmartTurn && canAct;
+                canP2Click = isCleverTurn && canAct;
             }
+
+            // Player 1 (Smart) Buttons on LEFT:
+            SetButtonInteractable(rotateClockwiseBtn, canP1Click);
+            SetButtonInteractable(rotateCounterClockwiseBtn, canP1Click);
+            SetSpriteButtonVisualAndInteractable(p1RotateClockwiseSprite, p1VisuallyActive, canP1Click);
+            SetSpriteButtonVisualAndInteractable(p1RotateCounterClockwiseSprite, p1VisuallyActive, canP1Click);
+            SetSpriteButtonVisualAndInteractable(rotateClockwiseSpriteBtn != null ? rotateClockwiseSpriteBtn.gameObject : null, p1VisuallyActive, canP1Click);
+            SetSpriteButtonVisualAndInteractable(rotateCounterClockwiseSpriteBtn != null ? rotateCounterClockwiseSpriteBtn.gameObject : null, p1VisuallyActive, canP1Click);
+
+            // Player 2 (Clever) Buttons on RIGHT:
+            SetButtonInteractable(p2RotateClockwiseBtn, canP2Click);
+            SetButtonInteractable(p2RotateCounterClockwiseBtn, canP2Click);
+            SetSpriteButtonVisualAndInteractable(p2RotateClockwiseSprite, p2VisuallyActive, canP2Click);
+            SetSpriteButtonVisualAndInteractable(p2RotateCounterClockwiseSprite, p2VisuallyActive, canP2Click);
+
+            if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(!isOnline);
+            if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(!isOnline);
         }
 
         private void SetButtonInteractable(Button btn, bool interactable)
@@ -871,32 +1166,42 @@ namespace CleverVsSmart.Presentation
                 }
                 if (canvasGroup != null)
                 {
-                    canvasGroup.alpha = interactable ? 1.0f : 0.38f;
+                    canvasGroup.alpha = interactable ? 1.0f : 0.35f;
                 }
             }
         }
 
-        private void SetSpriteButtonInteractable(GameObject btnGo, bool interactable)
+        private void SetSpriteButtonVisualAndInteractable(GameObject btnGo, bool visuallyActive, bool canClick)
         {
             if (btnGo == null) return;
+
+            btnGo.SetActive(true);
 
             var juice = btnGo.GetComponent<CleverVsSmart.Presentation.UI.UIButtonJuice>();
             if (juice != null)
             {
-                juice.SetInteractable(interactable);
+                juice.SetInteractable(canClick);
             }
 
-            var sr = btnGo.GetComponent<SpriteRenderer>();
-            if (sr != null)
+            var srs = btnGo.GetComponentsInChildren<SpriteRenderer>(true);
+            // Clearly visible state: Bright opaque white when active; distinctly dimmed dark-gray when inactive
+            Color targetColor = visuallyActive ? Color.white : new Color(0.38f, 0.38f, 0.38f, 0.90f);
+            foreach (var sr in srs)
             {
-                sr.color = interactable ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.38f);
+                sr.sortingOrder = 15;
+                sr.color = targetColor;
             }
 
             var col = btnGo.GetComponent<Collider2D>();
             if (col != null)
             {
-                col.enabled = interactable;
+                col.enabled = canClick;
             }
+        }
+
+        private void SetSpriteButtonInteractable(GameObject btnGo, bool interactable)
+        {
+            SetSpriteButtonVisualAndInteractable(btnGo, interactable, interactable);
         }
 
         private void SetSpriteButtonInteractable(CleverVsSmart.Presentation.UI.UIButtonJuice spriteBtn, bool interactable)
@@ -907,7 +1212,13 @@ namespace CleverVsSmart.Presentation
                 var sr = spriteBtn.GetComponent<SpriteRenderer>();
                 if (sr != null)
                 {
-                    sr.color = interactable ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.38f);
+                    sr.sortingOrder = 10;
+                    sr.color = interactable ? Color.white : new Color(0.40f, 0.40f, 0.40f, 0.40f);
+                }
+                var col = spriteBtn.GetComponent<Collider2D>();
+                if (col != null)
+                {
+                    col.enabled = interactable;
                 }
             }
         }
@@ -1070,20 +1381,16 @@ namespace CleverVsSmart.Presentation
             if (boardGridView == null) return;
             boardGridView.ClearAllFrozenTiles();
 
-            if (enforceTileFreeze && Context != null && Context.LockedTile.HasValue && Context.LockedByPlayer.HasValue)
+            // When a tile is frozen, show the Glacial Bloom visual to BOTH players so the locked state is universally clear!
+            if (enforceTileFreeze && Context != null && Context.LockedTile.HasValue)
             {
-                PlayerId activePlayer = TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart;
-                // Only show freeze visually if locked by the OPPONENT!
-                if (Context.LockedByPlayer.Value != activePlayer)
-                {
-                    boardGridView.SetTileFrozen(Context.LockedTile.Value.x, Context.LockedTile.Value.y);
-                }
+                boardGridView.SetTileFrozen(Context.LockedTile.Value.x, Context.LockedTile.Value.y);
             }
         }
 
         public bool IsTileFrozenForLocalPlayer(int x, int y)
         {
-            if (!enforceTileFreeze || Context == null || !Context.LockedTile.HasValue || !Context.LockedByPlayer.HasValue)
+            if (!enforceTileFreeze || Context == null || !Context.LockedTile.HasValue)
             {
                 return false;
             }
@@ -1093,9 +1400,21 @@ namespace CleverVsSmart.Presentation
                 return false;
             }
 
-            PlayerId activePlayer = TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart;
-            // Only frozen if locked by the OPPONENT!
-            return Context.LockedByPlayer.Value != activePlayer;
+            // In online multiplayer: Tile rotated by Player A is frozen against Player B on Player B's turn
+            if (Context.LockedByPlayer.HasValue)
+            {
+                PlayerId localId = (NetworkMatchController.Instance != null && IsOnlineMatch)
+                    ? NetworkMatchController.Instance.LocalPlayerId
+                    : (TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart);
+
+                // If this tile was locked by the local player on a bonus move, allow them to re-rotate; otherwise frozen against opponent
+                if (Context.LockedByPlayer.Value == localId && TurnService != null && TurnService.CurrentPlayer == localId)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void HandleTileLocked(int x, int y)
@@ -1134,6 +1453,28 @@ namespace CleverVsSmart.Presentation
 
         private void HandleMatchOver(PlayerId? winner)
         {
+            isMoveInProgress = false;
+            hasMovedThisTurn = false;
+            UpdateRotationButtonStates();
+
+            // Broadcast authoritative match termination to remote player if this is the Host
+            if (IsOnlineMatch && ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+            {
+                NetworkMatchController.Instance?.SendMatchOver(winner);
+            }
+
+            // Trigger sleek, full Game Over Modal with Winner, Final Scores, and Play Again / Main Menu buttons
+            if (CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance.HandleMatchOver(winner);
+            }
+            else
+            {
+                var modalGo = new GameObject("[MatchGameOverModal]");
+                var modal = modalGo.AddComponent<CleverVsSmart.Presentation.UI.MatchGameOverModal>();
+                modal.HandleMatchOver(winner);
+            }
+
             if (gameOverPanel != null) gameOverPanel.SetActive(true);
 
             if (winnerWordingText != null)

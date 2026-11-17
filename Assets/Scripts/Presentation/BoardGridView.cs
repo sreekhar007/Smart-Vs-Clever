@@ -336,7 +336,14 @@ namespace CleverVsSmart.Presentation
                     var vertView = _vertexViews != null ? _vertexViews[u, v] : null;
                     if (vertModel != null && vertView != null)
                     {
-                        vertView.RevealToken(vertModel.CurrentToken, vertModel.State);
+                        if (vertModel.State == VertexState.Hidden)
+                        {
+                            vertView.RefreshState(vertModel.CurrentToken, VertexState.Hidden);
+                        }
+                        else
+                        {
+                            vertView.RevealToken(vertModel.CurrentToken, vertModel.State);
+                        }
                     }
                 }
             }
@@ -352,14 +359,42 @@ namespace CleverVsSmart.Presentation
                     var tileModel = _boundModel.GetTile(x, y);
                     if (tileModel != null && _tileViews[x, y] != null)
                     {
-                        _tileViews[x, y].Initialize(x, y, tileModel.Orientation);
+                        if (!_tileViews[x, y].IsAnimating)
+                        {
+                            _tileViews[x, y].Initialize(x, y, tileModel.Orientation);
+                        }
                     }
                 }
             }
         }
 
-        private void HandleTileClicked(TilePieceView clickedTile)
+        private void HandleTileClicked(TilePieceView clickedTile) => HandleTileClicked(clickedTile, broadcast: true);
+
+        private void HandleTileClicked(TilePieceView clickedTile, bool broadcast)
         {
+            if (clickedTile == null) return;
+
+            // When triggered locally: verify it is the local player's turn and tile is not frozen
+            if (broadcast)
+            {
+                if (GameManager.Instance != null && !GameManager.Instance.CanLocalPlayerInteractWithBoard())
+                {
+                    return; // Not local player's turn - board touch access completely blocked
+                }
+
+                if (GameManager.IsOnlineMatch && CleverVsSmart.Networking.NetworkMatchController.Instance != null && !CleverVsSmart.Networking.NetworkMatchController.Instance.IsLocalTurn)
+                {
+                    return; // Strictly block non-active player from selecting tiles locally
+                }
+
+                if (GameManager.Instance != null && GameManager.Instance.IsTileFrozenForLocalPlayer(clickedTile.X, clickedTile.Y))
+                {
+                    clickedTile.PlayLockedShake();
+                    Debug.Log($"<color=#FFAA00>[BoardGridView] Tile ({clickedTile.X}, {clickedTile.Y}) is FROZEN by opponent. Selection DENIED!</color>");
+                    return; // Selection denied!
+                }
+            }
+
             if (SelectedTile != null)
             {
                 SelectedTile.SetSelected(false);
@@ -368,18 +403,25 @@ namespace CleverVsSmart.Presentation
             SelectedTile = clickedTile;
             if (SelectedTile != null)
             {
-                SelectedTile.SetGlowColor(selectedLColor);
+                // Dynamic HDR Glow Color based on local player (Smart = Cyan HDR, Clever = Orange HDR)
+                PlayerId localPlayer = (CleverVsSmart.Networking.NetworkMatchController.Instance != null && GameManager.IsOnlineMatch)
+                    ? CleverVsSmart.Networking.NetworkMatchController.Instance.LocalPlayerId
+                    : (GameManager.Instance?.TurnService?.CurrentPlayer ?? PlayerId.Smart);
+
+                Color glowColor = localPlayer == PlayerId.Smart
+                    ? new Color(0.2f, 1.6f, 2.5f, 1f)  // Cyan HDR for Smart
+                    : new Color(2.5f, 0.8f, 0.1f, 1f); // Orange HDR for Clever
+
+                SelectedTile.SetGlowColor(glowColor);
                 SelectedTile.SetSelected(true);
 
                 // Broadcast selection in online mode so opponent sees our cursor live
-                if (CleverVsSmart.Networking.NetworkMatchController.Instance != null &&
-                    CleverVsSmart.Networking.ConnectionManager.Instance != null &&
-                    CleverVsSmart.Networking.ConnectionManager.Instance.IsConnected)
+                if (broadcast && GameManager.IsOnlineMatch && CleverVsSmart.Networking.NetworkMatchController.Instance != null)
                 {
                     CleverVsSmart.Networking.NetworkMatchController.Instance.SendTileSelection(
                         clickedTile.X,
                         clickedTile.Y,
-                        CleverVsSmart.Networking.NetworkMatchController.Instance.LocalPlayerId
+                        localPlayer
                     );
                 }
             }
@@ -391,7 +433,10 @@ namespace CleverVsSmart.Presentation
         {
             if (x >= 0 && x < GridBoardModel.Width && y >= 0 && y < GridBoardModel.Height)
             {
-                _tileViews[x, y].AnimateRotation(newOrientation, direction);
+                if (_tileViews != null && _tileViews[x, y] != null)
+                {
+                    _tileViews[x, y].AnimateRotation(newOrientation, direction);
+                }
             }
         }
 
@@ -402,6 +447,12 @@ namespace CleverVsSmart.Presentation
                 var vertView = _vertexViews[u, v];
                 if (vertView != null)
                 {
+                    if (state == VertexState.Hidden)
+                    {
+                        vertView.RefreshState(token, VertexState.Hidden);
+                        return;
+                    }
+
                     vertView.RevealToken(token, state);
 
                     // Trigger cinematic center-screen big powerup showcase & board dimmer
@@ -431,15 +482,28 @@ namespace CleverVsSmart.Presentation
 
         private void HandlePointerTileSelection()
         {
+            // Block all local pointer/touch interaction if it is not the local player's turn
+            if (GameManager.Instance != null && !GameManager.Instance.CanLocalPlayerInteractWithBoard())
+            {
+                return;
+            }
+            if (GameManager.IsOnlineMatch && CleverVsSmart.Networking.NetworkMatchController.Instance != null && !CleverVsSmart.Networking.NetworkMatchController.Instance.IsLocalTurn)
+            {
+                return;
+            }
+
             Vector2? screenPos = null;
 
 #if ENABLE_INPUT_SYSTEM
             var mouse = UnityEngine.InputSystem.Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            if (mouse != null && mouse.leftButton != null && mouse.leftButton.wasPressedThisFrame)
             {
                 screenPos = mouse.position.ReadValue();
             }
-            else if (UnityEngine.InputSystem.Touchscreen.current != null && UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+            else if (UnityEngine.InputSystem.Touchscreen.current != null &&
+                     UnityEngine.InputSystem.Touchscreen.current.primaryTouch != null &&
+                     UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press != null &&
+                     UnityEngine.InputSystem.Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
             {
                 screenPos = UnityEngine.InputSystem.Touchscreen.current.primaryTouch.position.ReadValue();
             }
@@ -492,12 +556,59 @@ namespace CleverVsSmart.Presentation
 
         private TilePieceView _frozenTileView;
 
-        public void SelectTile(int x, int y)
+        public void SelectTile(int x, int y) => SelectTileDirect(x, y, broadcast: true);
+
+        public void SelectTileDirect(int x, int y, bool broadcast = true)
         {
             if (x >= 0 && x < GridBoardModel.Width && y >= 0 && y < GridBoardModel.Height)
             {
-                HandleTileClicked(_tileViews[x, y]);
+                var targetTile = _tileViews[x, y];
+                if (targetTile != null)
+                {
+                    HandleTileClicked(targetTile, broadcast);
+                }
             }
+        }
+
+        /// <summary>
+        /// Synchronizes tile cursor selection received over the network without echo-broadcasting.
+        /// Distinctly sets the glow color matching the remote player (Smart = Cyan, Clever = Orange).
+        /// </summary>
+        public void SelectRemoteTile(int x, int y, PlayerId player)
+        {
+            if (x < 0 || x >= GridBoardModel.Width || y < 0 || y >= GridBoardModel.Height) return;
+
+            var targetTile = _tileViews[x, y];
+            if (targetTile == null) return;
+
+            if (_opponentSelectedTileView != null && _opponentSelectedTileView != targetTile)
+            {
+                _opponentSelectedTileView.SetOpponentSelected(false, player);
+            }
+
+            _opponentSelectedTileView = targetTile;
+
+            // Highlight target tile with opponent's glowing cursor
+            targetTile.SetOpponentSelected(true, player);
+
+            // If the remote player is the active player, also update SelectedTile for authoritative moves
+            PlayerId activePlayer = GameManager.Instance?.TurnService?.CurrentPlayer ?? PlayerId.Smart;
+            if (player == activePlayer)
+            {
+                if (SelectedTile != null && SelectedTile != targetTile)
+                {
+                    SelectedTile.SetSelected(false);
+                }
+                SelectedTile = targetTile;
+                Color glowColor = player == PlayerId.Smart
+                    ? new Color(0.2f, 1.6f, 2.5f, 1f)  // Cyan HDR for Smart
+                    : new Color(2.5f, 0.8f, 0.1f, 1f); // Orange HDR for Clever
+                targetTile.SetGlowColor(glowColor);
+                targetTile.SetSelected(true);
+            }
+
+            OnTileSelectionChanged?.Invoke(targetTile);
+            Debug.Log($"<color=#00E5FF><b>[BoardGridView] Remote Player {player} highlighted Tile ({x}, {y})</b></color>");
         }
 
         public TilePieceView GetTileView(int x, int y)
@@ -522,6 +633,11 @@ namespace CleverVsSmart.Presentation
                 _frozenTileView = _tileViews[x, y];
                 if (_frozenTileView != null)
                 {
+                    if (SelectedTile == _frozenTileView)
+                    {
+                        SelectedTile.SetSelected(false);
+                        SelectedTile = null;
+                    }
                     _frozenTileView.SetFrozen(true);
                     Debug.Log($"[BoardGridView] Tile ({x}, {y}) is now FROZEN with Glacial Bloom!");
                 }
@@ -580,6 +696,7 @@ namespace CleverVsSmart.Presentation
         private void ClearExisting()
         {
             _frozenTileView = null;
+            SelectedTile = null;
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 GameObject child = transform.GetChild(i).gameObject;

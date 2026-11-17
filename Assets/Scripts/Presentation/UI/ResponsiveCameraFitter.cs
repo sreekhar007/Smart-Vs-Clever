@@ -30,11 +30,14 @@ namespace CleverVsSmart.Presentation.UI
         private static void EnforceMobileLandscapeSettings()
         {
             // 1. Force Landscape orientation only (allow both Landscape Left & Right)
-            Screen.orientation = ScreenOrientation.AutoRotation;
             Screen.autorotateToPortrait = false;
             Screen.autorotateToPortraitUpsideDown = false;
             Screen.autorotateToLandscapeLeft = true;
             Screen.autorotateToLandscapeRight = true;
+            if (Screen.orientation != ScreenOrientation.LandscapeLeft && Screen.orientation != ScreenOrientation.LandscapeRight)
+            {
+                Screen.orientation = ScreenOrientation.LandscapeLeft;
+            }
 
             // 2. Enable Fullscreen / Immersive Mode
             Screen.fullScreen = true;
@@ -167,16 +170,24 @@ namespace CleverVsSmart.Presentation.UI
 
             // 1. CAMERA VIEWPORT: ALWAYS 100% FULL SCREEN. ZERO BLACK BARS!
             _cam.rect = new Rect(0f, 0f, 1f, 1f);
+            _cam.clearFlags = CameraClearFlags.SolidColor;
+            _cam.backgroundColor = new Color(0.92f, 0.68f, 0.32f, 1f);
 
             // 2. ORTHOGRAPHIC SIZING:
             float currentAspect = (float)_lastWidth / (float)_lastHeight;
-            if (currentAspect >= ReferenceAspect)
+            if (currentAspect < 1.0f)
             {
-                _cam.orthographicSize = ReferenceOrthoSize;
+                Screen.orientation = ScreenOrientation.LandscapeLeft;
+            }
+
+            float effectiveAspect = Mathf.Max(currentAspect, 1.25f);
+            if (effectiveAspect < ReferenceAspect)
+            {
+                _cam.orthographicSize = Mathf.Clamp(ReferenceOrthoSize * (ReferenceAspect / effectiveAspect), ReferenceOrthoSize, 6.5f);
             }
             else
             {
-                _cam.orthographicSize = ReferenceOrthoSize * (ReferenceAspect / currentAspect);
+                _cam.orthographicSize = ReferenceOrthoSize;
             }
 
             float visibleHeight = 2f * _cam.orthographicSize;
@@ -254,7 +265,10 @@ namespace CleverVsSmart.Presentation.UI
                     objName.Contains("clever") ||
                     objName.Contains("Logo_bg") ||
                     objName.Contains("Main_game_screnn_elements_0") ||
+                    objName.Contains("Main_game_screnn_elements_2") ||
+                    objName.Contains("Main_game_screnn_elements_3") ||
                     objName.Contains("Main_game_screnn_elements_6") ||
+                    objName.Contains("Rotate") ||
                     objName.Contains("offline_button") ||
                     objName.Contains("online_button"))
                 {
@@ -281,28 +295,9 @@ namespace CleverVsSmart.Presentation.UI
 #if UNITY_ANDROID && !UNITY_EDITOR
         public static void ApplyAndroidImmersiveMode()
         {
-            try
-            {
-                using (var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
-                using (var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity"))
-                {
-                    activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
-                    {
-                        using (var window = activity.Call<AndroidJavaObject>("getWindow"))
-                        {
-                            int flags = 256 | 512 | 1024 | 2 | 4 | 4096;
-                            using (var decorView = window.Call<AndroidJavaObject>("getDecorView"))
-                            {
-                                decorView.Call("setSystemUiVisibility", flags);
-                            }
-                        }
-                    }));
-                }
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogWarning("[ResponsiveCameraFitter] Could not apply Android immersive mode: " + ex.Message);
-            }
+            // In Unity 6, native PlayerSettings (androidStartInFullscreen, androidSystemBarsBehavior: 2)
+            // handles immersive full screen directly in the C++ runtime.
+            // Bypassing obsolete JNI reflection avoids AndroidJavaRunnable NullReferenceExceptions on mobile.
         }
 #endif
     }

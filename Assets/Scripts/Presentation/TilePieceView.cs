@@ -108,9 +108,13 @@ namespace CleverVsSmart.Presentation
                     glowObj.transform.SetParent(transform, false);
                     glowObj.transform.localPosition = Vector3.zero;
                     glowObj.transform.localRotation = Quaternion.identity;
-                    glowObj.transform.localScale = Vector3.one;
+                    glowObj.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
                     selectionGlow = glowObj;
                 }
+            }
+            if (selectionGlow != null)
+            {
+                selectionGlow.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
             }
 
             if (glowSpriteRenderer == null && selectionGlow != null)
@@ -155,10 +159,14 @@ namespace CleverVsSmart.Presentation
                     fObj.transform.SetParent(transform, false);
                     fObj.transform.localPosition = Vector3.zero;
                     fObj.transform.localRotation = Quaternion.identity;
-                    fObj.transform.localScale = Vector3.one;
+                    fObj.transform.localScale = new Vector3(1.14f, 1.14f, 1f);
                     freezeGlow = fObj;
                     freezeGlow.SetActive(false);
                 }
+            }
+            if (freezeGlow != null)
+            {
+                freezeGlow.transform.localScale = new Vector3(1.14f, 1.14f, 1f);
             }
 
             if (freezeSpriteRenderer == null && freezeGlow != null)
@@ -203,10 +211,14 @@ namespace CleverVsSmart.Presentation
                     oObj.transform.SetParent(transform, false);
                     oObj.transform.localPosition = Vector3.zero;
                     oObj.transform.localRotation = Quaternion.identity;
-                    oObj.transform.localScale = Vector3.one;
+                    oObj.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
                     opponentGlow = oObj;
                     opponentGlow.SetActive(false);
                 }
+            }
+            if (opponentGlow != null)
+            {
+                opponentGlow.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
             }
 
             if (opponentSpriteRenderer == null && opponentGlow != null)
@@ -260,6 +272,14 @@ namespace CleverVsSmart.Presentation
                 spriteRenderer.sprite = tileSprite;
             }
 
+            EnsureGlowComponents();
+            if (spriteRenderer != null && spriteRenderer.sprite != null)
+            {
+                if (glowSpriteRenderer != null) glowSpriteRenderer.sprite = spriteRenderer.sprite;
+                if (freezeSpriteRenderer != null) freezeSpriteRenderer.sprite = spriteRenderer.sprite;
+                if (opponentSpriteRenderer != null) opponentSpriteRenderer.sprite = spriteRenderer.sprite;
+            }
+
             _currentAngle = (int)initialOrientation * 90f;
             transform.localEulerAngles = new Vector3(0f, 0f, _currentAngle);
 
@@ -284,13 +304,25 @@ namespace CleverVsSmart.Presentation
         {
             if (IsAnimating) return;
 
-            if (IsFrozen)
+            var gm = GameManager.Instance;
+            if (gm == null) return;
+
+            // 1. Strict Turn Check: If it is NOT local player's turn, deny all board touches completely!
+            if (!gm.CanLocalPlayerInteractWithBoard())
             {
-                var gm = GameManager.Instance;
-                if (gm != null && gm.IsTileFrozenForLocalPlayer(X, Y))
-                {
-                    PlayLockedShake();
-                }
+                return;
+            }
+
+            if (GameManager.IsOnlineMatch && CleverVsSmart.Networking.NetworkMatchController.Instance != null && !CleverVsSmart.Networking.NetworkMatchController.Instance.IsLocalTurn)
+            {
+                return;
+            }
+
+            // 2. Strict Freeze Check: If tile is frozen for local player, deny selection and shake!
+            if (gm.IsTileFrozenForLocalPlayer(X, Y))
+            {
+                PlayLockedShake();
+                return; // Selection denied!
             }
 
             OnTileClicked?.Invoke(this);
@@ -388,20 +420,56 @@ namespace CleverVsSmart.Presentation
             if (selected)
             {
                 _currentOpponentColor = player == PlayerId.Smart 
-                    ? new Color(0.2f, 1.5f, 2.5f, 1f)  // Cyan HDR for Smart
-                    : new Color(2.5f, 1.2f, 0.1f, 1f); // Orange HDR for Clever
+                    ? new Color(0.2f, 1.8f, 2.5f, 1f)  // Vibrant Cyan HDR for Smart (Host)
+                    : new Color(2.5f, 1.3f, 0.1f, 1f); // Vibrant Orange HDR for Clever (Client)
+
+                // Scale lift so opponent cursor selection is immediately obvious
+                if (_hasBaseScale)
+                {
+                    transform.localScale = _baseScale * 1.05f;
+                }
+
+                // Direct tile tint for guaranteed visibility across all shaders/devices
+                if (spriteRenderer != null && !IsFrozen)
+                {
+                    Color tint = Color.Lerp(Color.white, _currentOpponentColor, 0.35f);
+                    tint.a = 1f;
+                    spriteRenderer.color = tint;
+                }
 
                 if (opponentGlow != null)
                 {
+                    if (opponentSpriteRenderer != null)
+                    {
+                        if (spriteRenderer != null && opponentSpriteRenderer.sprite == null)
+                        {
+                            opponentSpriteRenderer.sprite = spriteRenderer.sprite;
+                        }
+                        opponentSpriteRenderer.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 5) + 3;
+                    }
                     opponentGlow.SetActive(true);
                     _opponentGlowCoroutine = StartCoroutine(OpponentGlowPulseRoutine());
                 }
             }
             else
             {
-                if (opponentGlow != null && opponentGlow.activeSelf)
+                if (_hasBaseScale)
                 {
-                    _opponentGlowCoroutine = StartCoroutine(OpponentGlowFadeOutRoutine());
+                    transform.localScale = _baseScale;
+                }
+
+                if (opponentGlow != null)
+                {
+                    opponentGlow.SetActive(false);
+                }
+                if (_opponentGlowCoroutine != null)
+                {
+                    StopCoroutine(_opponentGlowCoroutine);
+                    _opponentGlowCoroutine = null;
+                }
+                if (spriteRenderer != null && !IsSelected)
+                {
+                    spriteRenderer.color = IsFrozen ? Color.Lerp(Color.white, new Color(0.7f, 0.95f, 1f, 1f), 0.45f) : Color.white;
                 }
             }
         }
@@ -410,8 +478,8 @@ namespace CleverVsSmart.Presentation
         {
             while (IsOpponentSelected)
             {
-                float pulse = (Mathf.Sin(Time.time * 5.0f) + 1f) * 0.5f;
-                float intensity = Mathf.Lerp(0.7f, 1.3f, pulse);
+                float pulse = (Mathf.Sin(Time.time * 6.0f) + 1f) * 0.5f;
+                float intensity = Mathf.Lerp(0.85f, 1.35f, pulse);
 
                 if (opponentSpriteRenderer != null)
                 {
@@ -419,7 +487,7 @@ namespace CleverVsSmart.Presentation
                         _currentOpponentColor.r * intensity,
                         _currentOpponentColor.g * intensity,
                         _currentOpponentColor.b * intensity,
-                        Mathf.Clamp01(intensity * 0.85f)
+                        1f
                     );
                 }
                 yield return null;
@@ -475,6 +543,16 @@ namespace CleverVsSmart.Presentation
 
             if (frozen)
             {
+                // Disengage local and remote selection glow so freeze state takes clear precedence
+                if (IsSelected)
+                {
+                    SetSelected(false);
+                }
+                if (IsOpponentSelected)
+                {
+                    SetOpponentSelected(false, PlayerId.Smart);
+                }
+
                 _freezeCoroutine = StartCoroutine(FreezeRoutine());
             }
             else
@@ -502,7 +580,7 @@ namespace CleverVsSmart.Presentation
 
                 if (spriteRenderer != null)
                 {
-                    Color frostTint = Color.Lerp(Color.white, new Color(0.7f, 0.95f, 1f, 1f), t * 0.45f);
+                    Color frostTint = Color.Lerp(Color.white, new Color(0.35f, 0.85f, 1.25f, 1f), t);
                     spriteRenderer.color = frostTint;
                 }
                 yield return null;
@@ -510,20 +588,25 @@ namespace CleverVsSmart.Presentation
 
             transform.localScale = startScale;
 
-            // Persistent slow frosty crystal pulse with HDR Bloom
+            // Persistent slow frosty crystal pulse with HDR Glacial Bloom
             while (IsFrozen)
             {
                 float pulse = (Mathf.Sin(Time.time * freezePulseSpeed) + 1f) * 0.5f;
-                float intensity = Mathf.Lerp(0.85f, 1.4f, pulse);
+                float intensity = Mathf.Lerp(0.9f, 1.6f, pulse);
 
                 if (freezeSpriteRenderer != null)
                 {
                     freezeSpriteRenderer.color = new Color(
-                        freezeHdrColor.r * intensity,
-                        freezeHdrColor.g * intensity,
-                        freezeHdrColor.b * intensity,
-                        Mathf.Clamp01(intensity * 0.9f)
+                        0.3f * intensity,
+                        1.7f * intensity,
+                        2.5f * intensity,
+                        1f
                     );
+                }
+                if (spriteRenderer != null)
+                {
+                    // Unmistakable deep glacial ice frost color
+                    spriteRenderer.color = new Color(0.35f, 0.82f, 1.20f, 1f);
                 }
                 yield return null;
             }
@@ -575,7 +658,7 @@ namespace CleverVsSmart.Presentation
             }
 
             // Quick bright flash on freeze glow + rapid wobble
-            float duration = 0.22f;
+            float duration = 0.28f;
             float elapsed = 0f;
 
             while (elapsed < duration)
@@ -583,17 +666,17 @@ namespace CleverVsSmart.Presentation
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
                 float decay = 1f - t;
-                float xOffset = Mathf.Sin(elapsed * 55f) * 0.06f * decay;
+                float xOffset = Mathf.Sin(elapsed * 60f) * 0.08f * decay;
 
                 transform.localPosition = _originalLocalPosition + new Vector3(xOffset, 0f, 0f);
 
                 if (freezeSpriteRenderer != null)
                 {
-                    float flashIntensity = 1.2f + (decay * 1.5f);
+                    // Flash intense warning frost-red/cyan burst
                     freezeSpriteRenderer.color = new Color(
-                        freezeHdrColor.r * flashIntensity,
-                        freezeHdrColor.g * flashIntensity,
-                        freezeHdrColor.b * flashIntensity,
+                        2.5f * decay,
+                        1.2f * decay,
+                        2.5f,
                         1f
                     );
                 }
@@ -601,6 +684,10 @@ namespace CleverVsSmart.Presentation
             }
 
             transform.localPosition = _originalLocalPosition;
+            if (spriteRenderer != null)
+            {
+                spriteRenderer.color = IsFrozen ? new Color(0.35f, 0.82f, 1.20f, 1f) : Color.white;
+            }
             _shakeCoroutine = null;
         }
 

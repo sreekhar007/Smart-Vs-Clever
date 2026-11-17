@@ -81,6 +81,11 @@ namespace CleverVsSmart.Presentation
 
         public Sprite GetSpriteForToken(TokenType tokenType, VertexState state)
         {
+            if (state == VertexState.Hidden)
+            {
+                return hiddenMysterySprite;
+            }
+
             if (state == VertexState.UsedHazard || tokenType == TokenType.UsedTrap)
             {
                 return usedTrapMinusOneSprite != null ? usedTrapMinusOneSprite : skullMinusTwoSprite;
@@ -101,9 +106,39 @@ namespace CleverVsSmart.Presentation
             }
         }
 
+        public void RefreshState(TokenType tokenType, VertexState state)
+        {
+            CurrentState = state;
+            if (state == VertexState.Hidden)
+            {
+                _isRevealing = false;
+                if (_popCoroutine != null)
+                {
+                    StopCoroutine(_popCoroutine);
+                    _popCoroutine = null;
+                }
+                if (_originalScale.sqrMagnitude > 0.0001f)
+                {
+                    transform.localScale = _originalScale;
+                }
+                SetSprite(hiddenMysterySprite);
+                return;
+            }
+
+            Sprite spr = GetSpriteForToken(tokenType, state);
+            SetSprite(spr);
+        }
+
         public void RevealToken(TokenType tokenType, VertexState newState, Action onAnimationFinished = null)
         {
             CurrentState = newState;
+            if (newState == VertexState.Hidden)
+            {
+                RefreshState(tokenType, newState);
+                onAnimationFinished?.Invoke();
+                return;
+            }
+
             _isRevealing = true;
 
             Sprite targetSprite = GetSpriteForToken(tokenType, newState);

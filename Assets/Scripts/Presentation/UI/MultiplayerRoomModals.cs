@@ -73,28 +73,44 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (es == null) return;
 
+            try
+            {
 #if ENABLE_INPUT_SYSTEM
-            var standalone = es.GetComponent<UnityEngine.EventSystems.StandaloneInputModule>();
-            if (standalone != null)
-            {
-                DestroyImmediate(standalone);
-            }
-            if (es.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>() == null)
-            {
-                es.gameObject.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
-            }
+                var standalone = es.GetComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+                if (standalone != null)
+                {
+                    standalone.enabled = false;
+                    if (Application.isPlaying)
+                    {
+                        Destroy(standalone);
+                    }
+                    else
+                    {
+                        DestroyImmediate(standalone);
+                    }
+                }
+                if (es.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>() == null)
+                {
+                    es.gameObject.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+                }
 #else
-            if (es.GetComponent<UnityEngine.EventSystems.StandaloneInputModule>() == null)
-            {
-                es.gameObject.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
-            }
+                var standalone = es.GetComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+                if (standalone == null)
+                {
+                    es.gameObject.AddComponent<UnityEngine.EventSystems.StandaloneInputModule>();
+                }
 #endif
 
-            // Ensure Camera has Physics2DRaycaster so clicks on 2D Sprite Colliders trigger EventSystem
-            var cam = Camera.main ?? FindFirstObjectByType<Camera>();
-            if (cam != null && cam.GetComponent<UnityEngine.EventSystems.Physics2DRaycaster>() == null)
+                // Ensure Camera has Physics2DRaycaster so clicks on 2D Sprite Colliders trigger EventSystem
+                var cam = Camera.main ?? FindFirstObjectByType<Camera>();
+                if (cam != null && cam.GetComponent<UnityEngine.EventSystems.Physics2DRaycaster>() == null)
+                {
+                    cam.gameObject.AddComponent<UnityEngine.EventSystems.Physics2DRaycaster>();
+                }
+            }
+            catch (Exception ex)
             {
-                cam.gameObject.AddComponent<UnityEngine.EventSystems.Physics2DRaycaster>();
+                Debug.LogWarning($"[MultiplayerRoomModals] FixEventSystemInputModule non-fatal warning: {ex.Message}");
             }
         }
 
@@ -432,7 +448,23 @@ namespace CleverVsSmart.Presentation.UI
                     _waitingStatusText.text = "Waiting for Player 2 (Clever) to join...";
                     _waitingStatusText.color = new Color(0.35f, 0.9f, 0.55f);
                 }
+                if (_startGameBtn != null) _startGameBtn.gameObject.SetActive(true);
                 SetStartButtonEnabled(false);
+                _waitingRoomModalGo.SetActive(true);
+            }
+        }
+
+        public void ShowClientWaitingModal(string roomCode)
+        {
+            if (_waitingRoomModalGo != null)
+            {
+                if (_roomCodeDisplayText != null) _roomCodeDisplayText.text = roomCode;
+                if (_waitingStatusText != null)
+                {
+                    _waitingStatusText.text = "Connected! Waiting for Host to start match...";
+                    _waitingStatusText.color = new Color(0.2f, 1f, 0.5f);
+                }
+                if (_startGameBtn != null) _startGameBtn.gameObject.SetActive(false);
                 _waitingRoomModalGo.SetActive(true);
             }
         }
@@ -512,7 +544,8 @@ namespace CleverVsSmart.Presentation.UI
             if (success)
             {
                 HideJoinRoomModal();
-                ShowToast("Joined room successfully! Connecting...");
+                ShowClientWaitingModal(code);
+                ShowToast("Joined room! Waiting for Host to start match...");
             }
             else
             {
@@ -566,20 +599,33 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
             {
-                HandleOpponentJoinedWaitingRoom();
+                if (_waitingStatusText != null)
+                {
+                    _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
+                    _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                }
+                SetStartButtonEnabled(true);
+                ShowToast("Player 2 connected via Relay! Click START MATCH to begin.");
             }
         }
 
         private void HandleOpponentJoinedWaitingRoom()
         {
+            // If transport is already connected, enable start button immediately
+            if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected)
+            {
+                HandlePeerConnectedInWaitingRoom();
+                return;
+            }
+
+            // Opponent joined lobby via HTTP, waiting for UDP/Relay connection to complete
             if (_waitingStatusText != null)
             {
-                _waitingStatusText.text = "Player 2 (Clever) joined! Match ready.";
-                _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                _waitingStatusText.text = "Player 2 joined lobby! Establishing network link...";
+                _waitingStatusText.color = new Color(1f, 0.85f, 0.2f);
             }
-            
-            SetStartButtonEnabled(true);
-            ShowToast("Player 2 connected! Click START MATCH to begin.");
+            SetStartButtonEnabled(false);
+            ShowToast("Player 2 detected in lobby. Connecting network...");
         }
 
         private void HandlePeerDisconnectedInWaitingRoom()
@@ -634,6 +680,11 @@ namespace CleverVsSmart.Presentation.UI
 
             if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
             {
+                if (!ConnectionManager.Instance.IsConnected)
+                {
+                    ShowToast("Waiting for opponent connection to finalize...");
+                    return;
+                }
                 ShowToast("Starting match...");
                 ConnectionManager.Instance.StartGame();
             }

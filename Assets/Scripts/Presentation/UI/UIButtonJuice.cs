@@ -119,15 +119,22 @@ namespace CleverVsSmart.Presentation.UI
             bool pressed = false;
             Vector2 screenPos = Vector2.zero;
 
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame)
+            try
             {
-                pressed = true;
-                screenPos = mouse.position.ReadValue();
+                if (touch != null && touch.primaryTouch != null && touch.primaryTouch.press != null && touch.primaryTouch.press.wasPressedThisFrame)
+                {
+                    pressed = true;
+                    screenPos = touch.primaryTouch.position.ReadValue();
+                }
+                else if (mouse != null && mouse.leftButton != null && mouse.leftButton.wasPressedThisFrame)
+                {
+                    pressed = true;
+                    screenPos = mouse.position.ReadValue();
+                }
             }
-            else if (touch != null && touch.primaryTouch.press.wasPressedThisFrame)
+            catch
             {
-                pressed = true;
-                screenPos = touch.primaryTouch.position.ReadValue();
+                // Safety guard for mobile input/simulators
             }
 
             if (pressed)
@@ -135,7 +142,8 @@ namespace CleverVsSmart.Presentation.UI
                 var cam = Camera.main ?? FindFirstObjectByType<Camera>();
                 if (cam != null)
                 {
-                    Vector3 worldPos = cam.ScreenToWorldPoint(screenPos);
+                    float dist = Mathf.Abs(cam.transform.position.z);
+                    Vector3 worldPos = cam.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, dist));
                     if (col.OverlapPoint(new Vector2(worldPos.x, worldPos.y)))
                     {
                         TriggerClick();
@@ -148,7 +156,8 @@ namespace CleverVsSmart.Presentation.UI
                 var cam = Camera.main ?? FindFirstObjectByType<Camera>();
                 if (cam != null)
                 {
-                    Vector3 worldPos = cam.ScreenToWorldPoint(Input.mousePosition);
+                    float dist = Mathf.Abs(cam.transform.position.z);
+                    Vector3 worldPos = cam.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, dist));
                     if (col.OverlapPoint(new Vector2(worldPos.x, worldPos.y)))
                     {
                         TriggerClick();

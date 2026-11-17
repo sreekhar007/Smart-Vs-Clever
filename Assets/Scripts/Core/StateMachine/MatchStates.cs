@@ -47,8 +47,10 @@ namespace CleverVsSmart.Core.StateMachine
                 OnMatchTimerUpdated?.Invoke(RemainingMatchTime);
                 if (RemainingMatchTime <= 0f)
                 {
-                    // Time up -> trigger match completion
-                    TriggerMatchOver(GetLeadingPlayer());
+                    // Time up (5:00 finished) -> End active turns and transition to MatchOverState immediately
+                    RemainingMatchTime = 0f;
+                    TurnService?.EndTurn();
+                    StateMachine?.ChangeState(new MatchOverState(this));
                 }
             }
         }
@@ -197,10 +199,23 @@ namespace CleverVsSmart.Core.StateMachine
 
         private void HandleTurnTimeout()
         {
+            // In online multiplayer, ONLY the Host authoritatively dictates turn timeouts and transitions!
+            bool isOnline = Presentation.GameManager.IsOnlineMatch || (Networking.ConnectionManager.Instance != null && Networking.ConnectionManager.Instance.IsConnected);
+            if (isOnline && Networking.ConnectionManager.Instance != null && !Networking.ConnectionManager.Instance.IsHost)
+            {
+                // Client waits for Host authoritative TurnStateSync
+                return;
+            }
+
             _context.TurnService.EndTurn();
             PlayerId nextPlayer = _context.TurnService.CurrentPlayer == PlayerId.Smart ? PlayerId.Clever : PlayerId.Smart;
             _context.TurnService.SetPlayer(nextPlayer);
             _context.StateMachine.ChangeState(new PlayerTurnState(_context));
+
+            if (isOnline && Networking.ConnectionManager.Instance != null && Networking.ConnectionManager.Instance.IsHost)
+            {
+                Networking.NetworkMatchController.Instance?.SendTurnStateSync(nextPlayer, 20f, 1);
+            }
         }
     }
 

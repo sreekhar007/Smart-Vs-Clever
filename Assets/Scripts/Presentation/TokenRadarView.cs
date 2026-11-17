@@ -17,10 +17,19 @@ namespace CleverVsSmart.Presentation
 
         public void Initialize(GridBoardModel gridModel)
         {
+            if (_gridModel != null)
+            {
+                _gridModel.OnVertexStateChanged -= HandleVertexStateChanged;
+                _gridModel.OnBoardStateRestored -= RefreshRadar;
+                _gridModel.OnBoardInitialized -= RefreshRadar;
+            }
+
             _gridModel = gridModel;
             if (_gridModel != null)
             {
                 _gridModel.OnVertexStateChanged += HandleVertexStateChanged;
+                _gridModel.OnBoardStateRestored += RefreshRadar;
+                _gridModel.OnBoardInitialized += RefreshRadar;
             }
             RefreshRadar();
         }
@@ -30,6 +39,8 @@ namespace CleverVsSmart.Presentation
             if (_gridModel != null)
             {
                 _gridModel.OnVertexStateChanged -= HandleVertexStateChanged;
+                _gridModel.OnBoardStateRestored -= RefreshRadar;
+                _gridModel.OnBoardInitialized -= RefreshRadar;
             }
         }
 
@@ -51,6 +62,14 @@ namespace CleverVsSmart.Presentation
             if (plusTwoCountText != null) plusTwoCountText.text = plusTwo.ToString();
             if (doubleBonusCountText != null) doubleBonusCountText.text = doubleBonus.ToString();
             if (skullTrapCountText != null) skullTrapCountText.text = skullTrap.ToString();
+        }
+
+        public void SetTokenCountsDirect(int coin, int gem, int star, int trap)
+        {
+            if (plusOneCountText != null) plusOneCountText.text = coin.ToString();
+            if (plusTwoCountText != null) plusTwoCountText.text = gem.ToString();
+            if (doubleBonusCountText != null) doubleBonusCountText.text = star.ToString();
+            if (skullTrapCountText != null) skullTrapCountText.text = trap.ToString();
         }
     }
 }

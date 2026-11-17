@@ -97,6 +97,15 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshProUGUI _floatingBoostText;
         private Coroutine _floatingBoostRoutine;
 
+        // Game Over Popup Modal
+        private GameObject _gameOverPopupGo;
+        private TextMeshProUGUI _gameOverTitleText;
+        private TextMeshProUGUI _gameOverWinnerWording;
+        private TextMeshProUGUI _gameOverScoreText;
+        private TextMeshProUGUI _gameOverStatsText;
+        private Button _gameOverPlayAgainBtn;
+        private TextMeshProUGUI _gameOverPlayAgainLabel;
+
         private void Awake()
         {
             if (Instance == null)
@@ -121,6 +130,19 @@ namespace CleverVsSmart.Presentation.UI
         private void Update()
         {
             if (GameManager.Instance == null) return;
+
+            // If match is over, stop ticking turn banners and show Match Finished & Game Over Popup
+            if (GameManager.Instance.StateMachine?.CurrentState is CleverVsSmart.Core.StateMachine.MatchOverState)
+            {
+                if (_centerTurnBannerGo != null && _centerTurnBannerGo.activeSelf) _centerTurnBannerGo.SetActive(false);
+                if (_activeBonusBanner != null && _activeBonusBanner.activeSelf) _activeBonusBanner.SetActive(false);
+                if (_matchTimerText != null) _matchTimerText.text = "TIME: 00:00 (OVER)";
+                if (_gameOverPopupGo != null && !_gameOverPopupGo.activeSelf)
+                {
+                    ShowGameOverModal();
+                }
+                return;
+            }
 
             // 1. Live Turn Timer Countdown
             var turn = GameManager.Instance.TurnService;
@@ -194,7 +216,13 @@ namespace CleverVsSmart.Presentation.UI
             {
                 context.OnMatchTimerUpdated += HandleMatchTimerUpdated;
                 context.OnBonusTurnGranted += HandleBonusTurnGranted;
+                context.OnMatchOver += HandleMatchOverEvent;
             }
+        }
+
+        private void HandleMatchOverEvent(PlayerId? winner)
+        {
+            ShowGameOverModal();
         }
 
         public void UnsubscribeFromGameEvents()
@@ -229,6 +257,7 @@ namespace CleverVsSmart.Presentation.UI
             {
                 context.OnMatchTimerUpdated -= HandleMatchTimerUpdated;
                 context.OnBonusTurnGranted -= HandleBonusTurnGranted;
+                context.OnMatchOver -= HandleMatchOverEvent;
             }
         }
 
@@ -378,15 +407,44 @@ namespace CleverVsSmart.Presentation.UI
             int sec = Mathf.CeilToInt(turn.RemainingTurnTime);
             int moves = turn.RemainingMoves;
 
-            string badgeStr = moves > 1 ? $"{moves} MOVES! ({sec}s)" : $"YOUR TURN ({sec}s)";
+            bool isOnline = GameManager.IsOnlineMatch || (CleverVsSmart.Networking.NetworkMatchController.Instance != null && GameManager.IsOnlineMatch);
+            PlayerId localPlayer = (CleverVsSmart.Networking.NetworkMatchController.Instance != null && isOnline)
+                ? CleverVsSmart.Networking.NetworkMatchController.Instance.LocalPlayerId
+                : PlayerId.Smart;
+
+            string movesSuffix = moves > 1 ? $"{moves} MOVES! ({sec}s)" : "";
 
             if (turn.CurrentPlayer == PlayerId.Smart)
             {
-                if (_smartTurnText != null) _smartTurnText.text = badgeStr;
+                if (_smartTurnText != null)
+                {
+                    if (isOnline)
+                    {
+                        _smartTurnText.text = localPlayer == PlayerId.Smart
+                            ? (moves > 1 ? movesSuffix : $"YOUR TURN ({sec}s)")
+                            : (moves > 1 ? movesSuffix : $"SMART'S TURN ({sec}s)");
+                    }
+                    else
+                    {
+                        _smartTurnText.text = moves > 1 ? movesSuffix : $"YOUR TURN ({sec}s)";
+                    }
+                }
             }
             else
             {
-                if (_cleverTurnText != null) _cleverTurnText.text = badgeStr;
+                if (_cleverTurnText != null)
+                {
+                    if (isOnline)
+                    {
+                        _cleverTurnText.text = localPlayer == PlayerId.Clever
+                            ? (moves > 1 ? movesSuffix : $"YOUR TURN ({sec}s)")
+                            : (moves > 1 ? movesSuffix : $"CLEVER'S TURN ({sec}s)");
+                    }
+                    else
+                    {
+                        _cleverTurnText.text = moves > 1 ? movesSuffix : $"YOUR TURN ({sec}s)";
+                    }
+                }
             }
         }
 
@@ -671,6 +729,9 @@ namespace CleverVsSmart.Presentation.UI
 
             // Active Bonus Moves Tracker Banner (Persists during bonus streak until turn ends)
             CreateActiveBonusBanner(canvasObj.transform);
+
+            // Game Over Modal Popup (Appears when match completes or 5 min expires)
+            CreateGameOverPopup(canvasObj.transform);
         }
 
         private RectTransform CreatePlayerCard(Transform parent, bool isSmart)
@@ -1157,6 +1218,223 @@ namespace CleverVsSmart.Presentation.UI
                 if (_bonusBannerPulseRoutine != null) StopCoroutine(_bonusBannerPulseRoutine);
                 _bonusBannerPulseRoutine = StartCoroutine(PunchRectRoutine(_activeBonusBanner.GetComponent<RectTransform>()));
             }
+        }
+
+        private void CreateGameOverPopup(Transform parent)
+        {
+            _gameOverPopupGo = new GameObject("GameOverPopup_Modal", typeof(RectTransform), typeof(Image));
+            _gameOverPopupGo.transform.SetParent(parent, false);
+            var rect = _gameOverPopupGo.GetComponent<RectTransform>();
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.sizeDelta = Vector2.zero;
+            _gameOverPopupGo.GetComponent<Image>().color = new Color(0.02f, 0.04f, 0.08f, 0.88f);
+
+            var winGo = new GameObject("Window", typeof(RectTransform), typeof(Image));
+            winGo.transform.SetParent(_gameOverPopupGo.transform, false);
+            var wRect = winGo.GetComponent<RectTransform>();
+            wRect.sizeDelta = new Vector2(760, 520);
+            wRect.anchoredPosition = Vector2.zero;
+            winGo.GetComponent<Image>().color = new Color(0.10f, 0.14f, 0.22f, 0.98f);
+
+            var outline = winGo.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0.85f, 1f, 0.8f);
+            outline.effectDistance = new Vector2(2, -2);
+
+            // Title
+            var titleGo = new GameObject("Title", typeof(RectTransform), typeof(TextMeshProUGUI));
+            titleGo.transform.SetParent(winGo.transform, false);
+            var tRect = titleGo.GetComponent<RectTransform>();
+            tRect.anchoredPosition = new Vector2(0, 180);
+            tRect.sizeDelta = new Vector2(700, 60);
+            _gameOverTitleText = titleGo.GetComponent<TextMeshProUGUI>();
+            _gameOverTitleText.text = "MATCH COMPLETED!";
+            _gameOverTitleText.fontSize = 38;
+            _gameOverTitleText.fontStyle = FontStyles.Bold;
+            _gameOverTitleText.alignment = TextAlignmentOptions.Center;
+            _gameOverTitleText.color = Color.white;
+
+            // Winner Wording
+            var winWordingGo = new GameObject("WinnerWording", typeof(RectTransform), typeof(TextMeshProUGUI));
+            winWordingGo.transform.SetParent(winGo.transform, false);
+            var wwRect = winWordingGo.GetComponent<RectTransform>();
+            wwRect.anchoredPosition = new Vector2(0, 105);
+            wwRect.sizeDelta = new Vector2(700, 70);
+            _gameOverWinnerWording = winWordingGo.GetComponent<TextMeshProUGUI>();
+            _gameOverWinnerWording.text = "SMART (PLAYER 1) WINS!";
+            _gameOverWinnerWording.fontSize = 36;
+            _gameOverWinnerWording.fontStyle = FontStyles.Bold;
+            _gameOverWinnerWording.alignment = TextAlignmentOptions.Center;
+            _gameOverWinnerWording.color = new Color(0.0f, 0.9f, 1.0f);
+
+            // Score Banner
+            var scoreGo = new GameObject("Scores", typeof(RectTransform), typeof(TextMeshProUGUI));
+            scoreGo.transform.SetParent(winGo.transform, false);
+            var sRect = scoreGo.GetComponent<RectTransform>();
+            sRect.anchoredPosition = new Vector2(0, 20);
+            sRect.sizeDelta = new Vector2(700, 60);
+            _gameOverScoreText = scoreGo.GetComponent<TextMeshProUGUI>();
+            _gameOverScoreText.text = "SMART: 0 PTS   |   CLEVER: 0 PTS";
+            _gameOverScoreText.fontSize = 28;
+            _gameOverScoreText.fontStyle = FontStyles.Bold;
+            _gameOverScoreText.alignment = TextAlignmentOptions.Center;
+            _gameOverScoreText.color = new Color(1f, 0.88f, 0.3f);
+
+            // Stats Subtext
+            var statsGo = new GameObject("Stats", typeof(RectTransform), typeof(TextMeshProUGUI));
+            statsGo.transform.SetParent(winGo.transform, false);
+            var stRect = statsGo.GetComponent<RectTransform>();
+            stRect.anchoredPosition = new Vector2(0, -45);
+            stRect.sizeDelta = new Vector2(700, 50);
+            _gameOverStatsText = statsGo.GetComponent<TextMeshProUGUI>();
+            _gameOverStatsText.text = "Squares Claimed: 0 / 25";
+            _gameOverStatsText.fontSize = 22;
+            _gameOverStatsText.alignment = TextAlignmentOptions.Center;
+            _gameOverStatsText.color = new Color(0.7f, 0.8f, 0.9f);
+
+            // Play Again / Rematch Button
+            var playAgainGo = new GameObject("Btn_PlayAgain", typeof(RectTransform), typeof(Image), typeof(Button));
+            playAgainGo.transform.SetParent(winGo.transform, false);
+            var paRect = playAgainGo.GetComponent<RectTransform>();
+            paRect.anchoredPosition = new Vector2(-160, -165);
+            paRect.sizeDelta = new Vector2(260, 65);
+            playAgainGo.GetComponent<Image>().color = new Color(0.12f, 0.75f, 0.38f);
+            _gameOverPlayAgainBtn = playAgainGo.GetComponent<Button>();
+            _gameOverPlayAgainBtn.onClick.AddListener(OnGameOverPlayAgainClicked);
+
+            var paLabelGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            paLabelGo.transform.SetParent(playAgainGo.transform, false);
+            var palRect = paLabelGo.GetComponent<RectTransform>();
+            palRect.anchorMin = Vector2.zero;
+            palRect.anchorMax = Vector2.one;
+            palRect.sizeDelta = Vector2.zero;
+            _gameOverPlayAgainLabel = paLabelGo.GetComponent<TextMeshProUGUI>();
+            _gameOverPlayAgainLabel.text = "PLAY AGAIN";
+            _gameOverPlayAgainLabel.fontSize = 24;
+            _gameOverPlayAgainLabel.fontStyle = FontStyles.Bold;
+            _gameOverPlayAgainLabel.alignment = TextAlignmentOptions.Center;
+            _gameOverPlayAgainLabel.color = Color.white;
+
+            // Main Menu Button
+            var menuGo = new GameObject("Btn_MainMenu", typeof(RectTransform), typeof(Image), typeof(Button));
+            menuGo.transform.SetParent(winGo.transform, false);
+            var mRect = menuGo.GetComponent<RectTransform>();
+            mRect.anchoredPosition = new Vector2(160, -165);
+            mRect.sizeDelta = new Vector2(260, 65);
+            menuGo.GetComponent<Image>().color = new Color(0.35f, 0.42f, 0.52f);
+            var mBtn = menuGo.GetComponent<Button>();
+            mBtn.onClick.AddListener(OnGameOverMainMenuClicked);
+
+            var mLabelGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            mLabelGo.transform.SetParent(menuGo.transform, false);
+            var mlRect = mLabelGo.GetComponent<RectTransform>();
+            mlRect.anchorMin = Vector2.zero;
+            mlRect.anchorMax = Vector2.one;
+            mlRect.sizeDelta = Vector2.zero;
+            var mlTmp = mLabelGo.GetComponent<TextMeshProUGUI>();
+            mlTmp.text = "MAIN MENU";
+            mlTmp.fontSize = 24;
+            mlTmp.fontStyle = FontStyles.Bold;
+            mlTmp.alignment = TextAlignmentOptions.Center;
+            mlTmp.color = Color.white;
+
+            _gameOverPopupGo.SetActive(false);
+        }
+
+        public void ShowGameOverModal()
+        {
+            if (_gameOverPopupGo == null) return;
+
+            var gm = GameManager.Instance;
+            int sScore = gm?.ScoreService != null ? gm.ScoreService.GetScore(PlayerId.Smart) : 0;
+            int cScore = gm?.ScoreService != null ? gm.ScoreService.GetScore(PlayerId.Clever) : 0;
+            var winner = gm?.Context != null ? gm.Context.GetLeadingPlayer() : null;
+
+            if (_gameOverWinnerWording != null)
+            {
+                if (winner.HasValue)
+                {
+                    if (winner.Value == PlayerId.Smart)
+                    {
+                        _gameOverWinnerWording.text = "SMART (PLAYER 1) WINS!";
+                        _gameOverWinnerWording.color = new Color(0.0f, 0.9f, 1.0f);
+                    }
+                    else
+                    {
+                        _gameOverWinnerWording.text = "CLEVER (PLAYER 2) WINS!";
+                        _gameOverWinnerWording.color = new Color(1.0f, 0.7f, 0.0f);
+                    }
+                }
+                else
+                {
+                    _gameOverWinnerWording.text = "IT'S A DRAW!";
+                    _gameOverWinnerWording.color = Color.white;
+                }
+            }
+
+            if (_gameOverScoreText != null)
+            {
+                _gameOverScoreText.text = $"SMART: {sScore} PTS   |   CLEVER: {cScore} PTS";
+            }
+
+            if (_gameOverStatsText != null && gm?.GridModel != null)
+            {
+                int revealed = gm.GridModel.CountTotalRevealedVertices();
+                _gameOverStatsText.text = $"Squares Claimed: {revealed} / 25";
+            }
+
+            bool isOnline = gm?.NetworkSession != null && gm.NetworkSession.IsMultiplayerOnline;
+            if (isOnline)
+            {
+                bool isHost = CleverVsSmart.Networking.ConnectionManager.Instance != null && CleverVsSmart.Networking.ConnectionManager.Instance.IsHost;
+                if (!isHost)
+                {
+                    if (_gameOverPlayAgainBtn != null) _gameOverPlayAgainBtn.interactable = false;
+                    if (_gameOverPlayAgainLabel != null) _gameOverPlayAgainLabel.text = "WAITING FOR HOST...";
+                }
+                else
+                {
+                    if (_gameOverPlayAgainBtn != null) _gameOverPlayAgainBtn.interactable = true;
+                    if (_gameOverPlayAgainLabel != null) _gameOverPlayAgainLabel.text = "REMATCH";
+                }
+            }
+            else
+            {
+                if (_gameOverPlayAgainBtn != null) _gameOverPlayAgainBtn.interactable = true;
+                if (_gameOverPlayAgainLabel != null) _gameOverPlayAgainLabel.text = "PLAY AGAIN";
+            }
+
+            _gameOverPopupGo.SetActive(true);
+        }
+
+        private void OnGameOverPlayAgainClicked()
+        {
+            if (_gameOverPopupGo != null) _gameOverPopupGo.SetActive(false);
+
+            if (GameManager.Instance != null)
+            {
+                bool isOnline = GameManager.Instance.NetworkSession != null && GameManager.Instance.NetworkSession.IsMultiplayerOnline;
+                if (isOnline)
+                {
+                    if (CleverVsSmart.Networking.ConnectionManager.Instance != null && CleverVsSmart.Networking.ConnectionManager.Instance.IsHost)
+                    {
+                        int newSeed = UnityEngine.Random.Range(10000, 999999);
+                        GameManager.Instance.StartNewMatch(newSeed);
+                        CleverVsSmart.Networking.NetworkMatchController.Instance?.SendMatchSeed(newSeed);
+                    }
+                }
+                else
+                {
+                    GameManager.Instance.StartNewMatch();
+                }
+            }
+        }
+
+        private void OnGameOverMainMenuClicked()
+        {
+            if (CleverVsSmart.Networking.ConnectionManager.Instance != null) CleverVsSmart.Networking.ConnectionManager.Instance.Disconnect();
+            if (CleverVsSmart.Networking.LobbyManager.Instance != null) CleverVsSmart.Networking.LobbyManager.Instance.LeaveOrDeleteLobby();
+            SceneManager.LoadScene("HomeSceen");
         }
 
         #endregion
