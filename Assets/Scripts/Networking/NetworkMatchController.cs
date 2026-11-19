@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using Unity.Collections;
 using Unity.Networking.Transport;
 using UnityEngine;
@@ -270,12 +271,22 @@ namespace CleverVsSmart.Networking
                 case NetworkMessageType.TurnStateSync:
                     HandleTurnStateSync(stream);
                     break;
+
+                case NetworkMessageType.VertexUnlocked:
+                    HandleVertexUnlocked(stream);
+                    break;
+
+                case NetworkMessageType.MatchRematch:
+                    HandleMatchRematch(stream);
+                    break;
             }
         }
 
         #endregion
 
         #region Host-Authoritative Move Resolution
+
+        private Coroutine _ackTimeoutCoroutine;
 
         public void RequestTileRotation(int x, int y, RotationDirection direction)
         {
@@ -286,9 +297,9 @@ namespace CleverVsSmart.Networking
             }
 
             var player = LocalPlayerId;
-            if (CurrentActivePlayer != player)
+            if (CurrentActivePlayer != player && (GameManager.Instance == null || GameManager.Instance.TurnService == null || GameManager.Instance.TurnService.CurrentPlayer != player))
             {
-                Debug.LogWarning($"[NetworkMatchController] Cannot move: It is {CurrentActivePlayer}'s turn!");
+                Debug.LogWarning($"[NetworkMatchController] Cannot move: It is {CurrentActivePlayer}'s turn! (LocalPlayerId={player})");
                 return;
             }
 
@@ -311,8 +322,26 @@ namespace CleverVsSmart.Networking
                 // CLIENT MOVE: Send Move Request to Host and wait for authoritative reply
                 Debug.Log($"[NetworkMatchController] Client sending TileMoveRequest at ({x}, {y})");
                 IsWaitingForHostAck = true;
+                if (_ackTimeoutCoroutine != null) StopCoroutine(_ackTimeoutCoroutine);
+                _ackTimeoutCoroutine = StartCoroutine(HostAckTimeoutRoutine());
                 SendTileMoveRequest((byte)x, (byte)y, isClockwise, player);
             }
+        }
+
+        private IEnumerator HostAckTimeoutRoutine()
+        {
+            yield return new WaitForSeconds(3.0f);
+            if (IsWaitingForHostAck)
+            {
+                Debug.LogWarning("[NetworkMatchController] Timed out waiting for Host ACK (3s)! Unlocking client and requesting snapshot...");
+                IsWaitingForHostAck = false;
+                if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.OnNetworkTurnSyncReceived(CurrentActivePlayer);
+                }
+                SendReconnectionRequest();
+            }
+            _ackTimeoutCoroutine = null;
         }
 
         private void SendTileMoveRequest(byte x, byte y, bool isClockwise, PlayerId player)
@@ -349,7 +378,8 @@ namespace CleverVsSmart.Networking
             // 1. Must be Player 2's turn
             // 2. Tile must not be frozen
             // 3. Game must be active
-            bool isTurnValid = CurrentActivePlayer == player;
+            bool isTurnValid = (CurrentActivePlayer == player) || 
+                               (GameManager.Instance != null && GameManager.Instance.TurnService != null && GameManager.Instance.TurnService.CurrentPlayer == player);
             bool isTileFrozen = GameManager.Instance != null && GameManager.Instance.Context != null &&
                                 GameManager.Instance.Context.LockedTile.HasValue &&
                                 GameManager.Instance.Context.LockedTile.Value.x == x &&
@@ -427,6 +457,11 @@ namespace CleverVsSmart.Networking
         private void HandleAuthoritativeMoveOnClient(DataStreamReader stream)
         {
             IsWaitingForHostAck = false;
+            if (_ackTimeoutCoroutine != null)
+            {
+                StopCoroutine(_ackTimeoutCoroutine);
+                _ackTimeoutCoroutine = null;
+            }
 
             if (stream.Length - stream.GetBytesRead() < 16)
             {
@@ -501,7 +536,7 @@ namespace CleverVsSmart.Networking
                     GameManager.Instance.Context.SetRemainingMatchTimeDirect(remainingMatchTime);
                 }
 
-                GameManager.Instance.UpdateRotationButtonStates();
+                GameManager.Instance.OnNetworkTurnSyncReceived(activePlayer);
             }
         }
 
@@ -965,6 +1000,13 @@ namespace CleverVsSmart.Networking
         {
             if (stream.Length - stream.GetBytesRead() < 6) return;
 
+            if (_ackTimeoutCoroutine != null)
+            {
+                StopCoroutine(_ackTimeoutCoroutine);
+                _ackTimeoutCoroutine = null;
+            }
+            IsWaitingForHostAck = false;
+
             byte activePlayerByte = stream.ReadByte();
             float remainingTurnTime = stream.ReadFloat();
             byte remainingMoves = stream.ReadByte();
@@ -980,11 +1022,129 @@ namespace CleverVsSmart.Networking
 
             if (GameManager.Instance != null)
             {
-                GameManager.Instance.UpdateVisualFrozenTile();
-                GameManager.Instance.UpdateRotationButtonStates();
+                GameManager.Instance.OnNetworkTurnSyncReceived(activePlayer);
             }
 
             Debug.Log($"<color=#00E5FF><b>[NetworkMatchController] Client received TurnStateSync -> Active Player: {activePlayer} ({remainingTurnTime:F1}s)</b></color>");
+        }
+
+        public void SendVertexUnlocked(byte u, byte v, TokenType token, VertexState state, PlayerId actingPlayer, short pointDelta)
+        {
+            if (ConnectionManager.Instance == null || !ConnectionManager.Instance.IsHost) return;
+
+            ConnectionManager.Instance.SendPacket(NetworkMessageType.VertexUnlocked, (ref DataStreamWriter writer) =>
+            {
+                writer.WriteByte(u);
+                writer.WriteByte(v);
+                writer.WriteByte((byte)token);
+                writer.WriteByte((byte)state);
+                writer.WriteByte((byte)actingPlayer);
+                writer.WriteShort(pointDelta);
+            });
+            Debug.Log($"[NetworkMatchController] Host broadcasted VertexUnlocked at ({u}, {v}) -> {token} for {actingPlayer} (Points: {pointDelta})");
+        }
+
+        private void HandleVertexUnlocked(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 7)
+            {
+                Debug.LogWarning("[NetworkMatchController] Insufficient bytes for VertexUnlocked packet!");
+                return;
+            }
+
+            byte u = stream.ReadByte();
+            byte v = stream.ReadByte();
+            byte tokenByte = stream.ReadByte();
+            byte stateByte = stream.ReadByte();
+            byte actingPlayerByte = stream.ReadByte();
+            short pointDelta = stream.ReadShort();
+
+            var token = (TokenType)tokenByte;
+            var state = (VertexState)stateByte;
+            var actingPlayer = (PlayerId)actingPlayerByte;
+
+            Debug.Log($"<color=#00FF88><b>[NetworkMatchController] Client received VertexUnlocked ({u}, {v}) -> {token} for {actingPlayer} (Points: {pointDelta})</b></color>");
+
+            // 1. Update domain model directly
+            if (GameManager.Instance != null && GameManager.Instance.GridModel != null)
+            {
+                GameManager.Instance.GridModel.SetVertexDirect(u, v, token, state, isClosedSquare: true);
+            }
+
+            // 2. Animate board vertex view & trigger cinematic PowerupCelebrationPresenter pop-up
+            if (GameManager.Instance != null && GameManager.Instance.BoardGridView != null)
+            {
+                GameManager.Instance.BoardGridView.AnimateRemoteVertexReveal(u, v, token, state, actingPlayer, pointDelta);
+            }
+        }
+
+        public void TriggerRematch(int newSeed)
+        {
+            if (ConnectionManager.Instance == null || !ConnectionManager.Instance.IsHost) return;
+
+            Debug.Log($"<color=#00FF88><b>[NetworkMatchController] Host triggered Rematch on same session! New Seed: {newSeed}</b></color>");
+
+            CurrentMatchSeed = newSeed;
+            CurrentActivePlayer = PlayerId.Smart;
+            _moveSequenceId = 0;
+            IsForfeitWin = false;
+            IsWaitingForHostAck = false;
+
+            // 1. Restart Host Match
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.StartNewMatch(newSeed);
+            }
+            if (CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance.Hide();
+            }
+
+            // 2. Transmit MatchRematch packet to Client
+            ConnectionManager.Instance.SendPacket(NetworkMessageType.MatchRematch, (ref DataStreamWriter writer) =>
+            {
+                writer.WriteInt(newSeed);
+            });
+
+            // 3. Transmit initial TurnState, Full Snapshot, and initial tile selection
+            SendTurnStateSync(PlayerId.Smart, 20f, 1);
+            SendFullSnapshot();
+            SendTileSelection(2, 2, PlayerId.Smart);
+        }
+
+        private void HandleMatchRematch(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 4) return;
+            int newSeed = stream.ReadInt();
+
+            Debug.Log($"<color=#00FF88><b>[NetworkMatchController] Client received Rematch on same session! New Seed: {newSeed}</b></color>");
+
+            CurrentMatchSeed = newSeed;
+            CurrentActivePlayer = PlayerId.Smart;
+            _moveSequenceId = 0;
+            IsForfeitWin = false;
+            IsWaitingForHostAck = false;
+
+            if (_clientReadyCoroutine != null)
+            {
+                StopCoroutine(_clientReadyCoroutine);
+                _clientReadyCoroutine = null;
+            }
+
+            // 1. Restart Client Match with new seed
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.StartNewMatch(newSeed);
+            }
+
+            // 2. Hide Game Over modal
+            if (CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance.Hide();
+            }
+
+            // 3. Acknowledge ready to host
+            SendClientReady();
         }
 
         #endregion

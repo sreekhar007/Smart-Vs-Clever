@@ -17,6 +17,7 @@ namespace CleverVsSmart.Presentation
 
         [Header("Views")]
         [SerializeField] private BoardGridView boardGridView;
+        public BoardGridView BoardGridView => boardGridView;
         [SerializeField] private HUDScoreView hudScoreView;
         [SerializeField] private TokenRadarView tokenRadarView;
         public TokenRadarView TokenRadarView => tokenRadarView;
@@ -254,6 +255,11 @@ namespace CleverVsSmart.Presentation
                 return; // Ignore keyboard inputs when waiting for opponent
             }
 
+            if (CleverVsSmart.AI.CleverBotEngine.IsBotMatch && TurnService != null && TurnService.CurrentPlayer != PlayerId.Smart)
+            {
+                return; // Ignore keyboard inputs during bot's turn
+            }
+
             PlayerId activePlayer = TurnService?.CurrentPlayer ?? PlayerId.Smart;
 
 #if ENABLE_INPUT_SYSTEM
@@ -483,11 +489,40 @@ namespace CleverVsSmart.Presentation
             Debug.Log($"<color=#00FF88><b>[GameManager] Executed Authoritative Tile Rotation at ({x}, {y}) {direction} for {player}</b></color>");
         }
 
-        private void HandleNetworkTurnChanged(PlayerId activePlayer)
+        public void OnNetworkTurnSyncReceived(PlayerId activePlayer)
         {
             hasMovedThisTurn = false;
             isMoveInProgress = false;
+            if (_moveLockCoroutine != null)
+            {
+                StopCoroutine(_moveLockCoroutine);
+                _moveLockCoroutine = null;
+            }
+            UpdateVisualFrozenTile();
             UpdateRotationButtonStates();
+
+            // Auto-select valid unfrozen tile for active local player if needed
+            if (boardGridView != null && GetAllowedLocalPlayer() == activePlayer)
+            {
+                if (boardGridView.SelectedTile == null || IsTileFrozenForLocalPlayer(boardGridView.SelectedTile.X, boardGridView.SelectedTile.Y))
+                {
+                    int autoX = 2;
+                    int autoY = 2;
+                    if (IsTileFrozenForLocalPlayer(autoX, autoY))
+                    {
+                        if (!IsTileFrozenForLocalPlayer(2, 3)) { autoX = 2; autoY = 3; }
+                        else if (!IsTileFrozenForLocalPlayer(3, 2)) { autoX = 3; autoY = 2; }
+                        else if (!IsTileFrozenForLocalPlayer(1, 2)) { autoX = 1; autoY = 2; }
+                        else { autoX = 2; autoY = 1; }
+                    }
+                    boardGridView.SelectTile(autoX, autoY);
+                }
+            }
+        }
+
+        private void HandleNetworkTurnChanged(PlayerId activePlayer)
+        {
+            OnNetworkTurnSyncReceived(activePlayer);
         }
 
         private void HandleTurnEnded(PlayerId player)
@@ -750,24 +785,24 @@ namespace CleverVsSmart.Presentation
         private void BindUIButtons()
         {
             if (rotateClockwiseBtn != null)
-                rotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise));
+                rotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise));
 
             if (rotateCounterClockwiseBtn != null)
-                rotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise));
+                rotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise));
 
             if (p2RotateClockwiseBtn != null)
-                p2RotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise));
+                p2RotateClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise));
 
             if (p2RotateCounterClockwiseBtn != null)
-                p2RotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise));
+                p2RotateCounterClockwiseBtn.onClick.AddListener(() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise));
 
             // Player 1 (Smart - Left) 2D Sprite Buttons
-            SetupSpriteButton(p1RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.CounterClockwise), "P1 Rotate Anti-Clockwise");
-            SetupSpriteButton(p1RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Smart, RotationDirection.Clockwise), "P1 Rotate Clockwise");
+            SetupSpriteButton(p1RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise), "P1 Rotate Anti-Clockwise");
+            SetupSpriteButton(p1RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise), "P1 Rotate Clockwise");
 
             // Player 2 (Clever - Right) 2D Sprite Buttons
-            SetupSpriteButton(p2RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.CounterClockwise), "P2 Rotate Anti-Clockwise");
-            SetupSpriteButton(p2RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(PlayerId.Clever, RotationDirection.Clockwise), "P2 Rotate Clockwise");
+            SetupSpriteButton(p2RotateCounterClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise), "P2 Rotate Anti-Clockwise");
+            SetupSpriteButton(p2RotateClockwiseSprite, () => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise), "P2 Rotate Clockwise");
 
             // Legacy fallback
             if (rotateClockwiseSpriteBtn != null)
@@ -825,6 +860,14 @@ namespace CleverVsSmart.Presentation
         public void StartNewMatch(int seed = -1)
         {
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
+            if (CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance.Hide();
+            }
+            if (CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance.HideGameOverModal();
+            }
 
             hasMovedThisTurn = false;
             isMoveInProgress = false;
@@ -834,13 +877,17 @@ namespace CleverVsSmart.Presentation
                 _moveLockCoroutine = null;
             }
 
+            // 0. Reset scoreboard to 0-0 and multipliers to 1
+            ScoreService?.Reset();
+
             if (Context != null)
             {
+                Context.ClearLockedTile();
                 Context.EnforceTileFreeze = enforceTileFreeze;
                 Context.SetRemainingMatchTimeDirect(300f);
             }
 
-            // 1. Initialize GridModel first so model and views are 100% in sync
+            // 1. Initialize GridModel first so model and views are 100% in sync with new random board layout and tokens
             GridModel.InitializeGrid(seed);
 
             // 2. Initialize views and monitoring services
@@ -855,7 +902,17 @@ namespace CleverVsSmart.Presentation
             if (boardPatternMonitor != null) boardPatternMonitor.Initialize(GridModel, Evaluator);
             if (liveMatchScoreObserver != null) liveMatchScoreObserver.Initialize(Context, boardPatternMonitor);
 
-            // 3. Transition state machine to setup
+            // 3. Reset all UI presenters to fresh 0 score, 5:00 timer, and round counts
+            if (CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance.RefreshAll();
+            }
+            if (CleverVsSmart.Presentation.UI.WorldBoardLabelsPresenter.Instance != null)
+            {
+                CleverVsSmart.Presentation.UI.WorldBoardLabelsPresenter.Instance.RefreshAll();
+            }
+
+            // 4. Transition state machine to setup
             EnsureHUDExists();
             StateMachine.ChangeState(new MatchInitState(Context));
             UpdateRotationButtonStates();
@@ -1051,6 +1108,15 @@ namespace CleverVsSmart.Presentation
         {
             if (StateMachine == null || StateMachine.CurrentState is MatchOverState) return false;
 
+            if (CleverVsSmart.AI.CleverBotEngine.IsBotMatch)
+            {
+                // In Bot match, local player is Smart. Zero board touch access during Bot's turn!
+                if (TurnService != null && TurnService.CurrentPlayer != PlayerId.Smart)
+                {
+                    return false;
+                }
+            }
+
             bool isOnline = IsOnlineMatch || 
                             (NetworkSession != null && NetworkSession.IsMultiplayerOnline) || 
                             (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
@@ -1124,10 +1190,17 @@ namespace CleverVsSmart.Presentation
                     : (NetworkSession != null ? NetworkSession.LocalPlayerId : PlayerId.Smart);
 
                 bool isWaitingForAck = NetworkMatchController.Instance != null && NetworkMatchController.Instance.IsWaitingForHostAck;
+                bool isMyTurn = (activePlayer == localId) && !isMatchOver;
 
-                // Physical interactivity: Only local player on their own active turn can click
-                canP1Click = (localId == PlayerId.Smart) && isSmartTurn && canAct && !isWaitingForAck;
-                canP2Click = (localId == PlayerId.Clever) && isCleverTurn && canAct && !isWaitingForAck;
+                // Physical interactivity: When it is local player's turn on mobile, allow them to click
+                canP1Click = isMyTurn && canAct && !isWaitingForAck;
+                canP2Click = isMyTurn && canAct && !isWaitingForAck;
+            }
+            else if (CleverVsSmart.AI.CleverBotEngine.IsBotMatch)
+            {
+                // In Bot Match, the local human is Smart (P1). Clever (P2) is operated automatically by CleverBotEngine!
+                canP1Click = isSmartTurn && canAct;
+                canP2Click = false;
             }
             else
             {
@@ -1150,8 +1223,13 @@ namespace CleverVsSmart.Presentation
             SetSpriteButtonVisualAndInteractable(p2RotateClockwiseSprite, p2VisuallyActive, canP2Click);
             SetSpriteButtonVisualAndInteractable(p2RotateCounterClockwiseSprite, p2VisuallyActive, canP2Click);
 
-            if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(!isOnline);
-            if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(!isOnline);
+            // ONLY hide P2 buttons in a local bot match where Player 2 is AI!
+            // In Online matches, Player 2 is a human player holding their phone!
+            bool hideP2Buttons = CleverVsSmart.AI.CleverBotEngine.IsBotMatch;
+            if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(!hideP2Buttons);
+            if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(!hideP2Buttons);
+            if (p2RotateClockwiseSprite != null) p2RotateClockwiseSprite.SetActive(!hideP2Buttons);
+            if (p2RotateCounterClockwiseSprite != null) p2RotateCounterClockwiseSprite.SetActive(!hideP2Buttons);
         }
 
         private void SetButtonInteractable(Button btn, bool interactable)
@@ -1403,7 +1481,11 @@ namespace CleverVsSmart.Presentation
             // In online multiplayer: Tile rotated by Player A is frozen against Player B on Player B's turn
             if (Context.LockedByPlayer.HasValue)
             {
-                PlayerId localId = (NetworkMatchController.Instance != null && IsOnlineMatch)
+                bool isOnline = IsOnlineMatch || 
+                                (NetworkSession != null && NetworkSession.IsMultiplayerOnline) || 
+                                (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
+
+                PlayerId localId = (NetworkMatchController.Instance != null && isOnline)
                     ? NetworkMatchController.Instance.LocalPlayerId
                     : (TurnService != null ? TurnService.CurrentPlayer : PlayerId.Smart);
 

@@ -1407,9 +1407,17 @@ namespace CleverVsSmart.Presentation.UI
             _gameOverPopupGo.SetActive(true);
         }
 
+        public void HideGameOverModal()
+        {
+            if (_gameOverPopupGo != null)
+            {
+                _gameOverPopupGo.SetActive(false);
+            }
+        }
+
         private void OnGameOverPlayAgainClicked()
         {
-            if (_gameOverPopupGo != null) _gameOverPopupGo.SetActive(false);
+            HideGameOverModal();
 
             if (GameManager.Instance != null)
             {
@@ -1419,8 +1427,7 @@ namespace CleverVsSmart.Presentation.UI
                     if (CleverVsSmart.Networking.ConnectionManager.Instance != null && CleverVsSmart.Networking.ConnectionManager.Instance.IsHost)
                     {
                         int newSeed = UnityEngine.Random.Range(10000, 999999);
-                        GameManager.Instance.StartNewMatch(newSeed);
-                        CleverVsSmart.Networking.NetworkMatchController.Instance?.SendMatchSeed(newSeed);
+                        CleverVsSmart.Networking.NetworkMatchController.Instance?.TriggerRematch(newSeed);
                     }
                 }
                 else

@@ -33,6 +33,7 @@ namespace CleverVsSmart.Presentation.UI
 
         private GameObject _matchmakingOverlayGo;
         private TextMeshProUGUI _matchmakingStatusText;
+        private TextMeshProUGUI _matchmakingOpponentText;
 
         private GameObject _toastBannerGo;
         private TextMeshProUGUI _toastText;
@@ -149,20 +150,79 @@ namespace CleverVsSmart.Presentation.UI
             BuildUIHierarchy();
         }
 
-        private void Start()
+        private bool _isSubscribedToManagers = false;
+
+        private void SubscribeToManagers()
         {
+            if (_isSubscribedToManagers) return;
+
+            bool subscribedLobby = false;
+            bool subscribedConn = false;
+
             if (LobbyManager.Instance != null)
             {
+                LobbyManager.Instance.OnOpponentJoined -= HandleOpponentJoinedWaitingRoom;
                 LobbyManager.Instance.OnOpponentJoined += HandleOpponentJoinedWaitingRoom;
+                LobbyManager.Instance.OnLobbyStatus -= ShowToast;
                 LobbyManager.Instance.OnLobbyStatus += ShowToast;
+                LobbyManager.Instance.OnLobbyError -= ShowToast;
                 LobbyManager.Instance.OnLobbyError += ShowToast;
+                subscribedLobby = true;
             }
+
             if (ConnectionManager.Instance != null)
             {
+                ConnectionManager.Instance.OnPeerConnected -= HandlePeerConnectedInWaitingRoom;
                 ConnectionManager.Instance.OnPeerConnected += HandlePeerConnectedInWaitingRoom;
+                ConnectionManager.Instance.OnPeerDisconnected -= HandlePeerDisconnectedInWaitingRoom;
                 ConnectionManager.Instance.OnPeerDisconnected += HandlePeerDisconnectedInWaitingRoom;
+                ConnectionManager.Instance.OnStatusChanged -= HandleConnectionStatusChanged;
                 ConnectionManager.Instance.OnStatusChanged += HandleConnectionStatusChanged;
+                ConnectionManager.Instance.OnError -= HandleConnectionError;
                 ConnectionManager.Instance.OnError += HandleConnectionError;
+                subscribedConn = true;
+            }
+
+            if (subscribedLobby && subscribedConn)
+            {
+                _isSubscribedToManagers = true;
+            }
+        }
+
+        private void Start()
+        {
+            SubscribeToManagers();
+        }
+
+        private void Update()
+        {
+            SubscribeToManagers();
+
+            // Continuous polling check while waiting room modal is active on Host
+            if (_waitingRoomModalGo != null && _waitingRoomModalGo.activeSelf)
+            {
+                var conn = ConnectionManager.Instance;
+                var lobby = LobbyManager.Instance;
+
+                if (conn != null && conn.IsHost)
+                {
+                    bool isTransportConnected = conn.IsConnected || conn.PeerConnection.IsCreated;
+                    bool isLobbyOpponentPresent = lobby != null && lobby.CurrentLobby != null &&
+                                                  lobby.CurrentLobby.Players != null && lobby.CurrentLobby.Players.Count >= 2;
+
+                    if (isTransportConnected || isLobbyOpponentPresent)
+                    {
+                        if (_startGameBtn != null && !_startGameBtn.interactable)
+                        {
+                            SetStartButtonEnabled(true);
+                        }
+                        if (_waitingStatusText != null && _waitingStatusText.text.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase))
+                        {
+                            _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
+                            _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                        }
+                    }
+                }
             }
         }
 
@@ -326,6 +386,9 @@ namespace CleverVsSmart.Presentation.UI
             var statusGo = CreateTextElement(_matchmakingOverlayGo.transform, "Searching for opponent...", 32, new Vector2(0, -10), new Color(0.2f, 0.85f, 0.45f));
             _matchmakingStatusText = statusGo.GetComponent<TextMeshProUGUI>();
 
+            var oppGo = CreateTextElement(_matchmakingOverlayGo.transform, "", 24, new Vector2(0, -75), new Color(1f, 0.85f, 0.35f));
+            _matchmakingOpponentText = oppGo.GetComponent<TextMeshProUGUI>();
+
             CreateActionButton(_matchmakingOverlayGo.transform, "CANCEL SEARCH", new Vector2(0, -180), new Vector2(300, 65), new Color(0.85f, 0.25f, 0.25f), OnCancelMatchmakingClicked);
 
             _matchmakingOverlayGo.SetActive(false);
@@ -443,13 +506,27 @@ namespace CleverVsSmart.Presentation.UI
             if (_waitingRoomModalGo != null)
             {
                 if (_roomCodeDisplayText != null) _roomCodeDisplayText.text = roomCode;
+
+                var conn = ConnectionManager.Instance;
+                var lobby = LobbyManager.Instance;
+                bool isOpponentReady = (conn != null && (conn.IsConnected || conn.PeerConnection.IsCreated)) ||
+                                       (lobby != null && lobby.CurrentLobby != null && lobby.CurrentLobby.Players != null && lobby.CurrentLobby.Players.Count >= 2);
+
                 if (_waitingStatusText != null)
                 {
-                    _waitingStatusText.text = "Waiting for Player 2 (Clever) to join...";
-                    _waitingStatusText.color = new Color(0.35f, 0.9f, 0.55f);
+                    if (isOpponentReady)
+                    {
+                        _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
+                        _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                    }
+                    else
+                    {
+                        _waitingStatusText.text = "Waiting for Player 2 (Clever) to join...";
+                        _waitingStatusText.color = new Color(0.35f, 0.9f, 0.55f);
+                    }
                 }
                 if (_startGameBtn != null) _startGameBtn.gameObject.SetActive(true);
-                SetStartButtonEnabled(false);
+                SetStartButtonEnabled(isOpponentReady);
                 _waitingRoomModalGo.SetActive(true);
             }
         }
@@ -478,7 +555,7 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (_matchmakingOverlayGo != null)
             {
-                if (_matchmakingStatusText != null) _matchmakingStatusText.text = "Searching for opponent worldwide...";
+                ResetMatchmakingDetails();
                 _matchmakingOverlayGo.SetActive(true);
             }
         }
@@ -486,6 +563,41 @@ namespace CleverVsSmart.Presentation.UI
         public void HideMatchmakingOverlay()
         {
             if (_matchmakingOverlayGo != null) _matchmakingOverlayGo.SetActive(false);
+        }
+
+        public void UpdateMatchmakingStatus(string status, Color? color = null)
+        {
+            if (_matchmakingStatusText != null)
+            {
+                _matchmakingStatusText.text = status;
+                if (color.HasValue) _matchmakingStatusText.color = color.Value;
+            }
+        }
+
+        public void ShowMatchFoundCard(string opponentName, string flag, int level, int pingMs)
+        {
+            if (_matchmakingStatusText != null)
+            {
+                _matchmakingStatusText.text = "MATCH FOUND!";
+                _matchmakingStatusText.color = new Color(0.2f, 1f, 0.45f);
+            }
+            if (_matchmakingOpponentText != null)
+            {
+                _matchmakingOpponentText.text = $"Opponent: <b>{opponentName}</b> {flag}  |  Lv.{level}  |  <color=#2ECC71>{pingMs}ms</color>";
+            }
+        }
+
+        public void ResetMatchmakingDetails()
+        {
+            if (_matchmakingStatusText != null)
+            {
+                _matchmakingStatusText.text = "Searching for opponent...";
+                _matchmakingStatusText.color = new Color(0.2f, 0.85f, 0.45f);
+            }
+            if (_matchmakingOpponentText != null)
+            {
+                _matchmakingOpponentText.text = "";
+            }
         }
 
         public void ShowToast(string message)
@@ -611,21 +723,13 @@ namespace CleverVsSmart.Presentation.UI
 
         private void HandleOpponentJoinedWaitingRoom()
         {
-            // If transport is already connected, enable start button immediately
-            if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected)
-            {
-                HandlePeerConnectedInWaitingRoom();
-                return;
-            }
-
-            // Opponent joined lobby via HTTP, waiting for UDP/Relay connection to complete
             if (_waitingStatusText != null)
             {
-                _waitingStatusText.text = "Player 2 joined lobby! Establishing network link...";
-                _waitingStatusText.color = new Color(1f, 0.85f, 0.2f);
+                _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
+                _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
             }
-            SetStartButtonEnabled(false);
-            ShowToast("Player 2 detected in lobby. Connecting network...");
+            SetStartButtonEnabled(true);
+            ShowToast("Player 2 joined! Click START MATCH to begin.");
         }
 
         private void HandlePeerDisconnectedInWaitingRoom()
@@ -680,7 +784,12 @@ namespace CleverVsSmart.Presentation.UI
 
             if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
             {
-                if (!ConnectionManager.Instance.IsConnected)
+                var conn = ConnectionManager.Instance;
+                var lobby = LobbyManager.Instance;
+                bool isOpponentReady = (conn != null && (conn.IsConnected || conn.PeerConnection.IsCreated)) ||
+                                       (lobby != null && lobby.CurrentLobby != null && lobby.CurrentLobby.Players != null && lobby.CurrentLobby.Players.Count >= 2);
+
+                if (!isOpponentReady)
                 {
                     ShowToast("Waiting for opponent connection to finalize...");
                     return;
@@ -700,10 +809,17 @@ namespace CleverVsSmart.Presentation.UI
 
         private void OnCancelMatchmakingClicked()
         {
-            HideMatchmakingOverlay();
-            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
-            if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
-            ShowToast("Matchmaking cancelled.");
+            if (MatchmakingCoordinator.Instance != null)
+            {
+                MatchmakingCoordinator.Instance.CancelMatchmaking();
+            }
+            else
+            {
+                HideMatchmakingOverlay();
+                if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+                if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
+                ShowToast("Matchmaking cancelled.");
+            }
         }
 
         #endregion

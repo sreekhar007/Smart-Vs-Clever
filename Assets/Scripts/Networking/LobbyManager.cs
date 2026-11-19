@@ -32,7 +32,7 @@ namespace CleverVsSmart.Networking
         private const float HeartbeatInterval = 15f;
         private float _heartbeatTimer;
 
-        private const float LobbyPollInterval = 0.6f;
+        private const float LobbyPollInterval = 1.5f;
         private float _pollTimer;
         private bool _isPollingForOpponent = false;
 
@@ -193,7 +193,7 @@ namespace CleverVsSmart.Networking
                 OnLobbyStatus?.Invoke($"Room Created! Code: {CurrentLobby.LobbyCode}");
                 return CurrentLobby.LobbyCode;
             }
-            catch (LobbyServiceException ex)
+            catch (Exception ex)
             {
                 string msg = $"Failed to create lobby: {ex.Message}";
                 Debug.LogError($"[LobbyManager] {msg}");
@@ -244,7 +244,7 @@ namespace CleverVsSmart.Networking
                     return false;
                 }
             }
-            catch (LobbyServiceException ex)
+            catch (Exception ex)
             {
                 // Fallback: If code is not found in Lobby, test if it's a direct Relay join code
                 Debug.LogWarning($"[LobbyManager] Lobby join failed: {ex.Message}. Testing direct Relay connection with [{lobbyCode}]...");
@@ -297,7 +297,7 @@ namespace CleverVsSmart.Networking
                     Debug.LogWarning("[LobbyManager] Quick joined lobby missing RelayCode.");
                 }
             }
-            catch (LobbyServiceException ex)
+            catch (Exception ex)
             {
                 Debug.Log($"[LobbyManager] No open lobbies found ({ex.Message}). Hosting a new match...");
             }

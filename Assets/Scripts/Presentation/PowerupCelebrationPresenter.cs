@@ -23,7 +23,24 @@ namespace CleverVsSmart.Presentation
     /// </summary>
     public class PowerupCelebrationPresenter : MonoBehaviour
     {
-        public static PowerupCelebrationPresenter Instance { get; private set; }
+        private static PowerupCelebrationPresenter _instance;
+        public static PowerupCelebrationPresenter Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    _instance = FindFirstObjectByType<PowerupCelebrationPresenter>();
+                    if (_instance == null)
+                    {
+                        var go = new GameObject("[PowerupCelebrationPresenter]");
+                        _instance = go.AddComponent<PowerupCelebrationPresenter>();
+                    }
+                }
+                return _instance;
+            }
+            private set => _instance = value;
+        }
 
         [Header("Cinematic Tuning")]
         [Tooltip("Target scale multiplier for the hero powerup in the center of the screen.")]

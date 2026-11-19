@@ -26,7 +26,9 @@ namespace CleverVsSmart.Networking
         OpponentConnectionStatus = 0x0A, // Host <-> Client: Reconnecting overlay & grace countdown
         TileSelection            = 0x0B, // Host <-> Client: Live tile cursor selection sync
         MatchOver                = 0x0C, // Host -> Client: Authoritative 5:00/Match completion & winner sync
-        TurnStateSync            = 0x0D  // Host -> Client: Authoritative turn change sync
+        TurnStateSync            = 0x0D, // Host -> Client: Authoritative turn change sync
+        VertexUnlocked           = 0x0E, // Host -> Client: Synced popup & celebration animation for unlocked vertex
+        MatchRematch             = 0x0F  // Host -> Client: Rematch on same session with new randomized layout & seed
     }
 
     public delegate void PacketWriter(ref DataStreamWriter writer);

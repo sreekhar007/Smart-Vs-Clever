@@ -231,12 +231,16 @@ namespace CleverVsSmart.Presentation.UI
 
                     if (winner.Value == PlayerId.Smart)
                     {
-                        _winnerTitleText.text = $"SMART (PLAYER 1) WINS!{suffix}";
+                        string winLabel = CleverVsSmart.AI.CleverBotEngine.IsBotMatch ? "YOU WIN!" : "SMART (PLAYER 1) WINS!";
+                        _winnerTitleText.text = $"{winLabel}{suffix}";
                         _winnerTitleText.color = new Color(0.0f, 0.9f, 1.0f);
                     }
                     else
                     {
-                        _winnerTitleText.text = $"CLEVER (PLAYER 2) WINS!{suffix}";
+                        string oppName = (CleverVsSmart.AI.CleverBotEngine.IsBotMatch && CleverVsSmart.AI.CleverBotEngine.CurrentPersona != null)
+                            ? CleverVsSmart.AI.CleverBotEngine.CurrentPersona.DisplayName.ToUpper()
+                            : "CLEVER (PLAYER 2)";
+                        _winnerTitleText.text = $"{oppName} WINS!{suffix}";
                         _winnerTitleText.color = new Color(1.0f, 0.7f, 0.0f);
                     }
                 }
@@ -249,12 +253,16 @@ namespace CleverVsSmart.Presentation.UI
 
             if (_smartScoreText != null)
             {
-                _smartScoreText.text = $"SMART (P1)\n{p1Score}";
+                string p1Label = CleverVsSmart.AI.CleverBotEngine.IsBotMatch ? "YOU" : "SMART (P1)";
+                _smartScoreText.text = $"{p1Label}\n{p1Score}";
             }
 
             if (_cleverScoreText != null)
             {
-                _cleverScoreText.text = $"CLEVER (P2)\n{p2Score}";
+                string p2Label = (CleverVsSmart.AI.CleverBotEngine.IsBotMatch && CleverVsSmart.AI.CleverBotEngine.CurrentPersona != null)
+                    ? CleverVsSmart.AI.CleverBotEngine.CurrentPersona.DisplayName.ToUpper()
+                    : "CLEVER (P2)";
+                _cleverScoreText.text = $"{p2Label}\n{p2Score}";
             }
 
             if (_statsSubtext != null && gm?.GridModel != null)
@@ -293,9 +301,17 @@ namespace CleverVsSmart.Presentation.UI
             _modalContainer.SetActive(true);
         }
 
+        public void Hide()
+        {
+            if (_modalContainer != null)
+            {
+                _modalContainer.SetActive(false);
+            }
+        }
+
         private void OnRematchClicked()
         {
-            _modalContainer.SetActive(false);
+            Hide();
 
             if (GameManager.Instance != null)
             {
@@ -305,8 +321,7 @@ namespace CleverVsSmart.Presentation.UI
                     if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
                     {
                         int newSeed = UnityEngine.Random.Range(10000, 999999);
-                        GameManager.Instance.StartNewMatch(newSeed);
-                        NetworkMatchController.Instance?.SendMatchSeed(newSeed);
+                        NetworkMatchController.Instance?.TriggerRematch(newSeed);
                     }
                 }
                 else

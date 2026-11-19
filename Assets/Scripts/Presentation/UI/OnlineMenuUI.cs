@@ -82,6 +82,13 @@ namespace CleverVsSmart.Presentation.UI
                 netGo.AddComponent<NetworkMatchController>();
             }
 
+            // Ensure MatchmakingCoordinator exists
+            if (MatchmakingCoordinator.Instance == null)
+            {
+                var coordGo = new GameObject("[MatchmakingCoordinator]");
+                coordGo.AddComponent<MatchmakingCoordinator>();
+            }
+
             // Fix EventSystem for Unity New Input System
             var es = FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
             if (es == null)
@@ -101,6 +108,12 @@ namespace CleverVsSmart.Presentation.UI
                              GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_3") ??
                              GameObject.Find("Back_Button") ??
                              FindButtonByPosition(0.4f, -4.2f);
+            }
+
+            if (randomMatchButton == null)
+            {
+                var rmb = FindFirstObjectByType<RandomMatchButton>();
+                if (rmb != null) randomMatchButton = rmb.gameObject;
             }
 
             if (randomMatchButton == null)
@@ -193,22 +206,18 @@ namespace CleverVsSmart.Presentation.UI
             SceneManager.LoadScene("HomeSceen");
         }
 
-        public async void OnRandomMatchClicked()
+        public void OnRandomMatchClicked()
         {
-            Debug.Log("[OnlineMenuUI] Random Match clicked!");
-            CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
-            if (MultiplayerRoomModals.Instance != null)
+            Debug.Log("[OnlineMenuUI] Random Match clicked -> Handing off to MatchmakingCoordinator");
+            if (MatchmakingCoordinator.Instance != null)
             {
-                MultiplayerRoomModals.Instance.ShowMatchmakingOverlay();
+                MatchmakingCoordinator.Instance.StartRandomMatchmaking();
             }
-
-            if (LobbyManager.Instance != null)
+            else
             {
-                bool success = await LobbyManager.Instance.QuickMatch();
-                if (!success)
-                {
-                    MultiplayerRoomModals.Instance?.HideMatchmakingOverlay();
-                }
+                var coordGo = new GameObject("[MatchmakingCoordinator]");
+                var coord = coordGo.AddComponent<MatchmakingCoordinator>();
+                coord.StartRandomMatchmaking();
             }
         }
 
@@ -245,16 +254,10 @@ namespace CleverVsSmart.Presentation.UI
                 return;
             }
 
-            // 2. Create Lobby with Relay metadata
+            // 2. Create Lobby with Relay metadata (with seamless Relay code fallback)
             string lobbyCode = await LobbyManager.Instance.CreateLobby(relayCode, isPrivate: false);
-            if (!string.IsNullOrEmpty(lobbyCode))
-            {
-                MultiplayerRoomModals.Instance?.ShowWaitingRoomModal(lobbyCode);
-            }
-            else
-            {
-                MultiplayerRoomModals.Instance?.ShowToast("Failed to create lobby.");
-            }
+            string roomCode = !string.IsNullOrEmpty(lobbyCode) ? lobbyCode : relayCode;
+            MultiplayerRoomModals.Instance?.ShowWaitingRoomModal(roomCode);
         }
 
         #endregion

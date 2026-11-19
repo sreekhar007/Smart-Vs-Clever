@@ -455,14 +455,49 @@ namespace CleverVsSmart.Presentation
 
                     vertView.RevealToken(token, state);
 
+                    PlayerId actingPlayer = GameManager.Instance != null && GameManager.Instance.TurnService != null
+                        ? GameManager.Instance.TurnService.CurrentPlayer
+                        : PlayerId.Smart;
+
+                    // If Host in online match: Transmit authoritative VertexUnlocked so Client gets the synced coin/reward animation!
+                    if (GameManager.IsOnlineMatch && CleverVsSmart.Networking.ConnectionManager.Instance != null && CleverVsSmart.Networking.ConnectionManager.Instance.IsHost)
+                    {
+                        CleverVsSmart.Networking.NetworkMatchController.Instance?.SendVertexUnlocked((byte)u, (byte)v, token, state, actingPlayer, (short)pointDelta);
+                    }
+
                     // Trigger cinematic center-screen big powerup showcase & board dimmer
                     if (PowerupCelebrationPresenter.Instance != null)
                     {
                         Sprite tokenSprite = vertView.GetSpriteForToken(token, state);
-                        PlayerId actingPlayer = GameManager.Instance != null && GameManager.Instance.TurnService != null
-                            ? GameManager.Instance.TurnService.CurrentPlayer
-                            : PlayerId.Smart;
+                        PowerupCelebrationPresenter.Instance.EnqueueUnlock(
+                            vertView.transform.position,
+                            tokenSprite,
+                            token,
+                            actingPlayer,
+                            pointDelta
+                        );
+                    }
+                }
+            }
+        }
 
+        /// <summary>
+        /// Plays the synced vertex reveal bounce and center-screen powerup animation received over the network.
+        /// </summary>
+        public void AnimateRemoteVertexReveal(int u, int v, TokenType token, VertexState state, PlayerId actingPlayer, int pointDelta)
+        {
+            if (u >= 0 && u < GridBoardModel.VertWidth && v >= 0 && v < GridBoardModel.VertHeight)
+            {
+                var vertView = _vertexViews != null ? _vertexViews[u, v] : null;
+                if (vertView != null)
+                {
+                    // 1. Reveal on board
+                    vertView.RevealToken(token, state);
+
+                    // 2. Play synced center-screen hero pop-up & banner
+                    if (PowerupCelebrationPresenter.Instance != null)
+                    {
+                        Sprite tokenSprite = vertView.GetSpriteForToken(token, state);
                         PowerupCelebrationPresenter.Instance.EnqueueUnlock(
                             vertView.transform.position,
                             tokenSprite,
