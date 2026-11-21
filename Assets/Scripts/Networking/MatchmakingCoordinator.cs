@@ -1,0 +1,185 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using CleverVsSmart.AI;
+using CleverVsSmart.Presentation.UI;
+
+namespace CleverVsSmart.Networking
+{
+    /// <summary>
+    /// Coordinates Hybrid Matchmaking for Clever vs Smart:
+    /// 1. Searches for a real human player via UGS Lobby for a realistic window (6.0s - 7.5s).
+    /// 2. If a real human connects, seamlessly transitions into a standard online Relay match.
+    /// 3. If no player is found within the window, triggers the "Ghost Match" fallback:
+    ///    Presents a realistic opponent profile (Name, Flag, Level, Ping) with a "MATCH FOUND!" card,
+    ///    silently cleans up the waiting lobby, and loads MainGameesceeen where CleverBotEngine plays as Player 2.
+    /// </summary>
+    public class MatchmakingCoordinator : MonoBehaviour
+    {
+        public static MatchmakingCoordinator Instance { get; private set; }
+
+        public const float HumanSearchWindowSeconds = 7.0f;
+        private Coroutine _matchmakingCoroutine;
+        private bool _isCancelled = false;
+
+        private void Awake()
+        {
+            if (Instance == null)
+            {
+                Instance = this;
+                DontDestroyOnLoad(gameObject);
+            }
+            else
+            {
+                Destroy(gameObject);
+            }
+        }
+
+        public void StartRandomMatchmaking()
+        {
+            if (_matchmakingCoroutine != null) StopCoroutine(_matchmakingCoroutine);
+            _isCancelled = false;
+            _matchmakingCoroutine = StartCoroutine(MatchmakingRoutine());
+        }
+
+        public void CancelMatchmaking()
+        {
+            _isCancelled = true;
+            if (_matchmakingCoroutine != null)
+            {
+                StopCoroutine(_matchmakingCoroutine);
+                _matchmakingCoroutine = null;
+            }
+
+            if (MultiplayerRoomModals.Instance != null)
+            {
+                MultiplayerRoomModals.Instance.HideMatchmakingOverlay();
+                MultiplayerRoomModals.Instance.ShowToast("Matchmaking cancelled.");
+            }
+
+            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+            if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
+        }
+
+        private IEnumerator MatchmakingRoutine()
+        {
+            Debug.Log("<color=#00FF88><b>[MatchmakingCoordinator] Starting Hybrid Matchmaking...</b></color>");
+
+            // 1. Show UI Overlay
+            if (MultiplayerRoomModals.Instance != null)
+            {
+                MultiplayerRoomModals.Instance.ResetMatchmakingDetails();
+                MultiplayerRoomModals.Instance.ShowMatchmakingOverlay();
+                MultiplayerRoomModals.Instance.UpdateMatchmakingStatus("Searching for opponent worldwide...");
+            }
+
+            // 2. Start UGS Lobby QuickMatch in background
+            if (LobbyManager.Instance != null)
+            {
+                _ = LobbyManager.Instance.QuickMatch();
+            }
+
+            float timer = 0f;
+            int dotCount = 0;
+            float dotTimer = 0f;
+            bool realPlayerFound = false;
+
+            // 3. Search Loop (up to 7 seconds)
+            while (timer < HumanSearchWindowSeconds)
+            {
+                if (_isCancelled) yield break;
+
+                timer += Time.unscaledDeltaTime;
+                dotTimer += Time.unscaledDeltaTime;
+
+                if (dotTimer >= 0.35f)
+                {
+                    dotTimer = 0f;
+                    dotCount = (dotCount + 1) % 4;
+                    string dots = new string('.', dotCount);
+                    if (MultiplayerRoomModals.Instance != null)
+                    {
+                        MultiplayerRoomModals.Instance.UpdateMatchmakingStatus($"Searching for opponent worldwide{dots}");
+                    }
+                }
+
+                // Check if a real human connected via Relay transport OR joined Lobby
+                var conn = ConnectionManager.Instance;
+                var lobby = LobbyManager.Instance;
+
+                bool isTransportReady = conn != null && (conn.IsConnected || conn.PeerConnection.IsCreated);
+                bool isLobbyReady = lobby != null && lobby.CurrentLobby != null && 
+                                    lobby.CurrentLobby.Players != null && lobby.CurrentLobby.Players.Count >= 2;
+
+                if (isTransportReady || isLobbyReady)
+                {
+                    realPlayerFound = true;
+                    Debug.Log("<color=#00FF88><b>[MatchmakingCoordinator] Real human player found! Transitioning to live 1v1 match...</b></color>");
+                    break;
+                }
+
+                yield return null;
+            }
+
+            // 4A. Real Human Found: Let standard online session take over
+            if (realPlayerFound)
+            {
+                CleverBotEngine.IsBotMatch = false;
+                if (MultiplayerRoomModals.Instance != null)
+                {
+                    MultiplayerRoomModals.Instance.UpdateMatchmakingStatus("Opponent connected! Launching match...", new Color(0.2f, 1f, 0.45f));
+                }
+                yield return new WaitForSecondsRealtime(1.0f);
+                if (MultiplayerRoomModals.Instance != null)
+                {
+                    MultiplayerRoomModals.Instance.HideMatchmakingOverlay();
+                }
+
+                if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+                {
+                    ConnectionManager.Instance.StartGame();
+                }
+                yield break;
+            }
+
+            // 4B. Timeout reached: Trigger Seamless Ghost Match with Bot Opponent!
+            Debug.Log("<color=#FFCC00><b>[MatchmakingCoordinator] Search window elapsed. Triggering seamless Bot Match Fallback...</b></color>");
+
+            // Silently disband/leave the empty public lobby in the background
+            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+            if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
+
+            // Generate realistic Opponent Persona
+            var persona = BotPersonaDatabase.GenerateRandomPersona();
+            CleverBotEngine.CurrentPersona = persona;
+            CleverBotEngine.IsBotMatch = true;
+            CleverVsSmart.Presentation.GameManager.IsOnlineMatch = false; // Runs authoritative local match with 100% online disguise!
+
+            // Update UI with "MATCH FOUND!" card
+            if (MultiplayerRoomModals.Instance != null)
+            {
+                MultiplayerRoomModals.Instance.ShowMatchFoundCard(persona.DisplayName, persona.CountryFlag, persona.Level, persona.BasePingMs);
+            }
+
+            // Countdown: 3, 2, 1...
+            for (int countdown = 3; countdown >= 1; countdown--)
+            {
+                if (_isCancelled) yield break;
+                if (MultiplayerRoomModals.Instance != null)
+                {
+                    MultiplayerRoomModals.Instance.UpdateMatchmakingStatus($"Match starting in {countdown}...", new Color(0.2f, 1f, 0.45f));
+                }
+                yield return new WaitForSecondsRealtime(1.0f);
+            }
+
+            if (MultiplayerRoomModals.Instance != null)
+            {
+                MultiplayerRoomModals.Instance.HideMatchmakingOverlay();
+            }
+
+            // Load Game Scene
+            SceneManager.LoadScene("MainGameesceeen");
+        }
+    }
+}
