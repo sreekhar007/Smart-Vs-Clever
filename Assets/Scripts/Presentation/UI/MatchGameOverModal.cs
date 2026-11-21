@@ -301,7 +301,7 @@ namespace CleverVsSmart.Presentation.UI
             _modalContainer.SetActive(true);
 
             // Record match outcome for Behavior-Adaptive Ad Mediation
-            PlayerId localPlayerId = gm != null ? gm.GetAllowedLocalPlayer() : PlayerId.Smart;
+            PlayerId localPlayerId = gm != null ? gm.LocalPlayerId : PlayerId.Smart;
             bool isLocalWinner = winner.HasValue && winner.Value == localPlayerId;
             CleverVsSmart.Containers.SecureServices.Shop.AdManager.RecordMatchFinished(isLocalWinner);
         }
@@ -318,23 +318,27 @@ namespace CleverVsSmart.Presentation.UI
         {
             Hide();
 
+            bool isOnline = GameManager.Instance != null &&
+                            GameManager.Instance.NetworkSession != null &&
+                            GameManager.Instance.NetworkSession.IsMultiplayerOnline;
+
+            if (isOnline)
+            {
+                // Skip full-screen interstitial ad on live online Rematch so Unity's Update() loop
+                // does not pause and drop the Unity Relay keepalive while the opponent is waiting.
+                if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+                {
+                    int newSeed = UnityEngine.Random.Range(10000, 999999);
+                    NetworkMatchController.Instance?.TriggerRematch(newSeed);
+                }
+                return;
+            }
+
             CleverVsSmart.Containers.SecureServices.Shop.AdManager.TryShowPostMatchAd(() =>
             {
                 if (GameManager.Instance != null)
                 {
-                    bool isOnline = GameManager.Instance.NetworkSession != null && GameManager.Instance.NetworkSession.IsMultiplayerOnline;
-                    if (isOnline)
-                    {
-                        if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
-                        {
-                            int newSeed = UnityEngine.Random.Range(10000, 999999);
-                            NetworkMatchController.Instance?.TriggerRematch(newSeed);
-                        }
-                    }
-                    else
-                    {
-                        GameManager.Instance.StartNewMatch();
-                    }
+                    GameManager.Instance.StartNewMatch();
                 }
             });
         }

@@ -95,9 +95,13 @@ namespace CleverVsSmart.Presentation
                 spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             }
 
+            // Parent glow overlays to the visual SpriteRenderer's transform so they inherit
+            // any child scale inside the tile prefab and NEVER render oversized across neighbor tiles.
+            Transform glowParent = (spriteRenderer != null) ? spriteRenderer.transform : transform;
+
             if (selectionGlow == null)
             {
-                var glowChild = transform.Find("SelectionGlow");
+                var glowChild = glowParent.Find("SelectionGlow") ?? transform.Find("SelectionGlow");
                 if (glowChild != null)
                 {
                     selectionGlow = glowChild.gameObject;
@@ -105,16 +109,19 @@ namespace CleverVsSmart.Presentation
                 else
                 {
                     var glowObj = new GameObject("SelectionGlow");
-                    glowObj.transform.SetParent(transform, false);
-                    glowObj.transform.localPosition = Vector3.zero;
-                    glowObj.transform.localRotation = Quaternion.identity;
-                    glowObj.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
+                    glowObj.transform.SetParent(glowParent, false);
                     selectionGlow = glowObj;
                 }
             }
             if (selectionGlow != null)
             {
-                selectionGlow.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
+                if (selectionGlow.transform.parent != glowParent)
+                {
+                    selectionGlow.transform.SetParent(glowParent, false);
+                }
+                selectionGlow.transform.localPosition = Vector3.zero;
+                selectionGlow.transform.localRotation = Quaternion.identity;
+                selectionGlow.transform.localScale = new Vector3(1.06f, 1.06f, 1f);
             }
 
             if (glowSpriteRenderer == null && selectionGlow != null)
@@ -148,7 +155,7 @@ namespace CleverVsSmart.Presentation
 
             if (freezeGlow == null)
             {
-                var fChild = transform.Find("FreezeGlow");
+                var fChild = glowParent.Find("FreezeGlow") ?? transform.Find("FreezeGlow");
                 if (fChild != null)
                 {
                     freezeGlow = fChild.gameObject;
@@ -156,17 +163,20 @@ namespace CleverVsSmart.Presentation
                 else
                 {
                     var fObj = new GameObject("FreezeGlow");
-                    fObj.transform.SetParent(transform, false);
-                    fObj.transform.localPosition = Vector3.zero;
-                    fObj.transform.localRotation = Quaternion.identity;
-                    fObj.transform.localScale = new Vector3(1.14f, 1.14f, 1f);
+                    fObj.transform.SetParent(glowParent, false);
                     freezeGlow = fObj;
                     freezeGlow.SetActive(false);
                 }
             }
             if (freezeGlow != null)
             {
-                freezeGlow.transform.localScale = new Vector3(1.14f, 1.14f, 1f);
+                if (freezeGlow.transform.parent != glowParent)
+                {
+                    freezeGlow.transform.SetParent(glowParent, false);
+                }
+                freezeGlow.transform.localPosition = Vector3.zero;
+                freezeGlow.transform.localRotation = Quaternion.identity;
+                freezeGlow.transform.localScale = new Vector3(1.08f, 1.08f, 1f);
             }
 
             if (freezeSpriteRenderer == null && freezeGlow != null)
@@ -200,7 +210,7 @@ namespace CleverVsSmart.Presentation
 
             if (opponentGlow == null)
             {
-                var oChild = transform.Find("OpponentGlow");
+                var oChild = glowParent.Find("OpponentGlow") ?? transform.Find("OpponentGlow");
                 if (oChild != null)
                 {
                     opponentGlow = oChild.gameObject;
@@ -208,17 +218,20 @@ namespace CleverVsSmart.Presentation
                 else
                 {
                     var oObj = new GameObject("OpponentGlow");
-                    oObj.transform.SetParent(transform, false);
-                    oObj.transform.localPosition = Vector3.zero;
-                    oObj.transform.localRotation = Quaternion.identity;
-                    oObj.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
+                    oObj.transform.SetParent(glowParent, false);
                     opponentGlow = oObj;
                     opponentGlow.SetActive(false);
                 }
             }
             if (opponentGlow != null)
             {
-                opponentGlow.transform.localScale = new Vector3(1.12f, 1.12f, 1f);
+                if (opponentGlow.transform.parent != glowParent)
+                {
+                    opponentGlow.transform.SetParent(glowParent, false);
+                }
+                opponentGlow.transform.localPosition = Vector3.zero;
+                opponentGlow.transform.localRotation = Quaternion.identity;
+                opponentGlow.transform.localScale = new Vector3(1.06f, 1.06f, 1f);
             }
 
             if (opponentSpriteRenderer == null && opponentGlow != null)
@@ -283,11 +296,23 @@ namespace CleverVsSmart.Presentation
             _currentAngle = (int)initialOrientation * 90f;
             transform.localEulerAngles = new Vector3(0f, 0f, _currentAngle);
 
-            _baseScale = transform.localScale;
-            _hasBaseScale = true;
+            // Capture base scale and position ONCE during initial board build.
+            // Never overwrite _baseScale on subsequent snapshot refreshes (which caused 1.05x compounding growth!).
+            if (!_hasBaseScale && transform.localScale.sqrMagnitude > 0.001f)
+            {
+                _baseScale = transform.localScale;
+                _hasBaseScale = true;
+            }
+            else if (_hasBaseScale)
+            {
+                transform.localScale = (IsSelected || IsOpponentSelected) ? _baseScale * 1.05f : _baseScale;
+            }
 
-            _originalLocalPosition = transform.localPosition;
-            _hasOriginalPosition = true;
+            if (!_hasOriginalPosition)
+            {
+                _originalLocalPosition = transform.localPosition;
+                _hasOriginalPosition = true;
+            }
         }
 
         private void OnMouseDown()

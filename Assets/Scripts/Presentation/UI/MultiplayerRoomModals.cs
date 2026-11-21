@@ -24,8 +24,16 @@ namespace CleverVsSmart.Presentation.UI
         private TMP_InputField _joinCodeInput;
         private TextMeshProUGUI _joinErrorText;
 
+        private GameObject _createRoomModalGo;
+        private Image _duration5MinImg;
+        private Image _duration7MinImg;
+        private Image _duration10MinImg;
+        private int _selectedDurationMinutes = 7;
+        private Action<int> _onCreateRoomDurationConfirmed;
+
         private GameObject _waitingRoomModalGo;
         private TextMeshProUGUI _roomCodeDisplayText;
+        private TextMeshProUGUI _waitingDurationText;
         private TextMeshProUGUI _waitingStatusText;
         private Button _startGameBtn;
         private Image _startGameBtnImage;
@@ -276,10 +284,61 @@ namespace CleverVsSmart.Presentation.UI
             }
             FixEventSystemInputModule(es);
 
+            BuildCreateRoomModal();
             BuildJoinRoomModal();
             BuildWaitingRoomModal();
             BuildMatchmakingOverlay();
             BuildToastBanner();
+        }
+
+        private void BuildCreateRoomModal()
+        {
+            _createRoomModalGo = CreateModalContainer("CreateRoomModal", new Vector2(720, 460));
+            Transform win = _createRoomModalGo.transform.Find("Window") ?? _createRoomModalGo.transform;
+
+            CreateTextElement(win, "CREATE CUSTOM ROOM", 38, new Vector2(0, 165), Color.white, FontStyles.Bold);
+            CreateTextElement(win, "Select match timer before creating room:", 22, new Vector2(0, 110), new Color(0.85f, 0.88f, 0.94f));
+
+            // 3 Duration Option Buttons: 5 Min, 7 Min, 10 Min
+            var btn5 = CreateActionButton(win, "5 MIN\n<size=17>Blitz</size>", new Vector2(-210, 15), new Vector2(185, 110), new Color(0.20f, 0.26f, 0.36f), () => SelectRoomDuration(5));
+            var btn7 = CreateActionButton(win, "7 MIN\n<size=17>Classic</size>", new Vector2(0, 15), new Vector2(185, 110), new Color(0.15f, 0.72f, 0.42f), () => SelectRoomDuration(7));
+            var btn10 = CreateActionButton(win, "10 MIN\n<size=17>Strategy</size>", new Vector2(210, 15), new Vector2(185, 110), new Color(0.20f, 0.26f, 0.36f), () => SelectRoomDuration(10));
+
+            _duration5MinImg = btn5.GetComponent<Image>();
+            _duration7MinImg = btn7.GetComponent<Image>();
+            _duration10MinImg = btn10.GetComponent<Image>();
+
+            // Confirm Create Room Button
+            CreateActionButton(win, "CREATE ROOM", new Vector2(0, -115), new Vector2(360, 72), new Color(0.15f, 0.78f, 0.35f), OnConfirmCreateRoomClicked);
+
+            // Close (X) Button
+            CreateActionButton(win, "X", new Vector2(320, 190), new Vector2(50, 50), new Color(0.8f, 0.25f, 0.25f), HideCreateRoomDurationModal);
+
+            RefreshDurationSelectionVisuals();
+            _createRoomModalGo.SetActive(false);
+        }
+
+        private void SelectRoomDuration(int minutes)
+        {
+            _selectedDurationMinutes = minutes;
+            RefreshDurationSelectionVisuals();
+        }
+
+        private void RefreshDurationSelectionVisuals()
+        {
+            Color selectedColor = new Color(0.15f, 0.72f, 0.42f, 1f);
+            Color unselectedColor = new Color(0.20f, 0.26f, 0.36f, 1f);
+
+            if (_duration5MinImg != null) _duration5MinImg.color = (_selectedDurationMinutes == 5) ? selectedColor : unselectedColor;
+            if (_duration7MinImg != null) _duration7MinImg.color = (_selectedDurationMinutes == 7) ? selectedColor : unselectedColor;
+            if (_duration10MinImg != null) _duration10MinImg.color = (_selectedDurationMinutes == 10) ? selectedColor : unselectedColor;
+        }
+
+        private void OnConfirmCreateRoomClicked()
+        {
+            int durationSeconds = _selectedDurationMinutes * 60;
+            HideCreateRoomDurationModal();
+            _onCreateRoomDurationConfirmed?.Invoke(durationSeconds);
         }
 
         private void BuildJoinRoomModal()
@@ -335,8 +394,10 @@ namespace CleverVsSmart.Presentation.UI
         {
             _waitingRoomModalGo = CreateModalContainer("WaitingRoomModal", new Vector2(750, 540));
 
-            CreateTextElement(_waitingRoomModalGo.transform, "ROOM CREATED!", 42, new Vector2(0, 190), Color.white, FontStyles.Bold);
-            CreateTextElement(_waitingRoomModalGo.transform, "Share this code with your friend to play together:", 22, new Vector2(0, 135), new Color(0.85f, 0.85f, 0.85f));
+            CreateTextElement(_waitingRoomModalGo.transform, "ROOM CREATED!", 42, new Vector2(0, 195), Color.white, FontStyles.Bold);
+            var durGo = CreateTextElement(_waitingRoomModalGo.transform, "MATCH TIMER: 5 MIN", 22, new Vector2(0, 150), new Color(1f, 0.88f, 0.35f), FontStyles.Bold);
+            _waitingDurationText = durGo.GetComponent<TextMeshProUGUI>();
+            CreateTextElement(_waitingRoomModalGo.transform, "Share this code with your friend to play together:", 20, new Vector2(0, 115), new Color(0.85f, 0.85f, 0.85f));
 
             // Room Code Display Box
             var codeBox = new GameObject("CodeBox", typeof(RectTransform), typeof(Image));
@@ -486,6 +547,24 @@ namespace CleverVsSmart.Presentation.UI
 
         #region Public Modal Control
 
+        public void ShowCreateRoomDurationModal(Action<int> onConfirmDuration)
+        {
+            _onCreateRoomDurationConfirmed = onConfirmDuration;
+            RefreshDurationSelectionVisuals();
+            if (_createRoomModalGo != null)
+            {
+                _createRoomModalGo.SetActive(true);
+            }
+        }
+
+        public void HideCreateRoomDurationModal()
+        {
+            if (_createRoomModalGo != null)
+            {
+                _createRoomModalGo.SetActive(false);
+            }
+        }
+
         public void ShowJoinRoomModal()
         {
             if (_joinModalGo != null)
@@ -501,11 +580,21 @@ namespace CleverVsSmart.Presentation.UI
             if (_joinModalGo != null) _joinModalGo.SetActive(false);
         }
 
+        private void RefreshWaitingDurationLabel()
+        {
+            if (_waitingDurationText != null)
+            {
+                int mins = Mathf.RoundToInt(CleverVsSmart.Presentation.GameManager.GetEffectiveMatchDurationSeconds() / 60f);
+                _waitingDurationText.text = $"MATCH TIMER: {mins} MIN";
+            }
+        }
+
         public void ShowWaitingRoomModal(string roomCode)
         {
             if (_waitingRoomModalGo != null)
             {
                 if (_roomCodeDisplayText != null) _roomCodeDisplayText.text = roomCode;
+                RefreshWaitingDurationLabel();
 
                 var conn = ConnectionManager.Instance;
                 var lobby = LobbyManager.Instance;
@@ -536,6 +625,7 @@ namespace CleverVsSmart.Presentation.UI
             if (_waitingRoomModalGo != null)
             {
                 if (_roomCodeDisplayText != null) _roomCodeDisplayText.text = roomCode;
+                RefreshWaitingDurationLabel();
                 if (_waitingStatusText != null)
                 {
                     _waitingStatusText.text = "Connected! Waiting for Host to start match...";

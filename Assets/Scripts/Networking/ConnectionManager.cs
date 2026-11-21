@@ -28,7 +28,8 @@ namespace CleverVsSmart.Networking
         MatchOver                = 0x0C, // Host -> Client: Authoritative 5:00/Match completion & winner sync
         TurnStateSync            = 0x0D, // Host -> Client: Authoritative turn change sync
         VertexUnlocked           = 0x0E, // Host -> Client: Synced popup & celebration animation for unlocked vertex
-        MatchRematch             = 0x0F  // Host -> Client: Rematch on same session with new randomized layout & seed
+        MatchRematch             = 0x0F, // Host -> Client: Rematch on same session with new randomized layout & seed
+        QuickEmote               = 0x10  // Host <-> Client: Preset quick reaction bubble (zero-toxicity social emote)
     }
 
     public delegate void PacketWriter(ref DataStreamWriter writer);
@@ -58,6 +59,8 @@ namespace CleverVsSmart.Networking
         public int CurrentPingMs { get; private set; } = 0;
         private float _pingTimer = 0f;
         private const float PingInterval = 1.0f; // 1-second keepalive heartbeat to prevent Relay timeout
+        private bool _isLoadingScene = false;
+        public bool IsLoadingScene => _isLoadingScene;
 
         public event Action OnServicesReady;
         public event Action<string> OnStatusChanged;
@@ -200,7 +203,7 @@ namespace CleverVsSmart.Networking
                         {
                             NetworkMatchController.Instance.SetMatchSeed(receivedSeed);
                         }
-                        if (SceneManager.GetActiveScene().name != "MainGameesceeen")
+                        if (SceneManager.GetActiveScene().name != "MainGameesceeen" && !_isLoadingScene)
                         {
                             StartCoroutine(LoadSceneAsyncWithDriver("MainGameesceeen"));
                         }
@@ -342,7 +345,7 @@ namespace CleverVsSmart.Networking
                 JoinCode = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
                 Debug.Log($"[ConnectionManager] Relay Host Allocation created! Code: {JoinCode}");
 
-                var serverData = CreateRelayServerData(allocation, "udp");
+                var serverData = CreateRelayServerData(allocation, "dtls");
 
                 var settings = new NetworkSettings();
                 try
@@ -411,7 +414,7 @@ namespace CleverVsSmart.Networking
                 JoinAllocation joinAllocation = await RelayService.Instance.JoinAllocationAsync(relayJoinCode);
                 JoinCode = relayJoinCode; // Enforce JoinCode persistence on Client!
 
-                var serverData = CreateJoinRelayServerData(joinAllocation, "udp");
+                var serverData = CreateJoinRelayServerData(joinAllocation, "dtls");
 
                 var settings = new NetworkSettings();
                 try
@@ -470,16 +473,21 @@ namespace CleverVsSmart.Networking
                 if (reliable && ReliablePipeline != NetworkPipeline.Null)
                 {
                     beginResult = Driver.BeginSend(ReliablePipeline, PeerConnection, out writer);
+                    if (beginResult != 0)
+                    {
+                        // Flush pending transport queue once and retry reliable send before giving up
+                        FlushDriver();
+                        beginResult = Driver.BeginSend(ReliablePipeline, PeerConnection, out writer);
+                    }
                 }
-
-                if (beginResult != 0)
+                else
                 {
                     beginResult = Driver.BeginSend(NetworkPipeline.Null, PeerConnection, out writer);
                 }
 
                 if (beginResult != 0)
                 {
-                    Debug.LogWarning($"[ConnectionManager] BeginSend error {beginResult} for {type}!");
+                    Debug.LogWarning($"[ConnectionManager] BeginSend error {beginResult} for {type} (reliable={reliable})!");
                     return;
                 }
 
@@ -553,10 +561,23 @@ namespace CleverVsSmart.Networking
 
         public System.Collections.IEnumerator LoadSceneAsyncWithDriver(string sceneName)
         {
-            var asyncOp = SceneManager.LoadSceneAsync(sceneName);
-            while (asyncOp != null && !asyncOp.isDone)
+            if (_isLoadingScene || SceneManager.GetActiveScene().name == sceneName)
             {
-                yield return null;
+                yield break;
+            }
+
+            _isLoadingScene = true;
+            try
+            {
+                var asyncOp = SceneManager.LoadSceneAsync(sceneName);
+                while (asyncOp != null && !asyncOp.isDone)
+                {
+                    yield return null;
+                }
+            }
+            finally
+            {
+                _isLoadingScene = false;
             }
         }
 

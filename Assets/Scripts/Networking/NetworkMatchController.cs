@@ -50,6 +50,7 @@ namespace CleverVsSmart.Networking
         public event Action<PlayerId> OnTurnChanged;
         public event Action<bool, float> OnOpponentConnectionStatusChanged; // (isReconnecting, remainingSeconds)
         public event Action OnBoardSnapshotRestored;
+        public event Action<PlayerId, byte> OnQuickEmoteReceived; // (sender, emoteId)
 
         private bool _isSubscribedToConnectionManager = false;
 
@@ -221,9 +222,17 @@ namespace CleverVsSmart.Networking
                         return;
                     }
                     int receivedSeed = stream.ReadInt();
+                    if (stream.Length - stream.GetBytesRead() >= 4)
+                    {
+                        float receivedDuration = stream.ReadFloat();
+                        if (receivedDuration > 0f)
+                        {
+                            CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = receivedDuration;
+                        }
+                    }
                     CurrentMatchSeed = receivedSeed;
                     CurrentActivePlayer = PlayerId.Smart;
-                    Debug.Log($"[NetworkMatchController] Client received synced seed: {receivedSeed}");
+                    Debug.Log($"[NetworkMatchController] Client received synced seed: {receivedSeed}, duration: {CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds}s");
                     if (_clientReadyCoroutine != null)
                     {
                         StopCoroutine(_clientReadyCoroutine);
@@ -278,6 +287,10 @@ namespace CleverVsSmart.Networking
 
                 case NetworkMessageType.MatchRematch:
                     HandleMatchRematch(stream);
+                    break;
+
+                case NetworkMessageType.QuickEmote:
+                    HandleQuickEmote(stream);
                     break;
             }
         }
@@ -450,8 +463,9 @@ namespace CleverVsSmart.Networking
                 writer.WriteByte(remainingBoosts);
             });
 
-            // Dual-redundancy: Send full binary snapshot to guarantee all 25 vertices, scores & tokens match 100%
-            SendFullSnapshot();
+            // Note: AuthoritativeMove already carries full delta state (tile, scores, multipliers,
+            // turn/match timers, moves, boosts, lock). FullBoardSnapshot is reserved for initial sync,
+            // rejected-move recovery, and reconnection to avoid double UI rebuilds every turn.
         }
 
         private void HandleAuthoritativeMoveOnClient(DataStreamReader stream)
@@ -536,7 +550,10 @@ namespace CleverVsSmart.Networking
                     GameManager.Instance.Context.SetRemainingMatchTimeDirect(remainingMatchTime);
                 }
 
+                GameManager.Instance.GridModel?.SetRemainingHiddenBoostsDirect(remainingBoosts);
                 GameManager.Instance.OnNetworkTurnSyncReceived(activePlayer);
+                CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance?.RefreshAll();
+                CleverVsSmart.Presentation.UI.WorldBoardLabelsPresenter.Instance?.RefreshAll();
             }
         }
 
@@ -750,6 +767,9 @@ namespace CleverVsSmart.Networking
             gm.UpdateVisualFrozenTile();
             gm.UpdateRotationButtonStates();
 
+            // Restore Remaining Boosts
+            gm.GridModel?.SetRemainingHiddenBoostsDirect(remainingBoosts);
+
             // Set Token Radar Directly
             if (gm.TokenRadarView != null)
             {
@@ -758,6 +778,8 @@ namespace CleverVsSmart.Networking
 
             // Trigger full visual refresh
             gm.GridModel.TriggerBoardStateRestored();
+            CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance?.RefreshAll();
+            CleverVsSmart.Presentation.UI.WorldBoardLabelsPresenter.Instance?.RefreshAll();
 
             _hasAppliedFullSnapshot = true;
             _pendingSnapshotData = null;
@@ -781,6 +803,8 @@ namespace CleverVsSmart.Networking
 
         #region Disconnection & Reconnection Grace Period
 
+        private Coroutine _clientReconnectCoroutine;
+
         private void HandlePeerDisconnected()
         {
             if (SceneManager.GetActiveScene().name != "MainGameesceeen") return;
@@ -790,13 +814,54 @@ namespace CleverVsSmart.Networking
             _reconnectionTimer = ReconnectionGraceDuration;
             OnOpponentConnectionStatusChanged?.Invoke(true, _reconnectionTimer);
 
-            // Broadcast status packet if possible
-            BroadcastOpponentConnectionStatus(true, _reconnectionTimer);
+            // If we are the Client, actively attempt to reconnect to the Host's Relay allocation
+            if (ConnectionManager.Instance != null && !ConnectionManager.Instance.IsHost && !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode))
+            {
+                if (_clientReconnectCoroutine != null) StopCoroutine(_clientReconnectCoroutine);
+                _clientReconnectCoroutine = StartCoroutine(ClientAutoReconnectRoutine(ConnectionManager.Instance.JoinCode));
+            }
+        }
+
+        private IEnumerator ClientAutoReconnectRoutine(string relayJoinCode)
+        {
+            yield return new WaitForSecondsRealtime(1.5f);
+
+            while (IsReconnecting && SceneManager.GetActiveScene().name == "MainGameesceeen")
+            {
+                if (ConnectionManager.Instance == null || ConnectionManager.Instance.IsConnected)
+                {
+                    break;
+                }
+
+                Debug.Log($"[NetworkMatchController] Client attempting auto-reconnect to Relay [{relayJoinCode}]...");
+                var task = ConnectionManager.Instance.StartClientWithRelay(relayJoinCode);
+                while (!task.IsCompleted)
+                {
+                    yield return null;
+                }
+
+                if (task.IsCompletedSuccessfully && task.Result)
+                {
+                    Debug.Log("[NetworkMatchController] Client Relay auto-reconnect initiated! Waiting for Connect event...");
+                    yield return new WaitForSecondsRealtime(4.0f);
+                }
+                else
+                {
+                    yield return new WaitForSecondsRealtime(3.0f);
+                }
+            }
+
+            _clientReconnectCoroutine = null;
         }
 
         private void HandlePeerConnected()
         {
             Debug.Log("[NetworkMatchController] Peer connected via Transport!");
+            if (_clientReconnectCoroutine != null)
+            {
+                StopCoroutine(_clientReconnectCoroutine);
+                _clientReconnectCoroutine = null;
+            }
             if (SceneManager.GetActiveScene().name == "MainGameesceeen")
             {
                 if (LocalPlayerId == PlayerId.Clever)
@@ -841,6 +906,11 @@ namespace CleverVsSmart.Networking
             {
                 _reconnectionTimer = 0f;
                 IsReconnecting = false;
+                if (_clientReconnectCoroutine != null)
+                {
+                    StopCoroutine(_clientReconnectCoroutine);
+                    _clientReconnectCoroutine = null;
+                }
                 Debug.Log("<color=#FF4444><b>[NetworkMatchController] Reconnection window expired! Opponent forfeited the match.</b></color>");
 
                 OnOpponentConnectionStatusChanged?.Invoke(false, 0f);
@@ -890,10 +960,12 @@ namespace CleverVsSmart.Networking
         public void SendMatchSeed(int seed)
         {
             if (ConnectionManager.Instance == null) return;
+            float durationSeconds = CleverVsSmart.Presentation.GameManager.GetEffectiveMatchDurationSeconds();
 
             ConnectionManager.Instance.SendPacket(NetworkMessageType.MatchSeed, (ref DataStreamWriter writer) =>
             {
                 writer.WriteInt(seed);
+                writer.WriteFloat(durationSeconds);
             });
         }
 
@@ -902,6 +974,9 @@ namespace CleverVsSmart.Networking
             if (ConnectionManager.Instance == null) return;
             ConnectionManager.Instance.SendPacket(NetworkMessageType.ClientReady, null);
         }
+
+        private float _lastTileSelectionSendTime = -1f;
+        private const float TileSelectionMinInterval = 0.08f;
 
         public void SendTileSelection(int x, int y, PlayerId player)
         {
@@ -914,12 +989,16 @@ namespace CleverVsSmart.Networking
 
             if (ConnectionManager.Instance == null || !ConnectionManager.Instance.Driver.IsCreated || !ConnectionManager.Instance.PeerConnection.IsCreated) return;
 
+            // Throttle rapid taps so cursor updates never saturate the transport queue
+            if (Time.unscaledTime - _lastTileSelectionSendTime < TileSelectionMinInterval) return;
+            _lastTileSelectionSendTime = Time.unscaledTime;
+
             ConnectionManager.Instance.SendPacket(NetworkMessageType.TileSelection, (ref DataStreamWriter writer) =>
             {
                 writer.WriteByte((byte)x);
                 writer.WriteByte((byte)y);
                 writer.WriteByte((byte)player);
-            });
+            }, reliable: false);
             Debug.Log($"[NetworkMatchController] Transmitted TileSelection ({x}, {y}) for {player}");
         }
 
@@ -1069,6 +1148,7 @@ namespace CleverVsSmart.Networking
             if (GameManager.Instance != null && GameManager.Instance.GridModel != null)
             {
                 GameManager.Instance.GridModel.SetVertexDirect(u, v, token, state, isClosedSquare: true);
+                GameManager.Instance.TokenRadarView?.RefreshRadar();
             }
 
             // 2. Animate board vertex view & trigger cinematic PowerupCelebrationPresenter pop-up
@@ -1076,6 +1156,8 @@ namespace CleverVsSmart.Networking
             {
                 GameManager.Instance.BoardGridView.AnimateRemoteVertexReveal(u, v, token, state, actingPlayer, pointDelta);
             }
+
+            CleverVsSmart.Presentation.UI.InGameMatchHUD.Instance?.RefreshAll();
         }
 
         public void TriggerRematch(int newSeed)
@@ -1100,10 +1182,12 @@ namespace CleverVsSmart.Networking
                 CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance.Hide();
             }
 
-            // 2. Transmit MatchRematch packet to Client
+            // 2. Transmit MatchRematch packet to Client (including custom room match duration)
+            float durationSeconds = CleverVsSmart.Presentation.GameManager.GetEffectiveMatchDurationSeconds();
             ConnectionManager.Instance.SendPacket(NetworkMessageType.MatchRematch, (ref DataStreamWriter writer) =>
             {
                 writer.WriteInt(newSeed);
+                writer.WriteFloat(durationSeconds);
             });
 
             // 3. Transmit initial TurnState, Full Snapshot, and initial tile selection
@@ -1116,8 +1200,16 @@ namespace CleverVsSmart.Networking
         {
             if (stream.Length - stream.GetBytesRead() < 4) return;
             int newSeed = stream.ReadInt();
+            if (stream.Length - stream.GetBytesRead() >= 4)
+            {
+                float receivedDuration = stream.ReadFloat();
+                if (receivedDuration > 0f)
+                {
+                    CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = receivedDuration;
+                }
+            }
 
-            Debug.Log($"<color=#00FF88><b>[NetworkMatchController] Client received Rematch on same session! New Seed: {newSeed}</b></color>");
+            Debug.Log($"<color=#00FF88><b>[NetworkMatchController] Client received Rematch on same session! New Seed: {newSeed}, Duration: {CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds}s</b></color>");
 
             CurrentMatchSeed = newSeed;
             CurrentActivePlayer = PlayerId.Smart;
@@ -1142,9 +1234,44 @@ namespace CleverVsSmart.Networking
             {
                 CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance.Hide();
             }
+        }
 
-            // 3. Acknowledge ready to host
-            SendClientReady();
+        private float _lastQuickEmoteSendTime = -10f;
+        private const float QuickEmoteCooldownSeconds = 1.5f;
+
+        /// <summary>
+        /// Broadcasts a preset quick reaction emote (0=Nice Move!, 1=Thinking..., 2=Oops!, 3=GG!).
+        /// Uses unreliable transport with a 1.5s spam cooldown.
+        /// </summary>
+        public bool SendQuickEmote(byte emoteId)
+        {
+            if (Time.unscaledTime - _lastQuickEmoteSendTime < QuickEmoteCooldownSeconds)
+            {
+                return false;
+            }
+            _lastQuickEmoteSendTime = Time.unscaledTime;
+
+            PlayerId sender = LocalPlayerId;
+            if (ConnectionManager.Instance != null && ConnectionManager.Instance.Driver.IsCreated && ConnectionManager.Instance.PeerConnection.IsCreated)
+            {
+                ConnectionManager.Instance.SendPacket(NetworkMessageType.QuickEmote, (ref DataStreamWriter writer) =>
+                {
+                    writer.WriteByte((byte)sender);
+                    writer.WriteByte(emoteId);
+                }, reliable: false);
+            }
+
+            // Show immediately on local HUD too
+            OnQuickEmoteReceived?.Invoke(sender, emoteId);
+            return true;
+        }
+
+        private void HandleQuickEmote(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 2) return;
+            PlayerId sender = (PlayerId)stream.ReadByte();
+            byte emoteId = stream.ReadByte();
+            OnQuickEmoteReceived?.Invoke(sender, emoteId);
         }
 
         #endregion

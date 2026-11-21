@@ -31,10 +31,19 @@ namespace CleverVsSmart.Networking
 
         private const float HeartbeatInterval = 15f;
         private float _heartbeatTimer;
+        private bool _isHeartbeatInFlight = false;
 
         private const float LobbyPollInterval = 1.5f;
         private float _pollTimer;
         private bool _isPollingForOpponent = false;
+        private bool _isPollInFlight = false;
+        private int _quickMatchSessionId = 0;
+
+        public void CancelQuickMatch()
+        {
+            _quickMatchSessionId++;
+            LeaveOrDeleteLobby();
+        }
 
         public event Action OnOpponentJoined;
 
@@ -59,12 +68,16 @@ namespace CleverVsSmart.Networking
 
         private async void HandleHeartbeat()
         {
+            if (_isHeartbeatInFlight) return;
+            if (SceneManager.GetActiveScene().name == "MainGameesceeen") return;
+
             if (IsLobbyHost && CurrentLobby != null)
             {
                 _heartbeatTimer -= Time.deltaTime;
                 if (_heartbeatTimer <= 0f)
                 {
                     _heartbeatTimer = HeartbeatInterval;
+                    _isHeartbeatInFlight = true;
                     try
                     {
                         await LobbyService.Instance.SendHeartbeatPingAsync(CurrentLobby.Id);
@@ -73,19 +86,24 @@ namespace CleverVsSmart.Networking
                     {
                         Debug.LogWarning($"[LobbyManager] Heartbeat ping failed: {e.Message}");
                     }
+                    finally
+                    {
+                        _isHeartbeatInFlight = false;
+                    }
                 }
             }
         }
 
         private async void HandleLobbyPolling()
         {
-            if (CurrentLobby == null) return;
+            if (CurrentLobby == null || _isPollInFlight) return;
             if (SceneManager.GetActiveScene().name == "MainGameesceeen") return;
 
             _pollTimer -= Time.deltaTime;
             if (_pollTimer <= 0f)
             {
                 _pollTimer = LobbyPollInterval;
+                _isPollInFlight = true;
                 try
                 {
                     var updatedLobby = await LobbyService.Instance.GetLobbyAsync(CurrentLobby.Id);
@@ -117,7 +135,10 @@ namespace CleverVsSmart.Networking
                         {
                             if (ConnectionManager.Instance != null)
                             {
-                                ConnectionManager.Instance.StartCoroutine(ConnectionManager.Instance.LoadSceneAsyncWithDriver("MainGameesceeen"));
+                                if (!ConnectionManager.Instance.IsLoadingScene)
+                                {
+                                    ConnectionManager.Instance.StartCoroutine(ConnectionManager.Instance.LoadSceneAsyncWithDriver("MainGameesceeen"));
+                                }
                             }
                             else
                             {
@@ -129,6 +150,10 @@ namespace CleverVsSmart.Networking
                 catch (Exception ex)
                 {
                     Debug.LogWarning($"[LobbyManager] Lobby polling warning: {ex.Message}");
+                }
+                finally
+                {
+                    _isPollInFlight = false;
                 }
             }
         }
@@ -150,6 +175,7 @@ namespace CleverVsSmart.Networking
 
                     var options = new UpdateLobbyOptions
                     {
+                        IsLocked = true,
                         Data = dataDict
                     };
                     CurrentLobby = await LobbyService.Instance.UpdateLobbyAsync(CurrentLobby.Id, options);
@@ -164,20 +190,23 @@ namespace CleverVsSmart.Networking
 
         #region Create Lobby (Host)
 
-        public async Task<string> CreateLobby(string relayJoinCode, bool isPrivate = false)
+        public async Task<string> CreateLobby(string relayJoinCode, bool isPrivate = false, int matchDurationSeconds = 300)
         {
             try
             {
                 OnLobbyStatus?.Invoke("Creating multiplayer lobby...");
                 string lobbyName = "CleverVsSmart_" + UnityEngine.Random.Range(1000, 9999);
                 int maxPlayers = 2; // Smart (P1) vs Clever (P2)
+                if (matchDurationSeconds <= 0) matchDurationSeconds = 300;
+                CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = matchDurationSeconds;
 
                 var options = new CreateLobbyOptions
                 {
                     IsPrivate = isPrivate,
                     Data = new Dictionary<string, DataObject>
                     {
-                        { "RelayCode", new DataObject(DataObject.VisibilityOptions.Member, relayJoinCode) }
+                        { "RelayCode", new DataObject(DataObject.VisibilityOptions.Member, relayJoinCode) },
+                        { "MatchDurationSeconds", new DataObject(DataObject.VisibilityOptions.Member, matchDurationSeconds.ToString()) }
                     }
                 };
 
@@ -227,6 +256,17 @@ namespace CleverVsSmart.Networking
                     string relayCode = CurrentLobby.Data["RelayCode"].Value;
                     Debug.Log($"[LobbyManager] Found Relay code in metadata: {relayCode}");
 
+                    // Read host's selected match duration (5m / 7m / 10m)
+                    float parsedDuration = 300f;
+                    if (CurrentLobby.Data.ContainsKey("MatchDurationSeconds") &&
+                        float.TryParse(CurrentLobby.Data["MatchDurationSeconds"].Value, out float lobbyDur) &&
+                        lobbyDur > 0f)
+                    {
+                        parsedDuration = lobbyDur;
+                    }
+                    CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = parsedDuration;
+                    Debug.Log($"[LobbyManager] Applied room match duration: {parsedDuration}s");
+
                     OnLobbyStatus?.Invoke("Connecting to Host via Relay...");
                     bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
                     if (success)
@@ -272,12 +312,33 @@ namespace CleverVsSmart.Networking
         /// </summary>
         public async Task<bool> QuickMatch()
         {
+            int mySession = ++_quickMatchSessionId;
+            CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = 300f;
             OnLobbyStatus?.Invoke("Searching for available matches worldwide...");
+
+            // Small random jitter (0-600ms) so two players clicking Random Match simultaneously
+            // don't both miss QuickJoin and host two separate lobbies.
+            int jitterMs = UnityEngine.Random.Range(50, 600);
+            await Task.Delay(jitterMs);
+            if (mySession != _quickMatchSessionId) return false;
 
             try
             {
-                // 1. Try to quick-join an existing open lobby
-                CurrentLobby = await LobbyService.Instance.QuickJoinLobbyAsync();
+                // 1. Try to quick-join an existing open public QuickMatch lobby
+                var joined = await LobbyService.Instance.QuickJoinLobbyAsync();
+                if (mySession != _quickMatchSessionId)
+                {
+                    // Matchmaking was cancelled or already fell back to Bot -> leave immediately!
+                    try
+                    {
+                        if (AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn)
+                            await LobbyService.Instance.RemovePlayerAsync(joined.Id, AuthenticationService.Instance.PlayerId);
+                    }
+                    catch { }
+                    return false;
+                }
+
+                CurrentLobby = joined;
                 Debug.Log($"[LobbyManager] Found match! Joined: {CurrentLobby.Name}");
 
                 if (CurrentLobby.Data != null && CurrentLobby.Data.ContainsKey("RelayCode"))
@@ -285,6 +346,12 @@ namespace CleverVsSmart.Networking
                     string relayCode = CurrentLobby.Data["RelayCode"].Value;
                     OnLobbyStatus?.Invoke("Connecting to opponent...");
                     bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
+                    if (mySession != _quickMatchSessionId)
+                    {
+                        ConnectionManager.Instance?.Disconnect();
+                        LeaveOrDeleteLobby();
+                        return false;
+                    }
                     if (success)
                     {
                         CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
@@ -302,12 +369,26 @@ namespace CleverVsSmart.Networking
                 Debug.Log($"[LobbyManager] No open lobbies found ({ex.Message}). Hosting a new match...");
             }
 
-            // 2. If no match found, host a new public lobby
-            OnLobbyStatus?.Invoke("No active rooms found. Hosting new match...");
+            if (mySession != _quickMatchSessionId) return false;
+
+            // 2. If no match found, host a new public lobby so other waiting random players can join us
+            OnLobbyStatus?.Invoke("No active rooms found. Waiting for opponent...");
             string relayCodeHost = await ConnectionManager.Instance.StartHostWithRelay();
+            if (mySession != _quickMatchSessionId)
+            {
+                ConnectionManager.Instance?.Disconnect();
+                return false;
+            }
+
             if (!string.IsNullOrEmpty(relayCodeHost))
             {
                 string lobbyCode = await CreateLobby(relayCodeHost, isPrivate: false);
+                if (mySession != _quickMatchSessionId)
+                {
+                    LeaveOrDeleteLobby();
+                    ConnectionManager.Instance?.Disconnect();
+                    return false;
+                }
                 return !string.IsNullOrEmpty(lobbyCode);
             }
 

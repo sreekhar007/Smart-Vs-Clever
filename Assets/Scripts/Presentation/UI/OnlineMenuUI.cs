@@ -201,6 +201,7 @@ namespace CleverVsSmart.Presentation.UI
         {
             Debug.Log("[OnlineMenuUI] Back button clicked -> Returning to Home Screen.");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = false;
+            CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = 300f;
             if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
             if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
             SceneManager.LoadScene("HomeSceen");
@@ -209,6 +210,7 @@ namespace CleverVsSmart.Presentation.UI
         public void OnRandomMatchClicked()
         {
             Debug.Log("[OnlineMenuUI] Random Match clicked -> Handing off to MatchmakingCoordinator");
+            CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = 300f;
             if (MatchmakingCoordinator.Instance != null)
             {
                 MatchmakingCoordinator.Instance.StartRandomMatchmaking();
@@ -231,13 +233,29 @@ namespace CleverVsSmart.Presentation.UI
             }
         }
 
-        public async void OnCreateRoomClicked()
+        public void OnCreateRoomClicked()
         {
-            Debug.Log("[OnlineMenuUI] Create Room clicked!");
+            Debug.Log("[OnlineMenuUI] Create Room clicked -> Opening match duration selector!");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+
             if (MultiplayerRoomModals.Instance != null)
             {
-                MultiplayerRoomModals.Instance.ShowToast("Allocating Relay server...");
+                MultiplayerRoomModals.Instance.ShowCreateRoomDurationModal(CreateRoomWithDuration);
+            }
+            else
+            {
+                CreateRoomWithDuration(300);
+            }
+        }
+
+        private async void CreateRoomWithDuration(int durationSeconds)
+        {
+            CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = durationSeconds;
+            int mins = Mathf.RoundToInt(durationSeconds / 60f);
+
+            if (MultiplayerRoomModals.Instance != null)
+            {
+                MultiplayerRoomModals.Instance.ShowToast($"Creating {mins}-min room...");
             }
 
             if (ConnectionManager.Instance == null || LobbyManager.Instance == null)
@@ -254,8 +272,9 @@ namespace CleverVsSmart.Presentation.UI
                 return;
             }
 
-            // 2. Create Lobby with Relay metadata (with seamless Relay code fallback)
-            string lobbyCode = await LobbyManager.Instance.CreateLobby(relayCode, isPrivate: false);
+            // 2. Create Private Lobby with Relay & Match Duration metadata (joinable by 6-char room code,
+            //    kept invisible to Random Match QuickJoinLobbyAsync so random players never hijack friend rooms)
+            string lobbyCode = await LobbyManager.Instance.CreateLobby(relayCode, isPrivate: true, matchDurationSeconds: durationSeconds);
             string roomCode = !string.IsNullOrEmpty(lobbyCode) ? lobbyCode : relayCode;
             MultiplayerRoomModals.Instance?.ShowWaitingRoomModal(roomCode);
         }

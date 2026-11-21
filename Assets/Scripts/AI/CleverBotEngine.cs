@@ -28,7 +28,7 @@ namespace CleverVsSmart.AI
         private Coroutine _botTurnCoroutine;
         private Coroutine _pingJitterCoroutine;
         private TextMeshProUGUI _opponentHudNameText;
-        private TextMeshProUGUI _opponentPingText;
+        private bool _isSubscribedToTurnService = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
@@ -44,15 +44,24 @@ namespace CleverVsSmart.AI
 
         private static void CheckAndBootstrap(Scene scene)
         {
+            if (scene.name == "HomeSceen" || scene.name == "Online_Sceen" || scene.name == "OnlineScene")
+            {
+                // Clear bot match flag when returning to menus so Pass & Play / Custom Rooms never inherit Bot mode
+                IsBotMatch = false;
+                return;
+            }
+
             if (scene.name == "MainGameesceeen" || scene.name == "MainGameScene")
             {
                 if (IsBotMatch)
                 {
+                    // Guarantee GameManager runs in local authoritative mode so bot moves are never blocked by Online adapter
+                    GameManager.IsOnlineMatch = false;
                     if (FindFirstObjectByType<CleverBotEngine>() == null)
                     {
                         var go = new GameObject("[CleverBotEngine]");
                         go.AddComponent<CleverBotEngine>();
-                        Debug.Log("<color=#00FF88><b>[CleverBotEngine] Initialized for Ghost Online Match against " + 
+                        Debug.Log("<color=#00FF88><b>[CleverBotEngine] Initialized for Ghost Online Match against " +
                                   (CurrentPersona?.DisplayName ?? "Player 2") + "</b></color>");
                     }
                 }
@@ -76,26 +85,55 @@ namespace CleverVsSmart.AI
         {
             if (!IsBotMatch) return;
 
+            GameManager.IsOnlineMatch = false;
+
             if (CurrentPersona == null)
             {
                 CurrentPersona = BotPersonaDatabase.GenerateRandomPersona();
             }
 
             SetupOpponentHUD();
+            TrySubscribeToTurnService();
 
+            _pingJitterCoroutine = StartCoroutine(PingJitterRoutine());
+        }
+
+        private void Update()
+        {
+            if (!IsBotMatch) return;
+
+            TrySubscribeToTurnService();
+
+            // Watchdog: if it is Clever's turn with moves remaining and no coroutine is running, launch it!
+            var gm = GameManager.Instance;
+            if (gm != null && gm.TurnService != null &&
+                !(gm.StateMachine?.CurrentState is CleverVsSmart.Core.StateMachine.MatchOverState) &&
+                gm.TurnService.IsTurnActive &&
+                gm.TurnService.CurrentPlayer == PlayerId.Clever &&
+                gm.TurnService.HasMovesRemaining &&
+                _botTurnCoroutine == null)
+            {
+                _botTurnCoroutine = StartCoroutine(ExecuteBotTurnRoutine());
+            }
+        }
+
+        private void TrySubscribeToTurnService()
+        {
+            if (_isSubscribedToTurnService) return;
             if (GameManager.Instance != null && GameManager.Instance.TurnService != null)
             {
+                GameManager.Instance.TurnService.OnTurnStarted -= HandleTurnStarted;
                 GameManager.Instance.TurnService.OnTurnStarted += HandleTurnStarted;
+                GameManager.Instance.TurnService.OnTurnEnded -= HandleTurnEnded;
                 GameManager.Instance.TurnService.OnTurnEnded += HandleTurnEnded;
+                _isSubscribedToTurnService = true;
 
                 // If starting player happens to be Clever (Player 2), trigger immediately
-                if (GameManager.Instance.TurnService.CurrentPlayer == PlayerId.Clever)
+                if (GameManager.Instance.TurnService.CurrentPlayer == PlayerId.Clever && _botTurnCoroutine == null)
                 {
                     HandleTurnStarted(PlayerId.Clever);
                 }
             }
-
-            _pingJitterCoroutine = StartCoroutine(PingJitterRoutine());
         }
 
         private void OnDestroy()
@@ -126,8 +164,8 @@ namespace CleverVsSmart.AI
                     rt.anchorMin = new Vector2(1f, 1f);
                     rt.anchorMax = new Vector2(1f, 1f);
                     rt.pivot = new Vector2(1f, 1f);
-                    rt.anchoredPosition = new Vector2(-25f, -20f);
-                    rt.sizeDelta = new Vector2(360, 50);
+                    rt.anchoredPosition = new Vector2(-25f, -86f);
+                    rt.sizeDelta = new Vector2(360, 34);
 
                     var nameGo = new GameObject("NameText", typeof(RectTransform), typeof(TextMeshProUGUI));
                     nameGo.transform.SetParent(hudGo.transform, false);
@@ -137,11 +175,11 @@ namespace CleverVsSmart.AI
                     nrt.sizeDelta = Vector2.zero;
 
                     _opponentHudNameText = nameGo.GetComponent<TextMeshProUGUI>();
-                    _opponentHudNameText.fontSize = 20;
+                    _opponentHudNameText.fontSize = 18;
                     _opponentHudNameText.fontStyle = FontStyles.Bold;
                     _opponentHudNameText.alignment = TextAlignmentOptions.Right;
-                    _opponentHudNameText.color = new Color(1f, 0.78f, 0.25f);
-                    _opponentHudNameText.text = $"{CurrentPersona.DisplayName} {CurrentPersona.CountryFlag} <color=#2ECC71>● {CurrentPersona.BasePingMs}ms</color>";
+                    _opponentHudNameText.color = new Color(1f, 0.85f, 0.30f);
+                    _opponentHudNameText.text = $"{CurrentPersona.DisplayName}  |  <color=#2ECC71>{CurrentPersona.BasePingMs}ms</color>";
                 }
             }
             catch (Exception ex)
@@ -159,7 +197,7 @@ namespace CleverVsSmart.AI
                 {
                     int jitter = UnityEngine.Random.Range(-3, 4);
                     int dynamicPing = Mathf.Clamp(CurrentPersona.BasePingMs + jitter, 28, 98);
-                    _opponentHudNameText.text = $"{CurrentPersona.DisplayName} {CurrentPersona.CountryFlag} <color=#2ECC71>● {dynamicPing}ms</color>";
+                    _opponentHudNameText.text = $"{CurrentPersona.DisplayName}  |  <color=#2ECC71>{dynamicPing}ms</color>";
                 }
             }
         }
@@ -197,54 +235,82 @@ namespace CleverVsSmart.AI
         private IEnumerator ExecuteBotTurnRoutine()
         {
             var gm = GameManager.Instance;
-            if (gm == null || gm.GridModel == null) yield break;
-
-            // 1. Human Thinking Delay (1.8s - 3.8s)
-            float thinkingDelay = UnityEngine.Random.Range(1.8f, 3.8f);
-            yield return new WaitForSeconds(thinkingDelay);
-
-            // Double check match still active and still Clever's turn
-            if (gm.TurnService == null || !gm.TurnService.IsTurnActive || gm.TurnService.CurrentPlayer != PlayerId.Clever)
+            if (gm == null || gm.GridModel == null)
             {
+                _botTurnCoroutine = null;
                 yield break;
             }
 
-            // 2. Tactical Move Decision
-            var bestMove = CalculateBestMove(gm);
+            int moveIndexInTurn = 0;
 
-            // 3. Simulated Human Finger Browsing / Touch Intent
-            // 40% chance the bot hesitates on a nearby tile first before picking final target
-            if (UnityEngine.Random.value < 0.40f)
+            // Loop handles both the normal move AND any Bonus Moves (+1/+2) uncovered during the bot's turn!
+            while (gm != null && gm.TurnService != null &&
+                   !(gm.StateMachine?.CurrentState is CleverVsSmart.Core.StateMachine.MatchOverState) &&
+                   gm.TurnService.IsTurnActive &&
+                   gm.TurnService.CurrentPlayer == PlayerId.Clever &&
+                   gm.TurnService.HasMovesRemaining)
             {
-                int dummyX = Mathf.Clamp(bestMove.X + UnityEngine.Random.Range(-1, 2), 0, 5);
-                int dummyY = Mathf.Clamp(bestMove.Y + UnityEngine.Random.Range(-1, 2), 0, 5);
+                // 1. Human Thinking Delay (slightly quicker on follow-up bonus moves)
+                float thinkingDelay = (moveIndexInTurn == 0)
+                    ? UnityEngine.Random.Range(1.4f, 2.8f)
+                    : UnityEngine.Random.Range(0.9f, 1.6f);
+                yield return new WaitForSeconds(thinkingDelay);
+
+                // Wait if any tile is still rotating or move cooldown is finishing
+                float waitSafety = 2.0f;
+                while (gm.BoardGridView != null && gm.BoardGridView.IsAnyTileAnimating() && waitSafety > 0f)
+                {
+                    waitSafety -= Time.deltaTime;
+                    yield return null;
+                }
+
+                // Re-verify match still active and still Clever's turn with moves left
+                if (gm.TurnService == null || !gm.TurnService.IsTurnActive ||
+                    gm.TurnService.CurrentPlayer != PlayerId.Clever || !gm.TurnService.HasMovesRemaining)
+                {
+                    break;
+                }
+
+                // 2. Tactical Move Decision
+                var bestMove = CalculateBestMove(gm);
+
+                // 3. Simulated Human Finger Browsing / Touch Intent (on first move of turn)
+                if (moveIndexInTurn == 0 && UnityEngine.Random.value < 0.35f)
+                {
+                    int dummyX = Mathf.Clamp(bestMove.X + UnityEngine.Random.Range(-1, 2), 0, 5);
+                    int dummyY = Mathf.Clamp(bestMove.Y + UnityEngine.Random.Range(-1, 2), 0, 5);
+                    if (gm.BoardGridView != null)
+                    {
+                        gm.BoardGridView.SetOpponentSelectedTile(dummyX, dummyY, PlayerId.Clever);
+                    }
+                    yield return new WaitForSeconds(UnityEngine.Random.Range(0.4f, 0.7f));
+                }
+
+                // Move cursor to chosen target tile cleanly (updates SelectedTile + orange highlight)
                 if (gm.BoardGridView != null)
                 {
-                    gm.BoardGridView.SetOpponentSelectedTile(dummyX, dummyY, PlayerId.Clever);
+                    gm.BoardGridView.SelectRemoteTile(bestMove.X, bestMove.Y, PlayerId.Clever);
                 }
-                yield return new WaitForSeconds(UnityEngine.Random.Range(0.5f, 0.8f));
+
+                // Short human reaction pause before tapping rotation button
+                yield return new WaitForSeconds(UnityEngine.Random.Range(0.25f, 0.45f));
+
+                // 4. Authoritative Move Execution
+                Debug.Log($"<color=#00FFFF>[CleverBotEngine] {CurrentPersona?.DisplayName ?? "Bot"} executing {bestMove.Direction} on ({bestMove.X}, {bestMove.Y}) [Tactical Score: {bestMove.Score}]</color>");
+                gm.ExecuteTileRotationForPlayer(PlayerId.Clever, bestMove.Direction);
+                moveIndexInTurn++;
+
+                // Wait for rotation animation + GameManager move cooldown (0.35s) before checking for bonus moves
+                yield return new WaitForSeconds(0.75f);
             }
 
-            // Move cursor to chosen target tile
-            if (gm.BoardGridView != null)
+            // Clear visual highlight after turn completes
+            if (gm != null && gm.BoardGridView != null)
             {
-                gm.BoardGridView.SetOpponentSelectedTile(bestMove.X, bestMove.Y, PlayerId.Clever);
-                gm.BoardGridView.SelectTile(bestMove.X, bestMove.Y);
+                gm.BoardGridView.ClearOpponentSelection();
             }
 
-            // Short human reaction pause before tapping rotation button
-            yield return new WaitForSeconds(UnityEngine.Random.Range(0.25f, 0.45f));
-
-            // 4. Authoritative Move Execution
-            Debug.Log($"<color=#00FFFF>[CleverBotEngine] {CurrentPersona?.DisplayName ?? "Bot"} executing {bestMove.Direction} on ({bestMove.X}, {bestMove.Y}) [Tactical Score: {bestMove.Score}]</color>");
-            gm.ExecuteTileRotationForPlayer(PlayerId.Clever, bestMove.Direction);
-
-            // Clear visual highlight after move completes
-            yield return new WaitForSeconds(0.5f);
-            if (gm.BoardGridView != null)
-            {
-                gm.BoardGridView.SetOpponentSelectedTile(-1, -1, PlayerId.Clever);
-            }
+            _botTurnCoroutine = null;
         }
 
         private struct CandidateMove

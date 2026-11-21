@@ -14,6 +14,15 @@ namespace CleverVsSmart.Presentation
     {
         public static GameManager Instance { get; private set; }
         public static bool IsOnlineMatch { get; set; } = false;
+        /// <summary>
+        /// Selected match duration in seconds (default 300s = 5 min; custom rooms can select 5, 7, or 10 min).
+        /// </summary>
+        public static float SelectedMatchDurationSeconds { get; set; } = 300f;
+
+        public static float GetEffectiveMatchDurationSeconds()
+        {
+            return SelectedMatchDurationSeconds > 0f ? SelectedMatchDurationSeconds : 300f;
+        }
 
         [Header("Views")]
         [SerializeField] private BoardGridView boardGridView;
@@ -83,7 +92,7 @@ namespace CleverVsSmart.Presentation
             if (Context != null)
             {
                 Context.EnforceTileFreeze = enforceTileFreeze;
-                Context.SetRemainingMatchTimeDirect(300f);
+                Context.SetRemainingMatchTimeDirect(GetEffectiveMatchDurationSeconds());
             }
         }
 
@@ -125,7 +134,9 @@ namespace CleverVsSmart.Presentation
             // In online multiplayer:
             // Host generates and sets CurrentMatchSeed authoritatively, transmitting to Client.
             // Client waits for synchronized seed from Host.
-            bool isOnline = IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
+            bool isBotMatch = CleverVsSmart.AI.CleverBotEngine.IsBotMatch;
+            if (isBotMatch) IsOnlineMatch = false;
+            bool isOnline = !isBotMatch && (IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode))));
             if (isOnline)
             {
                 if (NetworkMatchController.Instance != null && NetworkMatchController.Instance.CurrentMatchSeed != -1)
@@ -381,7 +392,9 @@ namespace CleverVsSmart.Presentation
         public void RotateSelectedTileClockwise() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.Clockwise);
         public void RotateSelectedTileCounterClockwise() => ExecuteTileRotationForPlayer(GetAllowedLocalPlayer(), RotationDirection.CounterClockwise);
 
-        private PlayerId GetAllowedLocalPlayer()
+        public PlayerId LocalPlayerId => GetAllowedLocalPlayer();
+
+        public PlayerId GetAllowedLocalPlayer()
         {
             if (NetworkSession != null && NetworkSession.IsMultiplayerOnline)
             {
@@ -403,6 +416,7 @@ namespace CleverVsSmart.Presentation
 
             Context = new MatchContext(GridModel, Evaluator, ScoreService, TurnService, StateMachine);
             Context.EnforceTileFreeze = enforceTileFreeze;
+            Context.SetRemainingMatchTimeDirect(GetEffectiveMatchDurationSeconds());
             Context.OnMatchOver += HandleMatchOver;
             Context.OnTileLocked += HandleTileLocked;
             Context.OnTileUnlocked += HandleTileUnlocked;
@@ -428,8 +442,10 @@ namespace CleverVsSmart.Presentation
                 gameObject.AddComponent<CleverVsSmart.Presentation.UI.MultiplayerReconnectionOverlay>();
             }
 
-            // Setup Network Session (Online or Pass & Play)
-            bool isOnline = IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode)));
+            // Setup Network Session (Online or Pass & Play / Bot)
+            bool isBotMatch = CleverVsSmart.AI.CleverBotEngine.IsBotMatch;
+            if (isBotMatch) IsOnlineMatch = false;
+            bool isOnline = !isBotMatch && (IsOnlineMatch || (ConnectionManager.Instance != null && (ConnectionManager.Instance.IsConnected || !string.IsNullOrEmpty(ConnectionManager.Instance.JoinCode))));
             if (isOnline)
             {
                 IsOnlineMatch = true;
@@ -504,6 +520,7 @@ namespace CleverVsSmart.Presentation
             // Auto-select valid unfrozen tile for active local player if needed
             if (boardGridView != null && GetAllowedLocalPlayer() == activePlayer)
             {
+                boardGridView.ClearOpponentSelection();
                 if (boardGridView.SelectedTile == null || IsTileFrozenForLocalPlayer(boardGridView.SelectedTile.X, boardGridView.SelectedTile.Y))
                 {
                     int autoX = 2;
@@ -884,7 +901,8 @@ namespace CleverVsSmart.Presentation
             {
                 Context.ClearLockedTile();
                 Context.EnforceTileFreeze = enforceTileFreeze;
-                Context.SetRemainingMatchTimeDirect(300f);
+                Context.IsAuthoritativeTimer = !(IsOnlineMatch && ConnectionManager.Instance != null && !ConnectionManager.Instance.IsHost);
+                Context.SetRemainingMatchTimeDirect(GetEffectiveMatchDurationSeconds());
             }
 
             // 1. Initialize GridModel first so model and views are 100% in sync with new random board layout and tokens

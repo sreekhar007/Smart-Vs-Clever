@@ -97,6 +97,21 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshProUGUI _floatingBoostText;
         private Coroutine _floatingBoostRoutine;
 
+        // Safe Area Notch / Punch-Hole Protection
+        private RectTransform _safeAreaRoot;
+        private Rect _lastSafeArea = Rect.zero;
+
+        // Quick Emotes (Zero-Toxicity Online & Offline Reactions)
+        private static readonly string[] QuickEmoteLabels = { "NICE MOVE!", "THINKING...", "OOPS!", "GG!" };
+        private GameObject _emoteTrayGo;
+        private GameObject _smartEmoteBubbleGo;
+        private TextMeshProUGUI _smartEmoteText;
+        private Coroutine _smartEmoteRoutine;
+        private GameObject _cleverEmoteBubbleGo;
+        private TextMeshProUGUI _cleverEmoteText;
+        private Coroutine _cleverEmoteRoutine;
+        private bool _isSubscribedToNetworkEmotes = false;
+
         // Game Over Popup Modal
         private GameObject _gameOverPopupGo;
         private TextMeshProUGUI _gameOverTitleText;
@@ -129,6 +144,9 @@ namespace CleverVsSmart.Presentation.UI
 
         private void Update()
         {
+            ApplySafeAreaIfNeeded();
+            EnsureSubscribedToNetworkEmotes();
+
             if (GameManager.Instance == null) return;
 
             // If match is over, stop ticking turn banners and show Match Finished & Game Over Popup
@@ -181,6 +199,11 @@ namespace CleverVsSmart.Presentation.UI
         private void OnDestroy()
         {
             UnsubscribeFromGameEvents();
+            if (_isSubscribedToNetworkEmotes && CleverVsSmart.Networking.NetworkMatchController.Instance != null)
+            {
+                CleverVsSmart.Networking.NetworkMatchController.Instance.OnQuickEmoteReceived -= HandleQuickEmoteReceived;
+                _isSubscribedToNetworkEmotes = false;
+            }
             if (Instance == this) Instance = null;
         }
 
@@ -666,9 +689,19 @@ namespace CleverVsSmart.Presentation.UI
 #endif
             }
 
-            // Top HUD Root Container
+            // Safe Area Root Container (protects HUD from camera notches, punch-holes, and rounded corners)
+            var safeAreaGo = new GameObject("SafeAreaRoot");
+            safeAreaGo.transform.SetParent(canvasObj.transform, false);
+            _safeAreaRoot = safeAreaGo.AddComponent<RectTransform>();
+            _safeAreaRoot.anchorMin = Vector2.zero;
+            _safeAreaRoot.anchorMax = Vector2.one;
+            _safeAreaRoot.offsetMin = Vector2.zero;
+            _safeAreaRoot.offsetMax = Vector2.zero;
+            ApplySafeAreaIfNeeded();
+
+            // Top HUD Root Container (inside Safe Area)
             var topBar = new GameObject("TopHUD_Bar");
-            topBar.transform.SetParent(canvasObj.transform, false);
+            topBar.transform.SetParent(_safeAreaRoot, false);
             var barRect = topBar.AddComponent<RectTransform>();
             barRect.anchorMin = new Vector2(0f, 1f);
             barRect.anchorMax = new Vector2(1f, 1f);
@@ -728,10 +761,201 @@ namespace CleverVsSmart.Presentation.UI
             boostGo.SetActive(false);
 
             // Active Bonus Moves Tracker Banner (Persists during bonus streak until turn ends)
-            CreateActiveBonusBanner(canvasObj.transform);
+            CreateActiveBonusBanner(_safeAreaRoot);
 
-            // Game Over Modal Popup (Appears when match completes or 5 min expires)
+            // Quick Emotes Tray & Speech Bubbles (Zero-Toxicity Social Reactions)
+            CreateQuickEmotesUI(_safeAreaRoot);
+
+            // Game Over Modal Popup (Appears when match completes or match timer expires)
             CreateGameOverPopup(canvasObj.transform);
+        }
+
+        private void ApplySafeAreaIfNeeded()
+        {
+            if (_safeAreaRoot == null || Screen.width <= 0 || Screen.height <= 0) return;
+
+            Rect safeArea = Screen.safeArea;
+            if (safeArea == _lastSafeArea) return;
+            _lastSafeArea = safeArea;
+
+            Vector2 anchorMin = safeArea.position;
+            Vector2 anchorMax = safeArea.position + safeArea.size;
+            anchorMin.x /= Screen.width;
+            anchorMin.y /= Screen.height;
+            anchorMax.x /= Screen.width;
+            anchorMax.y /= Screen.height;
+
+            _safeAreaRoot.anchorMin = anchorMin;
+            _safeAreaRoot.anchorMax = anchorMax;
+            _safeAreaRoot.offsetMin = Vector2.zero;
+            _safeAreaRoot.offsetMax = Vector2.zero;
+        }
+
+        private void EnsureSubscribedToNetworkEmotes()
+        {
+            if (_isSubscribedToNetworkEmotes) return;
+            var nmc = CleverVsSmart.Networking.NetworkMatchController.Instance;
+            if (nmc != null)
+            {
+                nmc.OnQuickEmoteReceived -= HandleQuickEmoteReceived;
+                nmc.OnQuickEmoteReceived += HandleQuickEmoteReceived;
+                _isSubscribedToNetworkEmotes = true;
+            }
+        }
+
+        private void CreateQuickEmotesUI(Transform parent)
+        {
+            // Toggle Button at Bottom-Right (clean, non-intrusive)
+            var toggleGo = new GameObject("EmoteToggleBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            toggleGo.transform.SetParent(parent, false);
+            var tRect = toggleGo.GetComponent<RectTransform>();
+            tRect.anchorMin = new Vector2(1f, 0f);
+            tRect.anchorMax = new Vector2(1f, 0f);
+            tRect.pivot = new Vector2(1f, 0f);
+            tRect.sizeDelta = new Vector2(128, 46);
+            tRect.anchoredPosition = new Vector2(-24, 22);
+            toggleGo.GetComponent<Image>().color = new Color(0.10f, 0.16f, 0.26f, 0.90f);
+            var tOutline = toggleGo.AddComponent<Outline>();
+            tOutline.effectColor = new Color(0.35f, 0.85f, 1f, 0.85f);
+            tOutline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            var tLblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            tLblGo.transform.SetParent(toggleGo.transform, false);
+            var tLblRect = tLblGo.GetComponent<RectTransform>();
+            tLblRect.anchorMin = Vector2.zero;
+            tLblRect.anchorMax = Vector2.one;
+            tLblRect.sizeDelta = Vector2.zero;
+            var tTmp = tLblGo.GetComponent<TextMeshProUGUI>();
+            tTmp.text = "EMOTE";
+            tTmp.fontSize = 18;
+            tTmp.fontStyle = FontStyles.Bold;
+            tTmp.alignment = TextAlignmentOptions.Center;
+            tTmp.color = Color.white;
+
+            // Tray above Toggle Button with 4 quick reaction pills
+            _emoteTrayGo = new GameObject("EmoteTray", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            _emoteTrayGo.transform.SetParent(parent, false);
+            var trayRect = _emoteTrayGo.GetComponent<RectTransform>();
+            trayRect.anchorMin = new Vector2(1f, 0f);
+            trayRect.anchorMax = new Vector2(1f, 0f);
+            trayRect.pivot = new Vector2(1f, 0f);
+            trayRect.sizeDelta = new Vector2(190, 210);
+            trayRect.anchoredPosition = new Vector2(-24, 76);
+            _emoteTrayGo.GetComponent<Image>().color = new Color(0.06f, 0.10f, 0.16f, 0.94f);
+            var trayLayout = _emoteTrayGo.GetComponent<VerticalLayoutGroup>();
+            trayLayout.padding = new RectOffset(8, 8, 8, 8);
+            trayLayout.spacing = 6;
+            trayLayout.childForceExpandWidth = true;
+            trayLayout.childForceExpandHeight = true;
+
+            for (byte i = 0; i < QuickEmoteLabels.Length; i++)
+            {
+                byte emoteId = i;
+                var btnGo = new GameObject("Emote_" + i, typeof(RectTransform), typeof(Image), typeof(Button));
+                btnGo.transform.SetParent(_emoteTrayGo.transform, false);
+                btnGo.GetComponent<Image>().color = new Color(0.16f, 0.28f, 0.42f, 0.95f);
+
+                var lblGo = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+                lblGo.transform.SetParent(btnGo.transform, false);
+                var lRect = lblGo.GetComponent<RectTransform>();
+                lRect.anchorMin = Vector2.zero;
+                lRect.anchorMax = Vector2.one;
+                lRect.sizeDelta = Vector2.zero;
+                var lTmp = lblGo.GetComponent<TextMeshProUGUI>();
+                lTmp.text = QuickEmoteLabels[i];
+                lTmp.fontSize = 16;
+                lTmp.fontStyle = FontStyles.Bold;
+                lTmp.alignment = TextAlignmentOptions.Center;
+                lTmp.color = Color.white;
+
+                btnGo.GetComponent<Button>().onClick.AddListener(() => OnQuickEmoteClicked(emoteId));
+            }
+
+            _emoteTrayGo.SetActive(false);
+            toggleGo.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                if (_emoteTrayGo != null) _emoteTrayGo.SetActive(!_emoteTrayGo.activeSelf);
+            });
+
+            // Speech Bubbles under Smart (Top-Left) and Clever (Top-Right) cards
+            _smartEmoteBubbleGo = CreateEmoteBubble(parent, isSmart: true, out _smartEmoteText);
+            _cleverEmoteBubbleGo = CreateEmoteBubble(parent, isSmart: false, out _cleverEmoteText);
+        }
+
+        private GameObject CreateEmoteBubble(Transform parent, bool isSmart, out TextMeshProUGUI labelOut)
+        {
+            var bubbleGo = new GameObject(isSmart ? "SmartEmoteBubble" : "CleverEmoteBubble", typeof(RectTransform), typeof(Image));
+            bubbleGo.transform.SetParent(parent, false);
+            var rect = bubbleGo.GetComponent<RectTransform>();
+            rect.anchorMin = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
+            rect.anchorMax = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
+            rect.pivot = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
+            rect.sizeDelta = new Vector2(210, 44);
+            rect.anchoredPosition = isSmart ? new Vector2(25, -90) : new Vector2(-25, -90);
+            bubbleGo.GetComponent<Image>().color = isSmart
+                ? new Color(0.10f, 0.50f, 0.90f, 0.96f)
+                : new Color(0.90f, 0.35f, 0.12f, 0.96f);
+
+            var outline = bubbleGo.AddComponent<Outline>();
+            outline.effectColor = Color.white;
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            var txtGo = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            txtGo.transform.SetParent(bubbleGo.transform, false);
+            var tRect = txtGo.GetComponent<RectTransform>();
+            tRect.anchorMin = Vector2.zero;
+            tRect.anchorMax = Vector2.one;
+            tRect.sizeDelta = Vector2.zero;
+
+            labelOut = txtGo.GetComponent<TextMeshProUGUI>();
+            labelOut.fontSize = 18;
+            labelOut.fontStyle = FontStyles.Bold;
+            labelOut.alignment = TextAlignmentOptions.Center;
+            labelOut.color = Color.white;
+
+            bubbleGo.SetActive(false);
+            return bubbleGo;
+        }
+
+        private void OnQuickEmoteClicked(byte emoteId)
+        {
+            if (_emoteTrayGo != null) _emoteTrayGo.SetActive(false);
+
+            if (GameManager.IsOnlineMatch && CleverVsSmart.Networking.NetworkMatchController.Instance != null)
+            {
+                CleverVsSmart.Networking.NetworkMatchController.Instance.SendQuickEmote(emoteId);
+            }
+            else
+            {
+                PlayerId sender = GameManager.Instance != null ? GameManager.Instance.LocalPlayerId : PlayerId.Smart;
+                HandleQuickEmoteReceived(sender, emoteId);
+            }
+        }
+
+        private void HandleQuickEmoteReceived(PlayerId sender, byte emoteId)
+        {
+            if (emoteId >= QuickEmoteLabels.Length) return;
+            string text = QuickEmoteLabels[emoteId];
+
+            if (sender == PlayerId.Smart)
+            {
+                if (_smartEmoteRoutine != null) StopCoroutine(_smartEmoteRoutine);
+                _smartEmoteRoutine = StartCoroutine(ShowEmoteBubbleRoutine(_smartEmoteBubbleGo, _smartEmoteText, text));
+            }
+            else
+            {
+                if (_cleverEmoteRoutine != null) StopCoroutine(_cleverEmoteRoutine);
+                _cleverEmoteRoutine = StartCoroutine(ShowEmoteBubbleRoutine(_cleverEmoteBubbleGo, _cleverEmoteText, text));
+            }
+        }
+
+        private IEnumerator ShowEmoteBubbleRoutine(GameObject bubbleGo, TextMeshProUGUI label, string text)
+        {
+            if (bubbleGo == null || label == null) yield break;
+            label.text = text;
+            bubbleGo.SetActive(true);
+            yield return new WaitForSecondsRealtime(2.4f);
+            bubbleGo.SetActive(false);
         }
 
         private RectTransform CreatePlayerCard(Transform parent, bool isSmart)
@@ -920,7 +1144,10 @@ namespace CleverVsSmart.Presentation.UI
             timerRect.sizeDelta = new Vector2(125f, 32f);
 
             _matchTimerText = timerGo.AddComponent<TextMeshProUGUI>();
-            _matchTimerText.text = "TIME: 05:00";
+            float initDur = GameManager.GetEffectiveMatchDurationSeconds();
+            int initMin = Mathf.FloorToInt(initDur / 60f);
+            int initSec = Mathf.FloorToInt(initDur % 60f);
+            _matchTimerText.text = $"TIME: {initMin:00}:{initSec:00}";
             _matchTimerText.fontSize = 14;
             _matchTimerText.fontStyle = FontStyles.Bold;
             _matchTimerText.alignment = TextAlignmentOptions.Center;

@@ -19,7 +19,7 @@ namespace CleverVsSmart.Networking
     {
         public static MatchmakingCoordinator Instance { get; private set; }
 
-        public const float HumanSearchWindowSeconds = 7.0f;
+        public const float HumanSearchWindowSeconds = 10.0f;
         private Coroutine _matchmakingCoroutine;
         private bool _isCancelled = false;
 
@@ -58,7 +58,7 @@ namespace CleverVsSmart.Networking
                 MultiplayerRoomModals.Instance.ShowToast("Matchmaking cancelled.");
             }
 
-            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+            if (LobbyManager.Instance != null) LobbyManager.Instance.CancelQuickMatch();
             if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
         }
 
@@ -126,19 +126,28 @@ namespace CleverVsSmart.Networking
             if (realPlayerFound)
             {
                 CleverBotEngine.IsBotMatch = false;
+                CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                 if (MultiplayerRoomModals.Instance != null)
                 {
                     MultiplayerRoomModals.Instance.UpdateMatchmakingStatus("Opponent connected! Launching match...", new Color(0.2f, 1f, 0.45f));
                 }
-                yield return new WaitForSecondsRealtime(1.0f);
-                if (MultiplayerRoomModals.Instance != null)
-                {
-                    MultiplayerRoomModals.Instance.HideMatchmakingOverlay();
-                }
+                yield return new WaitForSecondsRealtime(0.8f);
 
                 if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
                 {
+                    if (MultiplayerRoomModals.Instance != null)
+                    {
+                        MultiplayerRoomModals.Instance.HideMatchmakingOverlay();
+                    }
                     ConnectionManager.Instance.StartGame();
+                }
+                else
+                {
+                    // Client: keep overlay visible until Host's SceneTransition loads MainGameesceeen
+                    if (MultiplayerRoomModals.Instance != null)
+                    {
+                        MultiplayerRoomModals.Instance.UpdateMatchmakingStatus("Opponent found! Starting match...", new Color(0.2f, 1f, 0.45f));
+                    }
                 }
                 yield break;
             }
@@ -147,7 +156,7 @@ namespace CleverVsSmart.Networking
             Debug.Log("<color=#FFCC00><b>[MatchmakingCoordinator] Search window elapsed. Triggering seamless Bot Match Fallback...</b></color>");
 
             // Silently disband/leave the empty public lobby in the background
-            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+            if (LobbyManager.Instance != null) LobbyManager.Instance.CancelQuickMatch();
             if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
 
             // Generate realistic Opponent Persona

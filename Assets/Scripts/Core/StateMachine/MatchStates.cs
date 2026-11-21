@@ -20,8 +20,9 @@ namespace CleverVsSmart.Core.StateMachine
         public PlayerId? LockedByPlayer { get; private set; } = null;
         public bool EnforceTileFreeze { get; set; } = true;
 
-        // 5:00 Match Countdown Timer
-        public float RemainingMatchTime { get; private set; } = 300f; // 5 minutes
+        // Match Countdown Timer
+        public float RemainingMatchTime { get; private set; } = 300f; // Default 5 minutes
+        public bool IsAuthoritativeTimer { get; set; } = true;
         public event Action<float> OnMatchTimerUpdated;
 
         public event Action<PlayerId?> OnMatchOver; // null = Draw
@@ -43,11 +44,19 @@ namespace CleverVsSmart.Core.StateMachine
         {
             if (RemainingMatchTime > 0f)
             {
+                if (!IsAuthoritativeTimer)
+                {
+                    // Online Client: tick visually down to 0.1s, but wait for Host's authoritative MatchOver packet
+                    RemainingMatchTime = Mathf.Max(0.1f, RemainingMatchTime - dt);
+                    OnMatchTimerUpdated?.Invoke(RemainingMatchTime);
+                    return;
+                }
+
                 RemainingMatchTime = Mathf.Max(0f, RemainingMatchTime - dt);
                 OnMatchTimerUpdated?.Invoke(RemainingMatchTime);
                 if (RemainingMatchTime <= 0f)
                 {
-                    // Time up (5:00 finished) -> End active turns and transition to MatchOverState immediately
+                    // Time up -> End active turns and transition to MatchOverState immediately
                     RemainingMatchTime = 0f;
                     TurnService?.EndTurn();
                     StateMachine?.ChangeState(new MatchOverState(this));

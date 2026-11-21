@@ -96,9 +96,14 @@ namespace CleverVsSmart.Services
 
         public void SetDirectState(PlayerId player, float remainingTime, bool isActive)
         {
+            bool turnOwnerChanged = CurrentPlayer != player || (!IsTurnActive && isActive);
             CurrentPlayer = player;
             RemainingTurnTime = remainingTime;
             IsTurnActive = isActive;
+            if (turnOwnerChanged && isActive)
+            {
+                OnTurnStarted?.Invoke(CurrentPlayer);
+            }
             OnTurnTimerUpdated?.Invoke(RemainingTurnTime, TotalTurnDuration);
         }
 

@@ -15,6 +15,8 @@ namespace CleverVsSmart.Presentation.UI
         [SerializeField] private GameObject leaderboardButton;
         [SerializeField] private GameObject cartButton;
         [SerializeField] private GameObject plusCoinButton;
+        [SerializeField] private GameObject rulesButton;
+        [SerializeField] private GameObject settingsButton;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
@@ -91,6 +93,23 @@ namespace CleverVsSmart.Presentation.UI
                                  GameObject.Find("PlusButton") ??
                                  GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_19 (10)");
             }
+
+            if (rulesButton == null)
+            {
+                rulesButton = GameObject.Find("rules_button") ??
+                              GameObject.Find("book_button") ??
+                              GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_9") ??
+                              GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_3 (4)") ??
+                              GameObject.Find("RulesButton");
+            }
+
+            if (settingsButton == null)
+            {
+                settingsButton = GameObject.Find("settings_button") ??
+                                 GameObject.Find("gear_button") ??
+                                 GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_6") ??
+                                 GameObject.Find("SettingsButton");
+            }
         }
 
         private void WireButtons()
@@ -100,6 +119,8 @@ namespace CleverVsSmart.Presentation.UI
             SetupButton(leaderboardButton, OnLeaderboardClicked, "Leaderboard Button");
             SetupButton(cartButton, OnCartClicked, "Cart / Store Button");
             SetupButton(plusCoinButton, OnCartClicked, "Plus Coin Button");
+            SetupButton(rulesButton, OnRulesClicked, "Rules / Book Button");
+            SetupButton(settingsButton, OnSettingsClicked, "Settings Button");
         }
 
         private void SetupButton(GameObject btnGo, UnityEngine.Events.UnityAction action, string label)
@@ -164,6 +185,28 @@ namespace CleverVsSmart.Presentation.UI
                 shopGo.AddComponent<CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal>();
             }
             CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal.Instance.Show();
+        }
+
+        public void OnRulesClicked()
+        {
+            Debug.Log("[HomeScreenController] Rules Button clicked -> Opening Game Rules Modal");
+            if (GameRulesModal.Instance == null)
+            {
+                var rulesGo = new GameObject("[GameRulesModal]");
+                rulesGo.AddComponent<GameRulesModal>();
+            }
+            GameRulesModal.Instance.Show();
+        }
+
+        public void OnSettingsClicked()
+        {
+            Debug.Log("[HomeScreenController] Settings Button clicked -> Opening Settings Modal");
+            if (SettingsModal.Instance == null)
+            {
+                var settingsGo = new GameObject("[SettingsModal]");
+                settingsGo.AddComponent<SettingsModal>();
+            }
+            SettingsModal.Instance.Show();
         }
     }
 }
