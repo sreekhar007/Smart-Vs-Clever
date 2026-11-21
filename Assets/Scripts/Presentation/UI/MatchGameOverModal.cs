@@ -299,6 +299,11 @@ namespace CleverVsSmart.Presentation.UI
             }
 
             _modalContainer.SetActive(true);
+
+            // Record match outcome for Behavior-Adaptive Ad Mediation
+            PlayerId localPlayerId = gm != null ? gm.GetAllowedLocalPlayer() : PlayerId.Smart;
+            bool isLocalWinner = winner.HasValue && winner.Value == localPlayerId;
+            CleverVsSmart.Containers.SecureServices.Shop.AdManager.RecordMatchFinished(isLocalWinner);
         }
 
         public void Hide()
@@ -313,29 +318,37 @@ namespace CleverVsSmart.Presentation.UI
         {
             Hide();
 
-            if (GameManager.Instance != null)
+            CleverVsSmart.Containers.SecureServices.Shop.AdManager.TryShowPostMatchAd(() =>
             {
-                bool isOnline = GameManager.Instance.NetworkSession != null && GameManager.Instance.NetworkSession.IsMultiplayerOnline;
-                if (isOnline)
+                if (GameManager.Instance != null)
                 {
-                    if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+                    bool isOnline = GameManager.Instance.NetworkSession != null && GameManager.Instance.NetworkSession.IsMultiplayerOnline;
+                    if (isOnline)
                     {
-                        int newSeed = UnityEngine.Random.Range(10000, 999999);
-                        NetworkMatchController.Instance?.TriggerRematch(newSeed);
+                        if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
+                        {
+                            int newSeed = UnityEngine.Random.Range(10000, 999999);
+                            NetworkMatchController.Instance?.TriggerRematch(newSeed);
+                        }
+                    }
+                    else
+                    {
+                        GameManager.Instance.StartNewMatch();
                     }
                 }
-                else
-                {
-                    GameManager.Instance.StartNewMatch();
-                }
-            }
+            });
         }
 
         private void OnMainMenuClicked()
         {
-            if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
-            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
-            SceneManager.LoadScene("HomeSceen");
+            Hide();
+
+            CleverVsSmart.Containers.SecureServices.Shop.AdManager.TryShowPostMatchAd(() =>
+            {
+                if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
+                if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+                SceneManager.LoadScene("HomeSceen");
+            });
         }
     }
 }

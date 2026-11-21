@@ -1419,29 +1419,35 @@ namespace CleverVsSmart.Presentation.UI
         {
             HideGameOverModal();
 
-            if (GameManager.Instance != null)
+            CleverVsSmart.Containers.SecureServices.Shop.AdManager.TryShowPostMatchAd(() =>
             {
-                bool isOnline = GameManager.Instance.NetworkSession != null && GameManager.Instance.NetworkSession.IsMultiplayerOnline;
-                if (isOnline)
+                if (GameManager.Instance != null)
                 {
-                    if (CleverVsSmart.Networking.ConnectionManager.Instance != null && CleverVsSmart.Networking.ConnectionManager.Instance.IsHost)
+                    bool isOnline = GameManager.Instance.NetworkSession != null && GameManager.Instance.NetworkSession.IsMultiplayerOnline;
+                    if (isOnline)
                     {
-                        int newSeed = UnityEngine.Random.Range(10000, 999999);
-                        CleverVsSmart.Networking.NetworkMatchController.Instance?.TriggerRematch(newSeed);
+                        if (CleverVsSmart.Networking.ConnectionManager.Instance != null && CleverVsSmart.Networking.ConnectionManager.Instance.IsHost)
+                        {
+                            int newSeed = UnityEngine.Random.Range(10000, 999999);
+                            CleverVsSmart.Networking.NetworkMatchController.Instance?.TriggerRematch(newSeed);
+                        }
+                    }
+                    else
+                    {
+                        GameManager.Instance.StartNewMatch();
                     }
                 }
-                else
-                {
-                    GameManager.Instance.StartNewMatch();
-                }
-            }
+            });
         }
 
         private void OnGameOverMainMenuClicked()
         {
-            if (CleverVsSmart.Networking.ConnectionManager.Instance != null) CleverVsSmart.Networking.ConnectionManager.Instance.Disconnect();
-            if (CleverVsSmart.Networking.LobbyManager.Instance != null) CleverVsSmart.Networking.LobbyManager.Instance.LeaveOrDeleteLobby();
-            SceneManager.LoadScene("HomeSceen");
+            CleverVsSmart.Containers.SecureServices.Shop.AdManager.TryShowPostMatchAd(() =>
+            {
+                if (CleverVsSmart.Networking.ConnectionManager.Instance != null) CleverVsSmart.Networking.ConnectionManager.Instance.Disconnect();
+                if (CleverVsSmart.Networking.LobbyManager.Instance != null) CleverVsSmart.Networking.LobbyManager.Instance.LeaveOrDeleteLobby();
+                SceneManager.LoadScene("HomeSceen");
+            });
         }
 
         #endregion

@@ -15,6 +15,8 @@ namespace CleverVsSmart.Presentation.UI
         [Header("Button References (Auto-resolved if unassigned)")]
         [SerializeField] private GameObject offlineButton;
         [SerializeField] private GameObject onlineButton;
+        [SerializeField] private GameObject leaderboardButton;
+        [SerializeField] private GameObject cartButton;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
@@ -74,6 +76,22 @@ namespace CleverVsSmart.Presentation.UI
                                GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_14 (1)") ??
                                FindButtonByPosition(3.51f, 0.11f);
             }
+
+            if (leaderboardButton == null)
+            {
+                leaderboardButton = GameObject.Find("leaderboard_button") ??
+                                    GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_8") ??
+                                    GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_3 (2)") ??
+                                    FindButtonByPosition(-1.36f, -3.98f);
+            }
+
+            if (cartButton == null)
+            {
+                cartButton = GameObject.Find("cart_button") ??
+                             GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_7") ??
+                             GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_3 (3)") ??
+                             FindButtonByPosition(-7.018f, -3.946f);
+            }
         }
 
         private GameObject FindButtonByPosition(float targetX, float targetY, float tolerance = 1.8f)
@@ -94,6 +112,8 @@ namespace CleverVsSmart.Presentation.UI
         {
             SetupButton(offlineButton, OnOfflineClicked, "Offline Mode");
             SetupButton(onlineButton, OnOnlineClicked, "Online Mode");
+            SetupButton(leaderboardButton, OnLeaderboardClicked, "Leaderboard");
+            SetupButton(cartButton, OnCartClicked, "Cart / Store");
         }
 
         private void SetupButton(GameObject btnGo, UnityEngine.Events.UnityAction action, string label)
@@ -144,6 +164,33 @@ namespace CleverVsSmart.Presentation.UI
             Debug.Log("[HomeScreenUI] Opening Online Multiplayer Lobby -> Loading Online_Sceen.");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
             SceneManager.LoadScene("Online_Sceen");
+        }
+
+        public void OnLeaderboardClicked()
+        {
+            Debug.Log("[HomeScreenUI] Opening Daily Leaderboard Modal.");
+            if (CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance == null)
+            {
+                var mgrGo = new GameObject("[DailyLeaderboardManager]");
+                mgrGo.AddComponent<CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager>();
+            }
+            if (CleverVsSmart.Containers.SecureServices.Leaderboard.LeaderboardModal.Instance == null)
+            {
+                var modalGo = new GameObject("[LeaderboardModal]");
+                modalGo.AddComponent<CleverVsSmart.Containers.SecureServices.Leaderboard.LeaderboardModal>();
+            }
+            CleverVsSmart.Containers.SecureServices.Leaderboard.LeaderboardModal.Instance.Show();
+        }
+
+        public void OnCartClicked()
+        {
+            Debug.Log("[HomeScreenUI] Opening Coin Shop Modal.");
+            if (CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal.Instance == null)
+            {
+                var shopGo = new GameObject("[CoinShopModal]");
+                shopGo.AddComponent<CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal>();
+            }
+            CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal.Instance.Show();
         }
     }
 }

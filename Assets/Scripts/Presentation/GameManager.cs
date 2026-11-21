@@ -1545,6 +1545,17 @@ namespace CleverVsSmart.Presentation
                 NetworkMatchController.Instance?.SendMatchOver(winner);
             }
 
+            // Record match win to Firebase 24-Hour Daily Leaderboard
+            if (CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance != null)
+            {
+                PlayerId localPlayer = GetAllowedLocalPlayer();
+                bool isWinner = winner.HasValue && winner.Value == localPlayer;
+                if (isWinner)
+                {
+                    _ = CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance.RecordMatchWinAsync();
+                }
+            }
+
             // Trigger sleek, full Game Over Modal with Winner, Final Scores, and Play Again / Main Menu buttons
             if (CleverVsSmart.Presentation.UI.MatchGameOverModal.Instance != null)
             {

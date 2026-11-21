@@ -12,6 +12,9 @@ namespace CleverVsSmart.Presentation.UI
         [Header("Button References (Auto-located if unassigned)")]
         [SerializeField] private GameObject onlineButton;
         [SerializeField] private GameObject offlineButton;
+        [SerializeField] private GameObject leaderboardButton;
+        [SerializeField] private GameObject cartButton;
+        [SerializeField] private GameObject plusCoinButton;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
@@ -55,7 +58,7 @@ namespace CleverVsSmart.Presentation.UI
             if (onlineButton == null)
             {
                 onlineButton = GameObject.Find("online_button") ?? 
-                               GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_8") ??
+                               GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_14 (1)") ??
                                GameObject.Find("Online_Button");
             }
 
@@ -65,12 +68,38 @@ namespace CleverVsSmart.Presentation.UI
                                 GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_13") ??
                                 GameObject.Find("Offline_Button");
             }
+
+            if (leaderboardButton == null)
+            {
+                leaderboardButton = GameObject.Find("leaderboard_button") ??
+                                    GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_8") ??
+                                    GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_3 (2)") ??
+                                    GameObject.Find("LeaderboardButton");
+            }
+
+            if (cartButton == null)
+            {
+                cartButton = GameObject.Find("cart_button") ??
+                             GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_7") ??
+                             GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_3 (3)") ??
+                             GameObject.Find("StoreButton");
+            }
+
+            if (plusCoinButton == null)
+            {
+                plusCoinButton = GameObject.Find("plus_button") ??
+                                 GameObject.Find("PlusButton") ??
+                                 GameObject.Find("Smart vs Clever Game UI Sprite Sheet (1)_19 (10)");
+            }
         }
 
         private void WireButtons()
         {
             SetupButton(onlineButton, OnOnlineClicked, "Online Button");
             SetupButton(offlineButton, OnOfflineClicked, "Offline Button");
+            SetupButton(leaderboardButton, OnLeaderboardClicked, "Leaderboard Button");
+            SetupButton(cartButton, OnCartClicked, "Cart / Store Button");
+            SetupButton(plusCoinButton, OnCartClicked, "Plus Coin Button");
         }
 
         private void SetupButton(GameObject btnGo, UnityEngine.Events.UnityAction action, string label)
@@ -108,6 +137,33 @@ namespace CleverVsSmart.Presentation.UI
         {
             Debug.Log("[HomeScreenController] Offline Mode selected -> Loading MainGameesceeen");
             SceneManager.LoadScene("MainGameesceeen");
+        }
+
+        public void OnLeaderboardClicked()
+        {
+            Debug.Log("[HomeScreenController] Leaderboard Button clicked -> Opening Daily Leaderboard");
+            if (CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance == null)
+            {
+                var mgrGo = new GameObject("[DailyLeaderboardManager]");
+                mgrGo.AddComponent<CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager>();
+            }
+            if (CleverVsSmart.Containers.SecureServices.Leaderboard.LeaderboardModal.Instance == null)
+            {
+                var modalGo = new GameObject("[LeaderboardModal]");
+                modalGo.AddComponent<CleverVsSmart.Containers.SecureServices.Leaderboard.LeaderboardModal>();
+            }
+            CleverVsSmart.Containers.SecureServices.Leaderboard.LeaderboardModal.Instance.Show();
+        }
+
+        public void OnCartClicked()
+        {
+            Debug.Log("[HomeScreenController] Cart Button clicked -> Opening Coin Shop");
+            if (CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal.Instance == null)
+            {
+                var shopGo = new GameObject("[CoinShopModal]");
+                shopGo.AddComponent<CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal>();
+            }
+            CleverVsSmart.Containers.SecureServices.Shop.CoinShopModal.Instance.Show();
         }
     }
 }
