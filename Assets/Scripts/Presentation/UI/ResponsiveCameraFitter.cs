@@ -217,8 +217,9 @@ namespace CleverVsSmart.Presentation.UI
                 if (t == null) continue;
 
                 string objName = t.gameObject.name;
+                bool isOnlineScene = SceneManager.GetActiveScene().name == "Online_Sceen" || SceneManager.GetActiveScene().name == "OnlineScene";
                 bool isBg = objName.Contains("Main_Bg") ||
-                            objName.Contains("Online_bg") ||
+                            (isOnlineScene && objName.Contains("Online_bg")) ||
                             objName.Contains("Jungle Parchment Game Background") ||
                             objName.ToLowerInvariant().Contains("background");
 

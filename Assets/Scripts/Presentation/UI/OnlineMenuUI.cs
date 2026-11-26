@@ -158,6 +158,14 @@ namespace CleverVsSmart.Presentation.UI
 
         private void WireButtonBehaviors()
         {
+            // Yield button wiring completely when the unified HomeButtonAction enum script is used in Online_Sceen
+            // (EnsureDependencies still runs so Relay/Lobby/Matchmaking managers stay ready!)
+            if (FindFirstObjectByType<HomeButtonAction>() != null)
+            {
+                Debug.Log("[OnlineMenuUI] Detected HomeButtonAction in Online_Sceen -> yielding all button wiring to HomeButtonAction.");
+                return;
+            }
+
             SetupButton(backButton, OnBackClicked, "Back");
             SetupButton(randomMatchButton, OnRandomMatchClicked, "Random Match");
             SetupButton(joinRoomButton, OnJoinRoomClicked, "Join Room");
@@ -204,7 +212,7 @@ namespace CleverVsSmart.Presentation.UI
             CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = 300f;
             if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
             if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
-            SceneManager.LoadScene("HomeSceen");
+            SceneTransitionManager.LoadScene("HomeSceen", SceneTransitionType.BlindsWave, 0.30f);
         }
 
         public void OnRandomMatchClicked()

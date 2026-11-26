@@ -12,7 +12,7 @@ namespace CleverVsSmart.Containers.SecureServices.Model
         public string UserId = "";
         public string DisplayName = "Guest Player";
         public string Email = "";
-        public int Coins = 100;
+        public int Coins = 500;
         public int MatchesWon = 0;
         public int MatchesLost = 0;
         public bool HasRemovedAds = false;

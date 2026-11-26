@@ -316,62 +316,27 @@ namespace CleverVsSmart.Networking
             CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = 300f;
             OnLobbyStatus?.Invoke("Searching for available matches worldwide...");
 
-            // Small random jitter (0-600ms) so two players clicking Random Match simultaneously
-            // don't both miss QuickJoin and host two separate lobbies.
-            int jitterMs = UnityEngine.Random.Range(50, 600);
+            // 0. Guarantee UGS Auth is signed in BEFORE calling QuickJoinLobbyAsync!
+            if (ConnectionManager.Instance != null && !ConnectionManager.Instance.IsSignedIn)
+            {
+                bool signedIn = await ConnectionManager.Instance.InitializeServicesAsync();
+                if (!signedIn || mySession != _quickMatchSessionId) return false;
+            }
+
+            // Small random jitter (50-500ms)
+            int jitterMs = UnityEngine.Random.Range(50, 500);
             await Task.Delay(jitterMs);
             if (mySession != _quickMatchSessionId) return false;
 
-            try
+            // 1. Try to quick-join an existing open public QuickMatch lobby
+            if (await TryQuickJoinExistingAsync(mySession))
             {
-                // 1. Try to quick-join an existing open public QuickMatch lobby
-                var joined = await LobbyService.Instance.QuickJoinLobbyAsync();
-                if (mySession != _quickMatchSessionId)
-                {
-                    // Matchmaking was cancelled or already fell back to Bot -> leave immediately!
-                    try
-                    {
-                        if (AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn)
-                            await LobbyService.Instance.RemovePlayerAsync(joined.Id, AuthenticationService.Instance.PlayerId);
-                    }
-                    catch { }
-                    return false;
-                }
-
-                CurrentLobby = joined;
-                Debug.Log($"[LobbyManager] Found match! Joined: {CurrentLobby.Name}");
-
-                if (CurrentLobby.Data != null && CurrentLobby.Data.ContainsKey("RelayCode"))
-                {
-                    string relayCode = CurrentLobby.Data["RelayCode"].Value;
-                    OnLobbyStatus?.Invoke("Connecting to opponent...");
-                    bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
-                    if (mySession != _quickMatchSessionId)
-                    {
-                        ConnectionManager.Instance?.Disconnect();
-                        LeaveOrDeleteLobby();
-                        return false;
-                    }
-                    if (success)
-                    {
-                        CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
-                        OnLobbyJoined?.Invoke(CurrentLobby);
-                    }
-                    return success;
-                }
-                else
-                {
-                    Debug.LogWarning("[LobbyManager] Quick joined lobby missing RelayCode.");
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.Log($"[LobbyManager] No open lobbies found ({ex.Message}). Hosting a new match...");
+                return true;
             }
 
             if (mySession != _quickMatchSessionId) return false;
 
-            // 2. If no match found, host a new public lobby so other waiting random players can join us
+            // 2. No open lobby yet -> host a new public lobby so other waiting random players can join us
             OnLobbyStatus?.Invoke("No active rooms found. Waiting for opponent...");
             string relayCodeHost = await ConnectionManager.Instance.StartHostWithRelay();
             if (mySession != _quickMatchSessionId)
@@ -389,10 +354,158 @@ namespace CleverVsSmart.Networking
                     ConnectionManager.Instance?.Disconnect();
                     return false;
                 }
-                return !string.IsNullOrEmpty(lobbyCode);
+
+                if (!string.IsNullOrEmpty(lobbyCode))
+                {
+                    // 3. Simultaneous-Host Tie-Breaker Merge:
+                    //    If 2+ players tapped Random Match at the exact same second and both hosted separate lobbies,
+                    //    the lobby with the lexicographically LARGER ID automatically leaves its empty lobby
+                    //    and joins the SMALLER ID lobby so they pair up 100% deterministically!
+                    _ = SimultaneousHostMergeLoopAsync(mySession);
+                    return true;
+                }
             }
 
             return false;
+        }
+
+        private async Task<bool> TryQuickJoinExistingAsync(int mySession)
+        {
+            try
+            {
+                var joined = await LobbyService.Instance.QuickJoinLobbyAsync();
+                if (mySession != _quickMatchSessionId)
+                {
+                    await SafeRemoveSelfFromLobbyAsync(joined.Id);
+                    return false;
+                }
+
+                return await ConnectToJoinedLobbyAsync(joined, mySession);
+            }
+            catch (Exception ex)
+            {
+                Debug.Log($"[LobbyManager] QuickJoin found no open lobbies yet ({ex.Message}).");
+                return false;
+            }
+        }
+
+        private async Task SimultaneousHostMergeLoopAsync(int mySession)
+        {
+            // Check twice while waiting (at ~1.6s and ~3.6s after hosting)
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                await Task.Delay(1600);
+                if (mySession != _quickMatchSessionId) return;
+                if (CurrentLobby == null || !IsLobbyHost) return;
+                if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected) return;
+                if (CurrentLobby.Players != null && CurrentLobby.Players.Count >= 2) return;
+
+                try
+                {
+                    var queryOpts = new QueryLobbiesOptions
+                    {
+                        Count = 10,
+                        Filters = new List<QueryFilter>
+                        {
+                            new QueryFilter(QueryFilter.FieldOptions.AvailableSlots, "0", QueryFilter.OpOptions.GT)
+                        }
+                    };
+                    var response = await LobbyService.Instance.QueryLobbiesAsync(queryOpts);
+                    if (mySession != _quickMatchSessionId || CurrentLobby == null) return;
+                    if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected) return;
+
+                    string myLobbyId = CurrentLobby.Id;
+                    Lobby bestTarget = null;
+
+                    if (response?.Results != null)
+                    {
+                        foreach (var candidate in response.Results)
+                        {
+                            if (candidate == null || candidate.Id == myLobbyId || candidate.IsLocked || candidate.AvailableSlots <= 0)
+                                continue;
+
+                            // Deterministic tie-breaker: only merge INTO a lobby whose ID is smaller than ours
+                            // (guarantees the smaller-ID Host stays put while the larger-ID Host joins it!)
+                            if (string.CompareOrdinal(candidate.Id, myLobbyId) < 0)
+                            {
+                                if (bestTarget == null || string.CompareOrdinal(candidate.Id, bestTarget.Id) < 0)
+                                {
+                                    bestTarget = candidate;
+                                }
+                            }
+                        }
+                    }
+
+                    if (bestTarget != null)
+                    {
+                        Debug.Log($"<color=#00E5FF><b>[LobbyManager] Simultaneous-Host Merge! Leaving empty lobby {myLobbyId} to join waiting player {bestTarget.Id}...</b></color>");
+
+                        // Delete our empty hosted lobby & disconnect empty Relay host first
+                        string oldId = myLobbyId;
+                        CurrentLobby = null;
+                        _isPollingForOpponent = false;
+                        try { await LobbyService.Instance.DeleteLobbyAsync(oldId); } catch { }
+                        ConnectionManager.Instance?.Disconnect();
+
+                        if (mySession != _quickMatchSessionId) return;
+
+                        // Join the other waiting player's lobby directly!
+                        var joined = await LobbyService.Instance.JoinLobbyByIdAsync(bestTarget.Id);
+                        if (mySession != _quickMatchSessionId)
+                        {
+                            await SafeRemoveSelfFromLobbyAsync(joined.Id);
+                            return;
+                        }
+
+                        await ConnectToJoinedLobbyAsync(joined, mySession);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[LobbyManager] SimultaneousHostMerge check note: {ex.Message}");
+                }
+            }
+        }
+
+        private async Task<bool> ConnectToJoinedLobbyAsync(Lobby joined, int mySession)
+        {
+            CurrentLobby = joined;
+            Debug.Log($"[LobbyManager] Found match! Joined: {CurrentLobby.Name}");
+
+            if (CurrentLobby.Data != null && CurrentLobby.Data.ContainsKey("RelayCode"))
+            {
+                string relayCode = CurrentLobby.Data["RelayCode"].Value;
+                OnLobbyStatus?.Invoke("Connecting to opponent...");
+                bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
+                if (mySession != _quickMatchSessionId)
+                {
+                    ConnectionManager.Instance?.Disconnect();
+                    LeaveOrDeleteLobby();
+                    return false;
+                }
+                if (success)
+                {
+                    CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+                    OnLobbyJoined?.Invoke(CurrentLobby);
+                }
+                return success;
+            }
+
+            Debug.LogWarning("[LobbyManager] Joined lobby missing RelayCode.");
+            return false;
+        }
+
+        private async Task SafeRemoveSelfFromLobbyAsync(string lobbyId)
+        {
+            try
+            {
+                if (AuthenticationService.Instance != null && AuthenticationService.Instance.IsSignedIn)
+                {
+                    await LobbyService.Instance.RemovePlayerAsync(lobbyId, AuthenticationService.Instance.PlayerId);
+                }
+            }
+            catch { }
         }
 
         #endregion

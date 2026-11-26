@@ -114,6 +114,13 @@ namespace CleverVsSmart.Presentation.UI
 
         private void WireButtons()
         {
+            // Yield completely when the unified HomeButtonAction enum system is active in the scene
+            if (FindFirstObjectByType<HomeButtonAction>() != null)
+            {
+                Debug.Log("[HomeScreenController] Detected HomeButtonAction in scene -> yielding all button wiring to HomeButtonAction.");
+                return;
+            }
+
             SetupButton(onlineButton, OnOnlineClicked, "Online Button");
             SetupButton(offlineButton, OnOfflineClicked, "Offline Button");
             SetupButton(leaderboardButton, OnLeaderboardClicked, "Leaderboard Button");
@@ -126,6 +133,9 @@ namespace CleverVsSmart.Presentation.UI
         private void SetupButton(GameObject btnGo, UnityEngine.Events.UnityAction action, string label)
         {
             if (btnGo == null) return;
+
+            // Yield cleanly to HomeButtonAction enum mapper to prevent RemoveAllListeners() wipeout or double clicks
+            if (btnGo.GetComponent<HomeButtonAction>() != null) return;
 
             if (btnGo.GetComponent<Collider2D>() == null && btnGo.GetComponent<SpriteRenderer>() != null)
             {

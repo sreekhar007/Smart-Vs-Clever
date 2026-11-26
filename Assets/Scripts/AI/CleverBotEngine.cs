@@ -164,8 +164,8 @@ namespace CleverVsSmart.AI
                     rt.anchorMin = new Vector2(1f, 1f);
                     rt.anchorMax = new Vector2(1f, 1f);
                     rt.pivot = new Vector2(1f, 1f);
-                    rt.anchoredPosition = new Vector2(-25f, -86f);
-                    rt.sizeDelta = new Vector2(360, 34);
+                    rt.anchoredPosition = new Vector2(-145f, -94f);
+                    rt.sizeDelta = new Vector2(300, 34);
 
                     var nameGo = new GameObject("NameText", typeof(RectTransform), typeof(TextMeshProUGUI));
                     nameGo.transform.SetParent(hudGo.transform, false);

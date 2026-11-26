@@ -19,7 +19,8 @@ namespace CleverVsSmart.Networking
     {
         public static MatchmakingCoordinator Instance { get; private set; }
 
-        public const float HumanSearchWindowSeconds = 10.0f;
+        public const float MaxSetupWaitSeconds = 7.0f;    // Max time allowed for UGS Auth + Relay + Lobby creation (offline safety cap)
+        public const float LiveLobbyWaitSeconds = 8.0f;   // Full 8s of real worldwide human discovery AFTER room is live!
         private Coroutine _matchmakingCoroutine;
         private bool _isCancelled = false;
 
@@ -80,18 +81,42 @@ namespace CleverVsSmart.Networking
                 _ = LobbyManager.Instance.QuickMatch();
             }
 
-            float timer = 0f;
+            float setupTimer = 0f;
+            float liveWaitTimer = 0f;
+            bool isLobbyLive = false;
             int dotCount = 0;
             float dotTimer = 0f;
             bool realPlayerFound = false;
 
-            // 3. Search Loop (up to 7 seconds)
-            while (timer < HumanSearchWindowSeconds)
+            // 3. Two-Stage Search Loop:
+            //    Stage A (Setup): Wait for QuickJoin or Lobby creation (capped at MaxSetupWaitSeconds if offline)
+            //    Stage B (Live):  Once room is live, wait a FULL LiveLobbyWaitSeconds (8s) for worldwide players!
+            while (true)
             {
                 if (_isCancelled) yield break;
 
-                timer += Time.unscaledDeltaTime;
-                dotTimer += Time.unscaledDeltaTime;
+                float dt = Time.unscaledDeltaTime;
+                dotTimer += dt;
+
+                var conn = ConnectionManager.Instance;
+                var lobby = LobbyManager.Instance;
+
+                if (!isLobbyLive && lobby != null && lobby.CurrentLobby != null)
+                {
+                    isLobbyLive = true;
+                    Debug.Log($"<color=#00E5FF>[MatchmakingCoordinator] Global lobby is LIVE after {setupTimer:F1}s! Waiting full {LiveLobbyWaitSeconds}s for worldwide opponent...</color>");
+                }
+
+                if (isLobbyLive)
+                {
+                    liveWaitTimer += dt;
+                    if (liveWaitTimer >= LiveLobbyWaitSeconds) break;
+                }
+                else
+                {
+                    setupTimer += dt;
+                    if (setupTimer >= MaxSetupWaitSeconds) break;
+                }
 
                 if (dotTimer >= 0.35f)
                 {
@@ -100,16 +125,16 @@ namespace CleverVsSmart.Networking
                     string dots = new string('.', dotCount);
                     if (MultiplayerRoomModals.Instance != null)
                     {
-                        MultiplayerRoomModals.Instance.UpdateMatchmakingStatus($"Searching for opponent worldwide{dots}");
+                        string statusMsg = isLobbyLive
+                            ? $"Searching for opponent worldwide{dots}"
+                            : $"Connecting to global matchmaking{dots}";
+                        MultiplayerRoomModals.Instance.UpdateMatchmakingStatus(statusMsg);
                     }
                 }
 
                 // Check if a real human connected via Relay transport OR joined Lobby
-                var conn = ConnectionManager.Instance;
-                var lobby = LobbyManager.Instance;
-
                 bool isTransportReady = conn != null && (conn.IsConnected || conn.PeerConnection.IsCreated);
-                bool isLobbyReady = lobby != null && lobby.CurrentLobby != null && 
+                bool isLobbyReady = lobby != null && lobby.CurrentLobby != null &&
                                     lobby.CurrentLobby.Players != null && lobby.CurrentLobby.Players.Count >= 2;
 
                 if (isTransportReady || isLobbyReady)

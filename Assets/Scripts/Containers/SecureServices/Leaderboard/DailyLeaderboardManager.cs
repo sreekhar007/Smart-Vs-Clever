@@ -213,7 +213,7 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             List<LeaderboardEntryModel> entries = new List<LeaderboardEntryModel>();
 
             // 1. Query Firestore for entries in today's collection
-            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=20";
+            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=50";
 
             try
             {
@@ -342,8 +342,8 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             var results = new List<LeaderboardEntryModel>();
             if (string.IsNullOrEmpty(json)) return results;
 
-            // Match all document blocks in the "documents" array
-            var docMatches = Regex.Matches(json, "\"name\"\\s*:\\s*\"projects/[^\"]+/documents/daily_leaderboards/[^/]+/entries/([^\"]+)\"[\\s\\S]*?\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}");
+            // Match each document block in the "documents" array up to "createTime" (so nested field '}' braces don't truncate fields!)
+            var docMatches = Regex.Matches(json, "\"name\"\\s*:\\s*\"projects/[^\"]+/documents/daily_leaderboards/[^/]+/entries/([^\"]+)\"[\\s\\S]*?\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*,\\s*\"createTime\"");
 
             foreach (Match dm in docMatches)
             {

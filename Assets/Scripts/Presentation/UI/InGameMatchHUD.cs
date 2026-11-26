@@ -145,7 +145,7 @@ namespace CleverVsSmart.Presentation.UI
         private void Update()
         {
             ApplySafeAreaIfNeeded();
-            EnsureSubscribedToNetworkEmotes();
+            // Emote UI & network emote bubbles are now handled by standalone EmotePanelController.
 
             if (GameManager.Instance == null) return;
 
@@ -763,8 +763,8 @@ namespace CleverVsSmart.Presentation.UI
             // Active Bonus Moves Tracker Banner (Persists during bonus streak until turn ends)
             CreateActiveBonusBanner(_safeAreaRoot);
 
-            // Quick Emotes Tray & Speech Bubbles (Zero-Toxicity Social Reactions)
-            CreateQuickEmotesUI(_safeAreaRoot);
+            // Quick Emotes are now handled by standalone EmotePanelController (Italian Brainrot Sticker Grid)
+            // CreateQuickEmotesUI(_safeAreaRoot);
 
             // Game Over Modal Popup (Appears when match completes or match timer expires)
             CreateGameOverPopup(canvasObj.transform);
@@ -784,6 +784,18 @@ namespace CleverVsSmart.Presentation.UI
             anchorMin.y /= Screen.height;
             anchorMax.x /= Screen.width;
             anchorMax.y /= Screen.height;
+
+            // On ultra-wide mobile phones (19.5:9 / 20:9 / 21:9), gently constrain HUD horizontal spread
+            // toward the 16:9 gameplay zone so top cards stay aligned over the SMART/CLEVER shields just like on laptop!
+            float currentAspect = (float)Screen.width / (float)Screen.height;
+            const float referenceAspect = 16f / 9f;
+            if (currentAspect > referenceAspect + 0.05f)
+            {
+                float targetNormalizedWidth = referenceAspect / currentAspect;
+                float margin = (1f - targetNormalizedWidth) * 0.5f;
+                anchorMin.x = Mathf.Max(anchorMin.x, margin);
+                anchorMax.x = Mathf.Min(anchorMax.x, 1f - margin);
+            }
 
             _safeAreaRoot.anchorMin = anchorMin;
             _safeAreaRoot.anchorMax = anchorMax;
@@ -891,7 +903,7 @@ namespace CleverVsSmart.Presentation.UI
             rect.anchorMax = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
             rect.pivot = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
             rect.sizeDelta = new Vector2(210, 44);
-            rect.anchoredPosition = isSmart ? new Vector2(25, -90) : new Vector2(-25, -90);
+            rect.anchoredPosition = isSmart ? new Vector2(145, -96) : new Vector2(-145, -96);
             bubbleGo.GetComponent<Image>().color = isSmart
                 ? new Color(0.10f, 0.50f, 0.90f, 0.96f)
                 : new Color(0.90f, 0.35f, 0.12f, 0.96f);
@@ -969,16 +981,18 @@ namespace CleverVsSmart.Presentation.UI
                 rect.anchorMin = new Vector2(0f, 1f);
                 rect.anchorMax = new Vector2(0f, 1f);
                 rect.pivot = new Vector2(0f, 1f);
-                rect.anchoredPosition = new Vector2(25, -14);
+                // Offset inward from left edge so the red Back Arrow button stays 100% uncovered & tappable
+                rect.anchoredPosition = new Vector2(145, -14);
             }
             else
             {
                 rect.anchorMin = new Vector2(1f, 1f);
                 rect.anchorMax = new Vector2(1f, 1f);
                 rect.pivot = new Vector2(1f, 1f);
-                rect.anchoredPosition = new Vector2(-25, -14);
+                // Offset inward from right edge so the wooden Settings Gear button stays 100% uncovered & tappable
+                rect.anchoredPosition = new Vector2(-145, -14);
             }
-            rect.sizeDelta = new Vector2(230, 68);
+            rect.sizeDelta = new Vector2(265, 76);
 
             var bg = cardGo.AddComponent<Image>();
             bg.color = isSmart
@@ -1002,7 +1016,7 @@ namespace CleverVsSmart.Presentation.UI
 
             var nameTxt = nameGo.AddComponent<TextMeshProUGUI>();
             nameTxt.text = isSmart ? "SMART (P1)" : "CLEVER (P2)";
-            nameTxt.fontSize = 13;
+            nameTxt.fontSize = 16;
             nameTxt.fontStyle = FontStyles.Bold;
             nameTxt.color = isSmart ? new Color(0.6f, 0.88f, 1f) : new Color(1f, 0.8f, 0.6f);
             nameTxt.alignment = isSmart ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
@@ -1019,7 +1033,7 @@ namespace CleverVsSmart.Presentation.UI
 
             var scoreTxt = scoreGo.AddComponent<TextMeshProUGUI>();
             scoreTxt.text = "0";
-            scoreTxt.fontSize = 28;
+            scoreTxt.fontSize = 32;
             scoreTxt.fontStyle = FontStyles.Bold;
             scoreTxt.color = Color.white;
             scoreTxt.alignment = TextAlignmentOptions.Center;
@@ -1116,8 +1130,8 @@ namespace CleverVsSmart.Presentation.UI
             rect.anchorMin = new Vector2(0.5f, 1f);
             rect.anchorMax = new Vector2(0.5f, 1f);
             rect.pivot = new Vector2(0.5f, 1f);
-            rect.sizeDelta = new Vector2(490, 36);
-            rect.anchoredPosition = new Vector2(0, -12);
+            rect.sizeDelta = new Vector2(560, 42);
+            rect.anchoredPosition = new Vector2(0, -10);
 
             var bg = centerGo.AddComponent<Image>();
             bg.color = new Color(0.08f, 0.10f, 0.15f, 0.85f);
@@ -1128,7 +1142,7 @@ namespace CleverVsSmart.Presentation.UI
 
             var layout = centerGo.AddComponent<HorizontalLayoutGroup>();
             layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 8f;
+            layout.spacing = 10f;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
@@ -1138,17 +1152,17 @@ namespace CleverVsSmart.Presentation.UI
             var timerGo = new GameObject("MatchTimer");
             timerGo.transform.SetParent(centerGo.transform, false);
             var timerLe = timerGo.AddComponent<LayoutElement>();
-            timerLe.preferredWidth = 125f;
-            timerLe.preferredHeight = 32f;
+            timerLe.preferredWidth = 150f;
+            timerLe.preferredHeight = 36f;
             var timerRect = timerGo.GetComponent<RectTransform>();
-            timerRect.sizeDelta = new Vector2(125f, 32f);
+            timerRect.sizeDelta = new Vector2(150f, 36f);
 
             _matchTimerText = timerGo.AddComponent<TextMeshProUGUI>();
             float initDur = GameManager.GetEffectiveMatchDurationSeconds();
             int initMin = Mathf.FloorToInt(initDur / 60f);
             int initSec = Mathf.FloorToInt(initDur % 60f);
             _matchTimerText.text = $"TIME: {initMin:00}:{initSec:00}";
-            _matchTimerText.fontSize = 14;
+            _matchTimerText.fontSize = 18;
             _matchTimerText.fontStyle = FontStyles.Bold;
             _matchTimerText.alignment = TextAlignmentOptions.Center;
             _matchTimerText.color = new Color(1f, 0.88f, 0.35f);
@@ -1161,14 +1175,14 @@ namespace CleverVsSmart.Presentation.UI
             var boostsGo = new GameObject("BoostsCount");
             boostsGo.transform.SetParent(centerGo.transform, false);
             var boostsLe = boostsGo.AddComponent<LayoutElement>();
-            boostsLe.preferredWidth = 160f;
-            boostsLe.preferredHeight = 32f;
+            boostsLe.preferredWidth = 185f;
+            boostsLe.preferredHeight = 36f;
             var boostsRect = boostsGo.GetComponent<RectTransform>();
-            boostsRect.sizeDelta = new Vector2(160f, 32f);
+            boostsRect.sizeDelta = new Vector2(185f, 36f);
 
             _boostsCountText = boostsGo.AddComponent<TextMeshProUGUI>();
             _boostsCountText.text = "BOOSTS: 15 / 15";
-            _boostsCountText.fontSize = 14;
+            _boostsCountText.fontSize = 17;
             _boostsCountText.fontStyle = FontStyles.Bold;
             _boostsCountText.alignment = TextAlignmentOptions.Center;
             _boostsCountText.color = new Color(0.12f, 0.95f, 1f);
@@ -1181,14 +1195,14 @@ namespace CleverVsSmart.Presentation.UI
             var progGo = new GameObject("BoardProgress");
             progGo.transform.SetParent(centerGo.transform, false);
             var progLe = progGo.AddComponent<LayoutElement>();
-            progLe.preferredWidth = 125f;
-            progLe.preferredHeight = 32f;
+            progLe.preferredWidth = 150f;
+            progLe.preferredHeight = 36f;
             var progRect = progGo.GetComponent<RectTransform>();
-            progRect.sizeDelta = new Vector2(125f, 32f);
+            progRect.sizeDelta = new Vector2(150f, 36f);
 
             _boardProgressText = progGo.AddComponent<TextMeshProUGUI>();
             _boardProgressText.text = "TILES: 0 / 25";
-            _boardProgressText.fontSize = 13;
+            _boardProgressText.fontSize = 17;
             _boardProgressText.fontStyle = FontStyles.Bold;
             _boardProgressText.alignment = TextAlignmentOptions.Center;
             _boardProgressText.color = new Color(0.88f, 0.92f, 0.95f);

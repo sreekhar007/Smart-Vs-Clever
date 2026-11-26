@@ -1038,15 +1038,43 @@ namespace CleverVsSmart.Networking
             Debug.Log($"[NetworkMatchController] Host broadcasted MatchOver packet (Winner: {winner?.ToString() ?? "Draw"})");
         }
 
+        public void SendIntentionalForfeit()
+        {
+            if (ConnectionManager.Instance == null || !ConnectionManager.Instance.Driver.IsCreated || !ConnectionManager.Instance.PeerConnection.IsCreated)
+            {
+                return;
+            }
+
+            PlayerId opponentWinner = (LocalPlayerId == PlayerId.Smart) ? PlayerId.Clever : PlayerId.Smart;
+            byte winnerByte = (opponentWinner == PlayerId.Smart) ? (byte)0 : (byte)1;
+
+            ConnectionManager.Instance.SendPacket(NetworkMessageType.MatchOver, (ref DataStreamWriter writer) =>
+            {
+                writer.WriteByte(winnerByte);
+                writer.WriteByte(1); // 1 = intentional forfeit so opponent wins immediately without 30s wait
+            });
+            ConnectionManager.Instance.FlushDriver();
+            Debug.Log($"[NetworkMatchController] Sent intentional forfeit -> Opponent ({opponentWinner}) wins immediately.");
+        }
+
         private void HandleMatchOverPacket(DataStreamReader stream)
         {
             if (stream.Length - stream.GetBytesRead() < 1) return;
             byte winnerByte = stream.ReadByte();
+            bool isForfeit = (stream.Length - stream.GetBytesRead() >= 1) && (stream.ReadByte() == 1);
+
             PlayerId? winner = null;
             if (winnerByte == 0) winner = PlayerId.Smart;
             else if (winnerByte == 1) winner = PlayerId.Clever;
 
-            Debug.Log($"[NetworkMatchController] Client received MatchOver packet from Host (Winner: {winner?.ToString() ?? "Draw"})");
+            if (isForfeit)
+            {
+                IsForfeitWin = true;
+                IsReconnecting = false;
+                OnOpponentConnectionStatusChanged?.Invoke(false, 0f);
+            }
+
+            Debug.Log($"[NetworkMatchController] Received MatchOver packet (Winner: {winner?.ToString() ?? "Draw"}, Forfeit: {isForfeit})");
             if (GameManager.Instance != null && GameManager.Instance.Context != null)
             {
                 GameManager.Instance.Context.TriggerMatchOver(winner);

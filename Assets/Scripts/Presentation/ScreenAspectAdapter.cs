@@ -141,7 +141,11 @@ namespace CleverVsSmart.Presentation
 
             float currentAspect = (float)Screen.width / (float)Screen.height;
             var cam = Camera.main ?? FindFirstObjectByType<Camera>();
-            if (cam != null && cam.orthographic)
+            bool hasResponsiveFitter = cam != null && cam.GetComponent<CleverVsSmart.Presentation.UI.ResponsiveCameraFitter>() != null;
+
+            // Only adjust camera & backgrounds if ResponsiveCameraFitter is NOT active on the camera
+            // (prevents two competing aspect adapters from fighting over orthographicSize and Main_Bg scale).
+            if (!hasResponsiveFitter && cam != null && cam.orthographic)
             {
                 _cachedCamera = cam;
                 cam.clearFlags = CameraClearFlags.SolidColor;

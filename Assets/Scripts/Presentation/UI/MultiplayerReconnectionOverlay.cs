@@ -128,20 +128,20 @@ namespace CleverVsSmart.Presentation.UI
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080, 1920);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = 1.0f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            // 2. Ping Badge (Top-Right HUD pill)
+            // 2. Ping Badge (Top-Right HUD pill, cleanly below Clever player card)
             _pingBadgeObj = new GameObject("HUD_PingBadge");
             _pingBadgeObj.transform.SetParent(_canvas.transform, false);
             var pingRect = _pingBadgeObj.AddComponent<RectTransform>();
             pingRect.anchorMin = new Vector2(1f, 1f);
             pingRect.anchorMax = new Vector2(1f, 1f);
             pingRect.pivot = new Vector2(1f, 1f);
-            pingRect.anchoredPosition = new Vector2(-25f, -25f);
-            pingRect.sizeDelta = new Vector2(180f, 50f);
+            pingRect.anchoredPosition = new Vector2(-145f, -94f);
+            pingRect.sizeDelta = new Vector2(165f, 40f);
 
             var pingBg = _pingBadgeObj.AddComponent<Image>();
             pingBg.color = new Color(0.05f, 0.08f, 0.12f, 0.82f);

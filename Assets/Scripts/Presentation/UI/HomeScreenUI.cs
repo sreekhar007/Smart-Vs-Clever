@@ -129,6 +129,14 @@ namespace CleverVsSmart.Presentation.UI
 
         private void WireButtonBehaviors()
         {
+            // If the scene uses the unified HomeButtonAction enum system, do NOT auto-wire
+            // or grab child icons by position (prevents legacy modals from colliding with custom popups!).
+            if (FindFirstObjectByType<HomeButtonAction>() != null)
+            {
+                Debug.Log("[HomeScreenUI] Detected HomeButtonAction in scene -> yielding all button wiring to HomeButtonAction.");
+                return;
+            }
+
             SetupButton(offlineButton, OnOfflineClicked, "Offline Mode");
             SetupButton(onlineButton, OnOnlineClicked, "Online Mode");
             SetupButton(leaderboardButton, OnLeaderboardClicked, "Leaderboard");
@@ -142,6 +150,12 @@ namespace CleverVsSmart.Presentation.UI
             if (btnGo == null)
             {
                 Debug.LogWarning($"[HomeScreenUI] Could not find GameObject for {label} button!");
+                return;
+            }
+
+            // Yield cleanly to HomeButtonAction enum mapper to prevent colliding / duplicate OnClick listeners
+            if (btnGo.GetComponent<HomeButtonAction>() != null)
+            {
                 return;
             }
 

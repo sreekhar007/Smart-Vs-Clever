@@ -596,7 +596,7 @@ namespace CleverVsSmart.Presentation
 
         private void AutoLocateSpriteButtons()
         {
-            // If already assigned via Inspector, position snugly on player platforms and ensure sortingOrder
+            // If already assigned via Inspector, preserve the designer's exact scene positions & scales
             if (p1RotateCounterClockwiseSprite != null && p1RotateClockwiseSprite != null &&
                 p2RotateCounterClockwiseSprite != null && p2RotateClockwiseSprite != null)
             {
@@ -604,16 +604,6 @@ namespace CleverVsSmart.Presentation
                 p1RotateClockwiseSprite.SetActive(true);
                 p2RotateCounterClockwiseSprite.SetActive(true);
                 p2RotateClockwiseSprite.SetActive(true);
-
-                p1RotateCounterClockwiseSprite.transform.position = new Vector3(-6.75f, -3.35f, 0f);
-                p1RotateClockwiseSprite.transform.position = new Vector3(-5.20f, -3.35f, 0f);
-                p2RotateCounterClockwiseSprite.transform.position = new Vector3(5.20f, -3.35f, 0f);
-                p2RotateClockwiseSprite.transform.position = new Vector3(6.75f, -3.35f, 0f);
-
-                p1RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
-                p1RotateClockwiseSprite.transform.localScale = Vector3.one;
-                p2RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
-                p2RotateClockwiseSprite.transform.localScale = Vector3.one;
 
                 SetButtonSorting(p1RotateCounterClockwiseSprite, 15);
                 SetButtonSorting(p1RotateClockwiseSprite, 15);
@@ -719,27 +709,7 @@ namespace CleverVsSmart.Presentation
                 p2RotateCounterClockwiseSprite = clone;
             }
 
-            if (p1RotateCounterClockwiseSprite != null)
-            {
-                p1RotateCounterClockwiseSprite.transform.position = new Vector3(-6.75f, -3.35f, 0f);
-                p1RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
-            }
-            if (p1RotateClockwiseSprite != null)
-            {
-                p1RotateClockwiseSprite.transform.position = new Vector3(-5.20f, -3.35f, 0f);
-                p1RotateClockwiseSprite.transform.localScale = Vector3.one;
-            }
-            if (p2RotateCounterClockwiseSprite != null)
-            {
-                p2RotateCounterClockwiseSprite.transform.position = new Vector3(5.20f, -3.35f, 0f);
-                p2RotateCounterClockwiseSprite.transform.localScale = Vector3.one;
-            }
-            if (p2RotateClockwiseSprite != null)
-            {
-                p2RotateClockwiseSprite.transform.position = new Vector3(6.75f, -3.35f, 0f);
-                p2RotateClockwiseSprite.transform.localScale = Vector3.one;
-            }
-
+            // Preserve designer's exact scene positions & scales for all 4 rotation controllers
             SetButtonSorting(p1RotateCounterClockwiseSprite, 15);
             SetButtonSorting(p1RotateClockwiseSprite, 15);
             SetButtonSorting(p2RotateCounterClockwiseSprite, 15);
@@ -972,6 +942,7 @@ namespace CleverVsSmart.Presentation
 
         public void ExecuteTileRotationForPlayer(PlayerId player, RotationDirection direction)
         {
+            if (CleverVsSmart.Presentation.UI.LeaveMatchConfirmModal.IsOpen) return;
             if (boardGridView == null) return;
 
             // 1. Move Lock / Anti-Spam Check: block if move is already executing or player has no moves remaining
@@ -1124,6 +1095,7 @@ namespace CleverVsSmart.Presentation
 
         public bool CanLocalPlayerInteractWithBoard()
         {
+            if (CleverVsSmart.Presentation.UI.LeaveMatchConfirmModal.IsOpen) return false;
             if (StateMachine == null || StateMachine.CurrentState is MatchOverState) return false;
 
             if (CleverVsSmart.AI.CleverBotEngine.IsBotMatch)
@@ -1241,13 +1213,11 @@ namespace CleverVsSmart.Presentation
             SetSpriteButtonVisualAndInteractable(p2RotateClockwiseSprite, p2VisuallyActive, canP2Click);
             SetSpriteButtonVisualAndInteractable(p2RotateCounterClockwiseSprite, p2VisuallyActive, canP2Click);
 
-            // ONLY hide P2 buttons in a local bot match where Player 2 is AI!
-            // In Online matches, Player 2 is a human player holding their phone!
-            bool hideP2Buttons = CleverVsSmart.AI.CleverBotEngine.IsBotMatch;
-            if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(!hideP2Buttons);
-            if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(!hideP2Buttons);
-            if (p2RotateClockwiseSprite != null) p2RotateClockwiseSprite.SetActive(!hideP2Buttons);
-            if (p2RotateCounterClockwiseSprite != null) p2RotateCounterClockwiseSprite.SetActive(!hideP2Buttons);
+            // Keep P2 buttons visible (dimmed/non-interactable during Bot match) so both stone pedestals remain visually symmetrical
+            if (p2RotateClockwiseBtn != null) p2RotateClockwiseBtn.gameObject.SetActive(true);
+            if (p2RotateCounterClockwiseBtn != null) p2RotateCounterClockwiseBtn.gameObject.SetActive(true);
+            if (p2RotateClockwiseSprite != null) p2RotateClockwiseSprite.SetActive(true);
+            if (p2RotateCounterClockwiseSprite != null) p2RotateCounterClockwiseSprite.SetActive(true);
         }
 
         private void SetButtonInteractable(Button btn, bool interactable)
