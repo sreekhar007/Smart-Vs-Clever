@@ -1,0 +1,325 @@
+using CleverVsSmart.Containers.SecureServices.Auth;
+using CleverVsSmart.Containers.SecureServices.CloudData;
+using CleverVsSmart.Containers.SecureServices.Model;
+using TMPro;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace CleverVsSmart.Presentation.UI
+{
+    /// <summary>
+    /// Displays the live Google Play Games Account Name inside the top-left wooden pill ('playernamefield')
+    /// and the player's Coin Balance (default 500) inside the top-right coin bar ('coins_bg' / 'coins_panel').
+    /// Uses World-Space TextMeshPro parented directly to each wooden sprite so it stays 100% locked
+    /// inside the boxes on every phone screen ratio (16:9, 20:9, iPads) with zero drift!
+    /// </summary>
+    public class HomeTopBarPresenter : MonoBehaviour
+    {
+        public static HomeTopBarPresenter Instance { get; private set; }
+
+        public const int DefaultStartingCoins = 500;
+        public const string LocalCoinsPrefsKey = "CVS_PlayerCoins_v1";
+        public const string SavedAccountNamePrefsKey = "CVS_SavedGooglePlayName_v1";
+
+        private TextMeshPro _playerNameTmp;
+        private TextMeshPro _coinsTmp;
+        private float _refreshTimer = 0f;
+        private bool _subscribedAuth = false;
+        private bool _subscribedCloud = false;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void InitSceneHook()
+        {
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            CheckAndBootstrap(SceneManager.GetActiveScene());
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            CheckAndBootstrap(scene);
+        }
+
+        private static void CheckAndBootstrap(Scene scene)
+        {
+            if (scene.name == "HomeSceen" || scene.name == "HomeScreen" || scene.name == "Home" ||
+                scene.name == "Online_Sceen" || scene.name == "OnlineScene")
+            {
+                if (FindFirstObjectByType<HomeTopBarPresenter>() == null)
+                {
+                    var go = new GameObject("[HomeTopBarPresenter]");
+                    go.AddComponent<HomeTopBarPresenter>();
+                }
+            }
+        }
+
+        private void Awake()
+        {
+            if (Instance == null) Instance = this;
+            else { Destroy(gameObject); return; }
+
+            // Ensure starting 500 coins exists for fresh installs
+            if (!PlayerPrefs.HasKey(LocalCoinsPrefsKey))
+            {
+                PlayerPrefs.SetInt(LocalCoinsPrefsKey, DefaultStartingCoins);
+                PlayerPrefs.Save();
+            }
+
+            // Ensure Google Play Games Auth Manager is running to fetch player account name
+            if (GoogleFirebaseAuthManager.Instance == null && FindFirstObjectByType<GoogleFirebaseAuthManager>() == null)
+            {
+                var authGo = new GameObject("[GoogleFirebaseAuthManager]");
+                authGo.AddComponent<GoogleFirebaseAuthManager>();
+            }
+        }
+
+        private void Start()
+        {
+            AttachLabelsToTopBarSprites();
+            SubscribeToServices();
+            RefreshDisplay();
+        }
+
+        private void Update()
+        {
+            SubscribeToServices();
+
+            _refreshTimer += Time.unscaledDeltaTime;
+            if (_refreshTimer >= 0.5f)
+            {
+                _refreshTimer = 0f;
+                RefreshDisplay();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_subscribedAuth && GoogleFirebaseAuthManager.Instance != null)
+            {
+                GoogleFirebaseAuthManager.Instance.OnAuthStateChanged -= HandleAuthStateChanged;
+            }
+            if (_subscribedCloud && FirebaseCloudSaveManager.Instance != null)
+            {
+                FirebaseCloudSaveManager.Instance.OnDataLoaded -= HandleCloudDataLoaded;
+            }
+            if (Instance == this) Instance = null;
+        }
+
+        private void SubscribeToServices()
+        {
+            if (!_subscribedAuth && GoogleFirebaseAuthManager.Instance != null)
+            {
+                GoogleFirebaseAuthManager.Instance.OnAuthStateChanged -= HandleAuthStateChanged;
+                GoogleFirebaseAuthManager.Instance.OnAuthStateChanged += HandleAuthStateChanged;
+                _subscribedAuth = true;
+            }
+
+            if (!_subscribedCloud && FirebaseCloudSaveManager.Instance != null)
+            {
+                FirebaseCloudSaveManager.Instance.OnDataLoaded -= HandleCloudDataLoaded;
+                FirebaseCloudSaveManager.Instance.OnDataLoaded += HandleCloudDataLoaded;
+                _subscribedCloud = true;
+            }
+        }
+
+        private void HandleAuthStateChanged(bool signedIn, UserProfile profile)
+        {
+            if (signedIn && profile != null && !string.IsNullOrEmpty(profile.DisplayName))
+            {
+                PlayerPrefs.SetString(SavedAccountNamePrefsKey, profile.DisplayName);
+                PlayerPrefs.Save();
+            }
+            RefreshDisplay();
+        }
+
+        private void HandleCloudDataLoaded(PlayerDataModel data)
+        {
+            if (data != null && data.Coins > 0)
+            {
+                PlayerPrefs.SetInt(LocalCoinsPrefsKey, data.Coins);
+                PlayerPrefs.Save();
+            }
+            RefreshDisplay();
+        }
+
+        private void AttachLabelsToTopBarSprites()
+        {
+            // 1. Top-Left Wooden Pill: Google Play Account Name ('playernamefield' in HomeSceen, 'Name_filed' in Online_Sceen)
+            GameObject nameBox = GameObject.Find("playernamefield") ??
+                                 GameObject.Find("PlayerNameField") ??
+                                 GameObject.Find("Name_filed") ??
+                                 GameObject.Find("Name_field");
+            if (nameBox != null)
+            {
+                _playerNameTmp = CreateOrGetFittedWorldLabel(
+                    nameBox,
+                    "AccountNameLabel",
+                    localOffset: new Vector3(0.025f, -0.02f, -0.05f),
+                    widthFraction: 0.56f,
+                    heightFraction: 0.40f,
+                    color: new Color(1f, 0.94f, 0.74f, 1f), // Warm cream-gold matching wood palette
+                    maxFontSize: 3.0f,
+                    charSpacing: 3.5f
+                );
+            }
+            else
+            {
+                Debug.LogWarning("[HomeTopBarPresenter] Could not find player name box in current scene.");
+            }
+
+            // 2. Top-Right Coin Bar: Coins Count ('coins_bg' / 'coins_panel' / top-right bar in Online_Sceen)
+            GameObject coinBox = GameObject.Find("coins_bg") ??
+                                 GameObject.Find("coins_panel") ??
+                                 GameObject.Find("CoinsBar") ??
+                                 FindTopRightCoinBarByPosition();
+            if (coinBox != null)
+            {
+                // Centered slightly between the left gold Star icon and right edge / '+' button
+                _coinsTmp = CreateOrGetFittedWorldLabel(
+                    coinBox,
+                    "CoinsCountLabel",
+                    localOffset: new Vector3(0.05f, -0.01f, -0.05f),
+                    widthFraction: 0.50f,
+                    heightFraction: 0.54f,
+                    color: new Color(1f, 0.90f, 0.28f, 1f), // Vibrant Gold
+                    maxFontSize: 5.2f,
+                    charSpacing: 2.0f
+                );
+            }
+        }
+
+        private GameObject FindTopRightCoinBarByPosition()
+        {
+            foreach (var sr in FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None))
+            {
+                if (sr == null || sr.sprite == null) continue;
+                var pos = sr.transform.position;
+                // Top-right coin pill sits around x = 5.0..7.3, y = 3.8..4.6 (left of the settings gear at x ~ 8.0)
+                if (pos.x >= 4.8f && pos.x <= 7.3f && pos.y >= 3.8f && pos.y <= 4.6f && sr.bounds.size.x >= 1.5f)
+                {
+                    return sr.gameObject;
+                }
+            }
+            return null;
+        }
+
+        private TextMeshPro CreateOrGetFittedWorldLabel(
+            GameObject parentObj,
+            string childName,
+            Vector3 localOffset,
+            float widthFraction,
+            float heightFraction,
+            Color color,
+            float maxFontSize,
+            float charSpacing = 2.0f)
+        {
+            var parentSr = parentObj.GetComponent<SpriteRenderer>();
+            int targetSortingOrder = (parentSr != null ? parentSr.sortingOrder : 5) + 5;
+            string targetSortingLayer = parentSr != null ? parentSr.sortingLayerName : "Default";
+
+            // Compute unscaled local sprite bounds so text fits snugly inside the wooden frame
+            float boxW = 3.2f;
+            float boxH = 0.85f;
+            if (parentSr != null && parentSr.sprite != null)
+            {
+                boxW = parentSr.sprite.bounds.size.x;
+                boxH = parentSr.sprite.bounds.size.y;
+            }
+
+            Transform existing = parentObj.transform.Find(childName);
+            GameObject lblGo;
+            TextMeshPro tmp;
+
+            if (existing != null)
+            {
+                lblGo = existing.gameObject;
+                tmp = lblGo.GetComponent<TextMeshPro>() ?? lblGo.AddComponent<TextMeshPro>();
+            }
+            else
+            {
+                lblGo = new GameObject(childName);
+                lblGo.transform.SetParent(parentObj.transform, false);
+                tmp = lblGo.AddComponent<TextMeshPro>();
+            }
+
+            lblGo.transform.localPosition = new Vector3(localOffset.x * boxW, localOffset.y * boxH, localOffset.z);
+            lblGo.transform.localRotation = Quaternion.identity;
+            lblGo.transform.localScale = Vector3.one;
+
+            var rt = tmp.rectTransform;
+            rt.sizeDelta = new Vector2(boxW * widthFraction, boxH * heightFraction);
+
+            var defaultFont = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+            if (defaultFont != null) tmp.font = defaultFont;
+
+            tmp.color = color;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.characterSpacing = charSpacing;
+            tmp.margin = new Vector4(boxW * 0.04f, boxH * 0.04f, boxW * 0.04f, boxH * 0.04f);
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.overflowMode = TextOverflowModes.Ellipsis;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 1.5f;
+            tmp.fontSizeMax = maxFontSize;
+
+            var renderer = tmp.GetComponent<MeshRenderer>();
+            if (renderer != null)
+            {
+                renderer.sortingLayerName = targetSortingLayer;
+                renderer.sortingOrder = targetSortingOrder;
+            }
+
+            return tmp;
+        }
+
+        public void RefreshDisplay()
+        {
+            if (_playerNameTmp != null)
+            {
+                _playerNameTmp.text = ResolveGooglePlayAccountName();
+            }
+
+            if (_coinsTmp != null)
+            {
+                int coins = ResolveCurrentCoins();
+                _coinsTmp.text = coins.ToString("N0");
+            }
+        }
+
+        private string ResolveGooglePlayAccountName()
+        {
+            if (GoogleFirebaseAuthManager.Instance != null &&
+                GoogleFirebaseAuthManager.Instance.CurrentUser != null &&
+                !string.IsNullOrEmpty(GoogleFirebaseAuthManager.Instance.CurrentUser.DisplayName))
+            {
+                return GoogleFirebaseAuthManager.Instance.CurrentUser.DisplayName;
+            }
+
+            if (FirebaseCloudSaveManager.Instance != null &&
+                FirebaseCloudSaveManager.Instance.CachedData != null &&
+                !string.IsNullOrEmpty(FirebaseCloudSaveManager.Instance.CachedData.DisplayName))
+            {
+                return FirebaseCloudSaveManager.Instance.CachedData.DisplayName;
+            }
+
+            string cachedName = PlayerPrefs.GetString(SavedAccountNamePrefsKey, "");
+            if (!string.IsNullOrEmpty(cachedName))
+            {
+                return cachedName;
+            }
+
+            return "Player";
+        }
+
+        private int ResolveCurrentCoins()
+        {
+            if (FirebaseCloudSaveManager.Instance != null &&
+                FirebaseCloudSaveManager.Instance.CachedData != null &&
+                FirebaseCloudSaveManager.Instance.CachedData.Coins > 0)
+            {
+                return FirebaseCloudSaveManager.Instance.CachedData.Coins;
+            }
+
+            return PlayerPrefs.GetInt(LocalCoinsPrefsKey, DefaultStartingCoins);
+        }
+    }
+}

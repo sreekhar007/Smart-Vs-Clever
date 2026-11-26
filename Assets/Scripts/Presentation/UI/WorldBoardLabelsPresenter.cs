@@ -114,6 +114,13 @@ namespace CleverVsSmart.Presentation.UI
 
         private void SetupWorldLabels()
         {
+            // Yield completely when the custom Jungle HUD artwork is present
+            // (InGameMatchHUD handles all scores, timers, and turn banners on the custom shields & wooden bars)
+            if (GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_3") != null)
+            {
+                return;
+            }
+
             // 1. Smart Plaque (Main_game_screnn_elements_4 on left)
             var smartPlaque = GameObject.Find("Main_game_screnn_elements_4");
             if (smartPlaque != null)

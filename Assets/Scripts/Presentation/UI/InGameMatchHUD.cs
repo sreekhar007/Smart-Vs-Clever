@@ -49,6 +49,8 @@ namespace CleverVsSmart.Presentation.UI
 
         private Canvas _canvas;
         private CanvasScaler _scaler;
+        private Canvas _worldHudCanvas;
+        private bool _usingCustomJungleHUD = false;
 
         // Smart (P1) UI - Anchored Top-Left
         private TextMeshProUGUI _smartScoreText;
@@ -152,9 +154,17 @@ namespace CleverVsSmart.Presentation.UI
             // If match is over, stop ticking turn banners and show Match Finished & Game Over Popup
             if (GameManager.Instance.StateMachine?.CurrentState is CleverVsSmart.Core.StateMachine.MatchOverState)
             {
-                if (_centerTurnBannerGo != null && _centerTurnBannerGo.activeSelf) _centerTurnBannerGo.SetActive(false);
+                if (!_usingCustomJungleHUD && _centerTurnBannerGo != null && _centerTurnBannerGo.activeSelf)
+                {
+                    _centerTurnBannerGo.SetActive(false);
+                }
+                else if (_usingCustomJungleHUD && _centerTurnBannerText != null)
+                {
+                    _centerTurnBannerText.text = "MATCH OVER";
+                    _centerTurnBannerText.color = new Color(1f, 0.85f, 0.25f);
+                }
                 if (_activeBonusBanner != null && _activeBonusBanner.activeSelf) _activeBonusBanner.SetActive(false);
-                if (_matchTimerText != null) _matchTimerText.text = "TIME: 00:00 (OVER)";
+                if (_matchTimerText != null) _matchTimerText.text = _usingCustomJungleHUD ? "00:00" : "TIME: 00:00 (OVER)";
                 if (_gameOverPopupGo != null && !_gameOverPopupGo.activeSelf)
                 {
                     ShowGameOverModal();
@@ -173,18 +183,49 @@ namespace CleverVsSmart.Presentation.UI
                 string badgeStr = moves > 1 ? $"{moves} MOVES! ({sec}s)" : $"YOUR TURN ({sec}s)";
                 if (isSmart)
                 {
-                    if (_smartTurnText != null) _smartTurnText.text = badgeStr;
+                    if (_smartTurnText != null)
+                    {
+                        _smartTurnText.text = badgeStr;
+                        _smartTurnText.color = Color.white;
+                    }
+                    if (_usingCustomJungleHUD && _cleverTurnText != null)
+                    {
+                        _cleverTurnText.text = "WAITING...";
+                        _cleverTurnText.color = new Color(1f, 0.86f, 0.86f, 0.78f);
+                    }
                 }
                 else
                 {
-                    if (_cleverTurnText != null) _cleverTurnText.text = badgeStr;
+                    if (_cleverTurnText != null)
+                    {
+                        _cleverTurnText.text = badgeStr;
+                        _cleverTurnText.color = Color.white;
+                    }
+                    if (_usingCustomJungleHUD && _smartTurnText != null)
+                    {
+                        _smartTurnText.text = "WAITING...";
+                        _smartTurnText.color = new Color(0.84f, 0.93f, 1f, 0.78f);
+                    }
                 }
 
                 if (_centerTurnBannerText != null)
                 {
-                    string pName = isSmart ? "SMART (P1)" : "CLEVER (P2)";
-                    string mStr = moves > 1 ? $"  •  {moves} MOVES" : "";
-                    _centerTurnBannerText.text = $"{pName}'S TURN  •  {sec}s{mStr}";
+                    if (_usingCustomJungleHUD)
+                    {
+                        string pName = isSmart ? "SMART" : "CLEVER";
+                        _centerTurnBannerText.text = moves > 1
+                            ? $"{pName} • {moves}M ({sec}s)"
+                            : $"{pName}'S TURN • {sec}s";
+                        _centerTurnBannerText.color = isSmart
+                            ? new Color(0.45f, 0.90f, 1f, 1f)
+                            : new Color(1f, 0.72f, 0.30f, 1f);
+                    }
+                    else
+                    {
+                        string pName = isSmart ? "SMART (P1)" : "CLEVER (P2)";
+                        string mStr = moves > 1 ? $"  •  {moves} MOVES" : "";
+                        _centerTurnBannerText.text = $"{pName}'S TURN  •  {sec}s{mStr}";
+                    }
                 }
             }
 
@@ -203,6 +244,11 @@ namespace CleverVsSmart.Presentation.UI
             {
                 CleverVsSmart.Networking.NetworkMatchController.Instance.OnQuickEmoteReceived -= HandleQuickEmoteReceived;
                 _isSubscribedToNetworkEmotes = false;
+            }
+            if (_worldHudCanvas != null)
+            {
+                Destroy(_worldHudCanvas.gameObject);
+                _worldHudCanvas = null;
             }
             if (Instance == this) Instance = null;
         }
@@ -335,7 +381,9 @@ namespace CleverVsSmart.Presentation.UI
 
             if (_boardProgressText != null)
             {
-                _boardProgressText.text = $"TILES: {revealedCount}/{totalVertices}";
+                _boardProgressText.text = _usingCustomJungleHUD
+                    ? $"{revealedCount}/{totalVertices}"
+                    : $"TILES: {revealedCount}/{totalVertices}";
             }
         }
 
@@ -477,7 +525,9 @@ namespace CleverVsSmart.Presentation.UI
 
             int minutes = Mathf.FloorToInt(remainingSec / 60f);
             int seconds = Mathf.FloorToInt(remainingSec % 60f);
-            _matchTimerText.text = $"TIME: {minutes:00}:{seconds:00}";
+            _matchTimerText.text = _usingCustomJungleHUD
+                ? $"{minutes:00}:{seconds:00}"
+                : $"TIME: {minutes:00}:{seconds:00}";
 
             if (remainingSec <= 30f)
             {
@@ -494,7 +544,9 @@ namespace CleverVsSmart.Presentation.UI
             if (GameManager.Instance?.GridModel != null && _boostsCountText != null)
             {
                 int remaining = GameManager.Instance.GridModel.RemainingHiddenBoosts;
-                _boostsCountText.text = $"BOOSTS: {remaining}/{GridBoardModel.TotalInitialBoosts}";
+                _boostsCountText.text = _usingCustomJungleHUD
+                    ? $"{remaining}/{GridBoardModel.TotalInitialBoosts}"
+                    : $"BOOSTS: {remaining}/{GridBoardModel.TotalInitialBoosts}";
             }
         }
 
@@ -523,8 +575,8 @@ namespace CleverVsSmart.Presentation.UI
 
             _floatingBoostText.gameObject.SetActive(true);
             var rect = _floatingBoostText.rectTransform;
-            Vector2 startPos = new Vector2(0f, -56f);
-            Vector2 endPos = new Vector2(0f, -96f);
+            Vector2 startPos = _usingCustomJungleHUD ? new Vector2(0f, -210f) : new Vector2(0f, -56f);
+            Vector2 endPos = _usingCustomJungleHUD ? new Vector2(0f, -250f) : new Vector2(0f, -96f);
 
             float elapsed = 0f;
             float duration = 2.0f;
@@ -555,10 +607,20 @@ namespace CleverVsSmart.Presentation.UI
             int stars = grid.CountRemainingHiddenTokens(TokenType.DoubleBonus);
             int traps = grid.CountRemainingHiddenTokens(TokenType.SkullTrap);
 
-            if (_coinRadarText != null) _coinRadarText.text = $"+1 COIN: {coins}";
-            if (_gemRadarText != null) _gemRadarText.text = $"+2 GEM: {gems}";
-            if (_starRadarText != null) _starRadarText.text = $"2X STAR: {stars}";
-            if (_trapRadarText != null) _trapRadarText.text = $"TRAP: {traps}";
+            if (_usingCustomJungleHUD)
+            {
+                if (_coinRadarText != null) _coinRadarText.text = $"x{coins}";
+                if (_gemRadarText != null) _gemRadarText.text = $"x{gems}";
+                if (_starRadarText != null) _starRadarText.text = $"x{stars}";
+                if (_trapRadarText != null) _trapRadarText.text = $"x{traps}";
+            }
+            else
+            {
+                if (_coinRadarText != null) _coinRadarText.text = $"+1 COIN: {coins}";
+                if (_gemRadarText != null) _gemRadarText.text = $"+2 GEM: {gems}";
+                if (_starRadarText != null) _starRadarText.text = $"2X STAR: {stars}";
+                if (_trapRadarText != null) _trapRadarText.text = $"TRAP: {traps}";
+            }
         }
 
         private void HandleVertexStateChanged(int u, int v, TokenType token, VertexState state, int pointDelta)
@@ -570,8 +632,24 @@ namespace CleverVsSmart.Presentation.UI
         private void SetTurnIndicator(PlayerId activePlayer)
         {
             bool isSmart = activePlayer == PlayerId.Smart;
-            if (_smartTurnBadge != null) _smartTurnBadge.SetActive(isSmart);
-            if (_cleverTurnBadge != null) _cleverTurnBadge.SetActive(!isSmart);
+            if (!_usingCustomJungleHUD)
+            {
+                if (_smartTurnBadge != null) _smartTurnBadge.SetActive(isSmart);
+                if (_cleverTurnBadge != null) _cleverTurnBadge.SetActive(!isSmart);
+            }
+            else
+            {
+                if (_smartTurnText != null && !isSmart)
+                {
+                    _smartTurnText.text = "WAITING...";
+                    _smartTurnText.color = new Color(0.84f, 0.93f, 1f, 0.78f);
+                }
+                if (_cleverTurnText != null && isSmart)
+                {
+                    _cleverTurnText.text = "WAITING...";
+                    _cleverTurnText.color = new Color(1f, 0.86f, 0.86f, 0.78f);
+                }
+            }
 
             if (_smartCardRect != null)
             {
@@ -614,8 +692,8 @@ namespace CleverVsSmart.Presentation.UI
 
             _floatingDeltaText.gameObject.SetActive(true);
             var rect = _floatingDeltaText.rectTransform;
-            Vector2 startPos = new Vector2(0f, -56f);
-            Vector2 endPos = new Vector2(0f, -86f);
+            Vector2 startPos = _usingCustomJungleHUD ? new Vector2(0f, -210f) : new Vector2(0f, -56f);
+            Vector2 endPos = _usingCustomJungleHUD ? new Vector2(0f, -245f) : new Vector2(0f, -86f);
 
             float elapsed = 0f;
             float duration = 1.3f;
@@ -709,20 +787,30 @@ namespace CleverVsSmart.Presentation.UI
             barRect.sizeDelta = new Vector2(0, 135);
             barRect.anchoredPosition = Vector2.zero;
 
-            // Left: Smart Player Card (Anchored Top-Left)
-            _smartCardRect = CreatePlayerCard(topBar.transform, isSmart: true);
+            // Auto-detect custom hand-crafted Jungle HUD sprites in MainGameesceeen
+            _usingCustomJungleHUD = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_3") != null;
 
-            // Right: Clever Player Card (Anchored Top-Right)
-            _cleverCardRect = CreatePlayerCard(topBar.transform, isSmart: false);
+            if (_usingCustomJungleHUD)
+            {
+                BuildCustomJungleWorldHUD();
+            }
+            else
+            {
+                // Left: Smart Player Card (Anchored Top-Left)
+                _smartCardRect = CreatePlayerCard(topBar.transform, isSmart: true);
 
-            // Center Row 1: Match Timer, Boosts Counter & Progress Capsule
-            CreateCenterStatus(topBar.transform);
+                // Right: Clever Player Card (Anchored Top-Right)
+                _cleverCardRect = CreatePlayerCard(topBar.transform, isSmart: false);
 
-            // Center Row 2: Token Radar Capsule (Coins, Gems, Stars, Traps)
-            CreateRadarCapsule(topBar.transform);
+                // Center Row 1: Match Timer, Boosts Counter & Progress Capsule
+                CreateCenterStatus(topBar.transform);
 
-            // Center Row 3: Prominent 20s Turn Countdown Banner
-            CreateCenterTurnBanner(topBar.transform);
+                // Center Row 2: Token Radar Capsule (Coins, Gems, Stars, Traps)
+                CreateRadarCapsule(topBar.transform);
+
+                // Center Row 3: Prominent 20s Turn Countdown Banner
+                CreateCenterTurnBanner(topBar.transform);
+            }
 
             // Floating Delta Text
             var deltaGo = new GameObject("FloatingDeltaText");
@@ -768,6 +856,269 @@ namespace CleverVsSmart.Presentation.UI
 
             // Game Over Modal Popup (Appears when match completes or match timer expires)
             CreateGameOverPopup(canvasObj.transform);
+        }
+
+        private void BuildCustomJungleWorldHUD()
+        {
+            var worldCanvasGo = new GameObject("[JungleHUD_WorldCanvas]");
+            _worldHudCanvas = worldCanvasGo.AddComponent<Canvas>();
+            _worldHudCanvas.renderMode = RenderMode.WorldSpace;
+            _worldHudCanvas.worldCamera = Camera.main;
+            _worldHudCanvas.sortingOrder = 400;
+
+            var wcRect = worldCanvasGo.GetComponent<RectTransform>();
+            wcRect.position = Vector3.zero;
+            wcRect.sizeDelta = new Vector2(2400f, 1400f);
+            wcRect.localScale = new Vector3(0.01f, 0.01f, 1f); // 100 canvas units = 1.0 world unit
+
+            // Helper to fetch live SpriteRenderer bounds by scene object name
+            bool TryGetBounds(string objName, out Bounds b)
+            {
+                var go = GameObject.Find(objName);
+                if (go != null)
+                {
+                    var sr = go.GetComponent<SpriteRenderer>();
+                    if (sr != null)
+                    {
+                        b = sr.bounds;
+                        return true;
+                    }
+                }
+                b = default;
+                return false;
+            }
+
+            // 1. TOP BAR — TIME, BOOSTS, TILES (shared straight Y baseline + MidlineLeft so all 3 align laser-straight!)
+            bool hasTopBar = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_3", out Bounds topBarB);
+            bool hasTilesIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_6", out Bounds tilesIconB);
+            bool hasBoostsLabel = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_1", out Bounds boostsLabelB);
+            bool hasTimeLabel = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_0", out Bounds timeLabelB);
+            bool hasTilesLabel = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_2", out Bounds tilesLabelB);
+
+            float topRowY = hasTimeLabel
+                ? (timeLabelB.center.y + 0.035f)
+                : (hasTopBar ? topBarB.center.y + 0.10f : 4.37f);
+
+            if (hasTimeLabel)
+            {
+                float leftX = timeLabelB.max.x + 0.06f;
+                // Stay cleanly left of the lightning icon (~0.56 units left of BOOSTS: label)
+                float rightX = hasBoostsLabel ? (boostsLabelB.min.x - 0.56f) : (leftX + 1.25f);
+                float width = Mathf.Clamp(rightX - leftX, 0.70f, 1.35f);
+                _matchTimerText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_TimeValue",
+                    new Vector3(leftX, topRowY, 0f),
+                    new Vector2(width, 0.54f), "05:00", 30f, 16f,
+                    new Color(1f, 0.90f, 0.32f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            if (hasBoostsLabel)
+            {
+                float leftX = boostsLabelB.max.x + 0.06f;
+                float rightX = hasTilesIcon ? (tilesIconB.min.x - 0.14f) : (leftX + 0.90f);
+                float width = Mathf.Clamp(rightX - leftX, 0.55f, 0.95f);
+                _boostsCountText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_BoostsValue",
+                    new Vector3(leftX, topRowY, 0f),
+                    new Vector2(width, 0.54f), "15/15", 27f, 14f,
+                    new Color(0.32f, 0.95f, 1f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            if (hasTilesLabel)
+            {
+                float leftX = tilesLabelB.max.x + 0.06f;
+                float rightX = hasTopBar ? (topBarB.max.x - 0.52f) : (leftX + 0.85f);
+                float width = Mathf.Clamp(rightX - leftX, 0.55f, 0.92f);
+                _boardProgressText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_TilesValue",
+                    new Vector3(leftX, topRowY, 0f),
+                    new Vector2(width, 0.54f), "0/25", 27f, 14f,
+                    new Color(1f, 0.95f, 0.82f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            // 2. SECOND ROW LEFT BAR — BOOST RADAR COUNTS (shared straight Y baseline + MidlineLeft)
+            bool hasRadarBar = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_3 (1)", out Bounds radarBarB);
+            bool hasCoinIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_23", out Bounds coinIconB);
+            bool hasGemIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_24", out Bounds gemIconB);
+            bool hasStarIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_25", out Bounds starIconB);
+            bool hasTrapIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_26", out Bounds trapIconB);
+
+            float radarRowY = hasCoinIcon
+                ? (coinIconB.center.y + 0.03f)
+                : (hasRadarBar ? radarBarB.center.y + 0.08f : 3.39f);
+
+            if (hasCoinIcon)
+            {
+                float leftX = coinIconB.max.x + 0.05f;
+                float rightX = hasGemIcon ? (gemIconB.min.x - 0.12f) : (leftX + 0.62f);
+                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
+                _coinRadarText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_CoinRadar",
+                    new Vector3(leftX, radarRowY, 0f),
+                    new Vector2(width, 0.42f), "x0", 23f, 13f,
+                    new Color(1f, 0.88f, 0.25f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            if (hasGemIcon)
+            {
+                float leftX = gemIconB.max.x + 0.05f;
+                float rightX = hasStarIcon ? (starIconB.min.x - 0.12f) : (leftX + 0.62f);
+                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
+                _gemRadarText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_GemRadar",
+                    new Vector3(leftX, radarRowY, 0f),
+                    new Vector2(width, 0.42f), "x0", 23f, 13f,
+                    new Color(0.32f, 0.88f, 1f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            if (hasStarIcon)
+            {
+                float leftX = starIconB.max.x + 0.05f;
+                float rightX = hasTrapIcon ? (trapIconB.min.x - 0.12f) : (leftX + 0.62f);
+                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
+                _starRadarText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_StarRadar",
+                    new Vector3(leftX, radarRowY, 0f),
+                    new Vector2(width, 0.42f), "x0", 23f, 13f,
+                    new Color(0.95f, 0.56f, 1f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            if (hasTrapIcon)
+            {
+                float leftX = trapIconB.max.x + 0.05f;
+                float rightX = hasRadarBar ? (radarBarB.max.x - 0.42f) : (leftX + 0.62f);
+                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
+                _trapRadarText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_TrapRadar",
+                    new Vector3(leftX, radarRowY, 0f),
+                    new Vector2(width, 0.42f), "x0", 23f, 13f,
+                    new Color(1f, 0.42f, 0.38f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+            }
+
+            // 3. SECOND ROW RIGHT BAR — LIVE TURN BANNER (lifted to true visual center of wooden pill)
+            if (TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_3 (2)", out Bounds turnPillB))
+            {
+                _centerTurnBannerText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_TurnBanner",
+                    new Vector3(turnPillB.center.x, turnPillB.center.y + 0.06f, 0f),
+                    new Vector2(turnPillB.size.x * 0.76f, turnPillB.size.y * 0.56f),
+                    "SMART'S TURN • 20s", 23f, 13f,
+                    new Color(0.45f, 0.90f, 1f, 1f), TextAlignmentOptions.Midline, leftPivot: false);
+                _centerTurnBannerGo = _centerTurnBannerText.gameObject;
+            }
+
+            // 4. LEFT SHIELD — SMART SCORE, 2X BADGE, AND BLUE TURN RIBBON
+            if (TryGetBounds("Main_game_screnn_elements_4", out Bounds smartShieldB))
+            {
+                _smartScoreText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_SmartScore",
+                    new Vector3(smartShieldB.center.x, smartShieldB.center.y - 0.01f * smartShieldB.size.y, 0f),
+                    new Vector2(smartShieldB.size.x * 0.62f, smartShieldB.size.y * 0.30f),
+                    "0", 86f, 38f, Color.white, TextAlignmentOptions.Center, leftPivot: false);
+                _smartCardRect = _smartScoreText.rectTransform;
+
+                _smartTurnText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_SmartTurn",
+                    new Vector3(smartShieldB.center.x, smartShieldB.center.y - 0.305f * smartShieldB.size.y, 0f),
+                    new Vector2(smartShieldB.size.x * 0.54f, smartShieldB.size.y * 0.14f),
+                    "YOUR TURN (20s)", 24f, 12f, Color.white, TextAlignmentOptions.Midline, leftPivot: false);
+                _smartTurnBadge = _smartTurnText.gameObject;
+
+                _smartMultBadge = CreateWorldMultBadge(
+                    worldCanvasGo.transform, "World_SmartMultBadge",
+                    new Vector3(smartShieldB.center.x + smartShieldB.size.x * 0.25f, smartShieldB.center.y + smartShieldB.size.y * 0.12f, 0f));
+            }
+
+            // 5. RIGHT SHIELD — CLEVER SCORE, 2X BADGE, AND RED TURN RIBBON
+            if (TryGetBounds("Main_game_screnn_elements_5", out Bounds cleverShieldB))
+            {
+                _cleverScoreText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_CleverScore",
+                    new Vector3(cleverShieldB.center.x, cleverShieldB.center.y - 0.01f * cleverShieldB.size.y, 0f),
+                    new Vector2(cleverShieldB.size.x * 0.62f, cleverShieldB.size.y * 0.30f),
+                    "0", 86f, 38f, Color.white, TextAlignmentOptions.Center, leftPivot: false);
+                _cleverCardRect = _cleverScoreText.rectTransform;
+
+                _cleverTurnText = CreateWorldLabel(
+                    worldCanvasGo.transform, "World_CleverTurn",
+                    new Vector3(cleverShieldB.center.x, cleverShieldB.center.y - 0.305f * cleverShieldB.size.y, 0f),
+                    new Vector2(cleverShieldB.size.x * 0.54f, cleverShieldB.size.y * 0.14f),
+                    "WAITING...", 24f, 12f, new Color(1f, 0.86f, 0.86f, 0.78f), TextAlignmentOptions.Midline, leftPivot: false);
+                _cleverTurnBadge = _cleverTurnText.gameObject;
+
+                _cleverMultBadge = CreateWorldMultBadge(
+                    worldCanvasGo.transform, "World_CleverMultBadge",
+                    new Vector3(cleverShieldB.center.x + cleverShieldB.size.x * 0.25f, cleverShieldB.center.y + cleverShieldB.size.y * 0.12f, 0f));
+            }
+        }
+
+        private TextMeshProUGUI CreateWorldLabel(
+            Transform parent, string name, Vector3 worldPos, Vector2 worldSize,
+            string initialText, float fontSize, float minFontSize, Color color,
+            TextAlignmentOptions alignment, bool leftPivot)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = leftPivot ? new Vector2(0f, 0.5f) : new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(worldPos.x * 100f, worldPos.y * 100f);
+            rt.sizeDelta = new Vector2(worldSize.x * 100f, worldSize.y * 100f);
+
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            tmp.text = initialText;
+            tmp.fontSize = fontSize;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = minFontSize;
+            tmp.fontSizeMax = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = color;
+            tmp.alignment = alignment;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.raycastTarget = false;
+            tmp.outlineWidth = 0.22f;
+            tmp.outlineColor = new Color32(42, 18, 5, 255);
+            return tmp;
+        }
+
+        private GameObject CreateWorldMultBadge(Transform parent, string name, Vector3 worldPos)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(worldPos.x * 100f, worldPos.y * 100f);
+            rt.sizeDelta = new Vector2(64f, 36f);
+
+            var bg = go.AddComponent<Image>();
+            bg.color = new Color(1f, 0.82f, 0.10f, 1f);
+            bg.raycastTarget = false;
+
+            var outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0.28f, 0.12f, 0.02f, 1f);
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            var txtGo = new GameObject("MultLabel");
+            txtGo.transform.SetParent(go.transform, false);
+            var txtRt = txtGo.AddComponent<RectTransform>();
+            txtRt.anchorMin = Vector2.zero;
+            txtRt.anchorMax = Vector2.one;
+            txtRt.offsetMin = Vector2.zero;
+            txtRt.offsetMax = Vector2.zero;
+
+            var txt = txtGo.AddComponent<TextMeshProUGUI>();
+            txt.text = "2X";
+            txt.fontSize = 24f;
+            txt.fontStyle = FontStyles.Bold;
+            txt.color = new Color(0.24f, 0.10f, 0.02f, 1f);
+            txt.alignment = TextAlignmentOptions.Center;
+            txt.raycastTarget = false;
+
+            go.SetActive(false);
+            return go;
         }
 
         private void ApplySafeAreaIfNeeded()
@@ -1342,7 +1693,7 @@ namespace CleverVsSmart.Presentation.UI
             rect.anchorMax = new Vector2(0.5f, 1f);
             rect.pivot = new Vector2(0.5f, 0.5f);
             rect.sizeDelta = new Vector2(530, 42);
-            rect.anchoredPosition = new Vector2(0, -195);
+            rect.anchoredPosition = new Vector2(0, _usingCustomJungleHUD ? -255f : -195f);
 
             var bg = bannerGo.AddComponent<Image>();
             bg.color = new Color(0.06f, 0.09f, 0.14f, 0.94f);

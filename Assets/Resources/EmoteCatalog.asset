@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1403070b7d7daf24aa206f030b68f572, type: 3}
+  m_Name: EmoteCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Presentation.UI.EmoteCatalog
+  emotes:
+  - emoteName: Cappuccino Assassino
+    stickerSprite: {fileID: -848817018952963701, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 0
+  - emoteName: Tralalero Tralala
+    stickerSprite: {fileID: 9188849710015183933, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 0
+  - emoteName: Bombardiro Crocodilo
+    stickerSprite: {fileID: -1809998135008863138, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 0
+  - emoteName: Aureo Oca
+    stickerSprite: {fileID: -3260751464585914343, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 0
+  - emoteName: Vaca Saturno
+    stickerSprite: {fileID: 5776854950179602003, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 0
+  - emoteName: Brr Brr Patapim
+    stickerSprite: {fileID: 7190851547849239858, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 500
+  - emoteName: Frigo Camelo
+    stickerSprite: {fileID: -2329918850014731041, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 750
+  - emoteName: Lirili Larila
+    stickerSprite: {fileID: -1100297850, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 1000
+  - emoteName: Tung Tung Sahur
+    stickerSprite: {fileID: 1090954147, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 1500
+  - emoteName: Ballerina Cappuccina
+    stickerSprite: {fileID: -991130454, guid: 7a3bf243ad2d7d944bc47fc88a6583b6, type: 3}
+    coinCost: 2500

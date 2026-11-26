@@ -1,0 +1,605 @@
+fileFormatVersion: 2
+guid: 7e7d10963738ae747933b08124fde30c
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 7212876038483961941
+    second: Gold Coin Game Buttons_0
+  - first:
+      213: -3431310375662279913
+    second: Gold Coin Game Buttons_1
+  - first:
+      213: 1497747063967388732
+    second: Gold Coin Game Buttons_2
+  - first:
+      213: -7370872648340454074
+    second: Gold Coin Game Buttons_3
+  - first:
+      213: -8509748294610716640
+    second: Gold Coin Game Buttons_4
+  - first:
+      213: -487296054745785585
+    second: Gold Coin Game Buttons_5
+  - first:
+      213: -4358070442026830886
+    second: Gold Coin Game Buttons_6
+  - first:
+      213: -3348660575551244898
+    second: Gold Coin Game Buttons_7
+  - first:
+      213: 3258102307381231860
+    second: Gold Coin Game Buttons_8
+  - first:
+      213: 1545620063310487026
+    second: Gold Coin Game Buttons_9
+  - first:
+      213: 8357709235597029180
+    second: Gold Coin Game Buttons_10
+  - first:
+      213: -4191374183026873279
+    second: Gold Coin Game Buttons_11
+  - first:
+      213: 5515237536112376019
+    second: Gold Coin Game Buttons_12
+  - first:
+      213: 2769851569384840742
+    second: Gold Coin Game Buttons_13
+  - first:
+      213: 5761794476187027014
+    second: Gold Coin Game Buttons_14
+  - first:
+      213: 648126342171696226
+    second: Gold Coin Game Buttons_15
+  - first:
+      213: -4697955407295875167
+    second: Gold Coin Game Buttons_16
+  - first:
+      213: -1696948595379382538
+    second: Gold Coin Game Buttons_17
+  - first:
+      213: 1030901491266735112
+    second: Gold Coin Game Buttons_18
+  - first:
+      213: -1560686482858005788
+    second: Gold Coin Game Buttons_19
+  - first:
+      213: -3014661816038772383
+    second: Gold Coin Game Buttons_20
+  - first:
+      213: 7776634860604150574
+    second: Gold Coin Game Buttons_21
+  - first:
+      213: 4423201546313862554
+    second: Gold Coin Game Buttons_22
+  - first:
+      213: -6472080178429878166
+    second: Gold Coin Game Buttons_23
+  - first:
+      213: -116905405828184012
+    second: Gold Coin Game Buttons_24
+  - first:
+      213: 8865394457895176828
+    second: Gold Coin Game Buttons_25
+  - first:
+      213: -341471259075841047
+    second: Gold Coin Game Buttons_26
+  - first:
+      213: -4528119126730963636
+    second: Gold Coin Game Buttons_27
+  - first:
+      213: 7585384605941418292
+    second: Gold Coin Game Buttons_28
+  - first:
+      213: 6955736288851865379
+    second: Gold Coin Game Buttons_29
+  - first:
+      213: 5228327007407001456
+    second: Gold Coin Game Buttons_30
+  - first:
+      213: -1727508089539344333
+    second: Gold Coin Game Buttons_31
+  - first:
+      213: 7080683883069531776
+    second: Gold Coin Game Buttons_32
+  - first:
+      213: 5368124434862292926
+    second: Gold Coin Game Buttons_33
+  - first:
+      213: -2572617006127258834
+    second: Gold Coin Game Buttons_34
+  - first:
+      213: -4801305845256141415
+    second: Gold Coin Game Buttons_35
+  - first:
+      213: -3281222362385597092
+    second: Gold Coin Game Buttons_36
+  - first:
+      213: 4128072194255427612
+    second: Gold Coin Game Buttons_37
+  - first:
+      213: -6397381961310812520
+    second: Gold Coin Game Buttons_38
+  - first:
+      213: -7694519808968614426
+    second: Gold Coin Game Buttons_39
+  - first:
+      213: -3260390167828949300
+    second: Gold Coin Game Buttons_40
+  - first:
+      213: -6507348592496878365
+    second: Gold Coin Game Buttons_41
+  - first:
+      213: 2488541114847079363
+    second: Gold Coin Game Buttons_42
+  - first:
+      213: -8970152245780642977
+    second: Gold Coin Game Buttons_43
+  - first:
+      213: 5342842974777467109
+    second: Gold Coin Game Buttons_44
+  - first:
+      213: 423437527246542772
+    second: Gold Coin Game Buttons_45
+  - first:
+      213: 4264377537328949991
+    second: Gold Coin Game Buttons_46
+  - first:
+      213: 6116294712151134240
+    second: Gold Coin Game Buttons_47
+  - first:
+      213: -1686983469456492508
+    second: Gold Coin Game Buttons_48
+  - first:
+      213: 2099870163949974659
+    second: Gold Coin Game Buttons_49
+  - first:
+      213: -8274391735794683637
+    second: Gold Coin Game Buttons_50
+  - first:
+      213: -5496473143728873533
+    second: Gold Coin Game Buttons_51
+  - first:
+      213: 279613152300174047
+    second: Gold Coin Game Buttons_52
+  - first:
+      213: 41318916329944920
+    second: Gold Coin Game Buttons_53
+  - first:
+      213: 7390910948765037155
+    second: Gold Coin Game Buttons_54
+  - first:
+      213: -7386275411298113460
+    second: Gold Coin Game Buttons_55
+  - first:
+      213: -7471092912694194557
+    second: Gold Coin Game Buttons_56
+  - first:
+      213: 3827938021391360770
+    second: Gold Coin Game Buttons_57
+  - first:
+      213: 6306149483410883932
+    second: Gold Coin Game Buttons_58
+  - first:
+      213: -5185818420425864349
+    second: Gold Coin Game Buttons_59
+  - first:
+      213: -5612078125423501099
+    second: Gold Coin Game Buttons_60
+  - first:
+      213: 5285085957303689450
+    second: Gold Coin Game Buttons_61
+  - first:
+      213: 8183099499371871149
+    second: Gold Coin Game Buttons_62
+  - first:
+      213: 1009912948065300637
+    second: Gold Coin Game Buttons_63
+  - first:
+      213: 3441536207191150031
+    second: Gold Coin Game Buttons_64
+  - first:
+      213: 7760818074502863279
+    second: Gold Coin Game Buttons_65
+  - first:
+      213: 2481957749373878360
+    second: Gold Coin Game Buttons_66
+  - first:
+      213: -1771253470221332063
+    second: Gold Coin Game Buttons_67
+  - first:
+      213: -5397397198732060129
+    second: Gold Coin Game Buttons_68
+  - first:
+      213: 267072120478493516
+    second: Gold Coin Game Buttons_69
+  - first:
+      213: -6621833928541392530
+    second: Gold Coin Game Buttons_70
+  - first:
+      213: 1243941367317946271
+    second: Gold Coin Game Buttons_71
+  - first:
+      213: 4245250896329387260
+    second: Gold Coin Game Buttons_72
+  - first:
+      213: 744151241386502055
+    second: Gold Coin Game Buttons_73
+  - first:
+      213: -176536164173682298
+    second: Gold Coin Game Buttons_74
+  - first:
+      213: 5861241745263096115
+    second: Gold Coin Game Buttons_75
+  - first:
+      213: 8931113861298525038
+    second: Gold Coin Game Buttons_76
+  - first:
+      213: -8437957978238941691
+    second: Gold Coin Game Buttons_77
+  - first:
+      213: 3675698356657085440
+    second: Gold Coin Game Buttons_78
+  - first:
+      213: 4519967989025000590
+    second: Gold Coin Game Buttons_79
+  - first:
+      213: 8222362375537968177
+    second: Gold Coin Game Buttons_80
+  - first:
+      213: -4290073822181592370
+    second: Gold Coin Game Buttons_81
+  - first:
+      213: -1397185883482190108
+    second: Gold Coin Game Buttons_82
+  - first:
+      213: -6119054103990118110
+    second: Gold Coin Game Buttons_83
+  - first:
+      213: 3947974224247618922
+    second: Gold Coin Game Buttons_84
+  - first:
+      213: -1137031460033255877
+    second: Gold Coin Game Buttons_85
+  - first:
+      213: -3671124263217782157
+    second: Gold Coin Game Buttons_86
+  - first:
+      213: -119499663069103197
+    second: Gold Coin Game Buttons_87
+  - first:
+      213: 8165957150488660906
+    second: Gold Coin Game Buttons_88
+  - first:
+      213: 5598257387938474213
+    second: Gold Coin Game Buttons_89
+  - first:
+      213: 448819871474363327
+    second: Gold Coin Game Buttons_90
+  - first:
+      213: 7521452964577491177
+    second: Gold Coin Game Buttons_91
+  - first:
+      213: 2885947614954141872
+    second: Gold Coin Game Buttons_92
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Gold Coin Game Buttons_0
+      rect:
+        serializedVersion: 2
+        x: 12
+        y: 248
+        width: 540
+        height: 242
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 55863c2aa88491460800000000000000
+      internalID: 7212876038483961941
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Gold Coin Game Buttons_1
+      rect:
+        serializedVersion: 2
+        x: 548
+        y: 237
+        width: 543
+        height: 274
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 713a988a4698160d0800000000000000
+      internalID: -3431310375662279913
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Gold Coin Game Buttons_2
+      rect:
+        serializedVersion: 2
+        x: 1094
+        y: 246
+        width: 534
+        height: 272
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: c34192fe40119c410800000000000000
+      internalID: 1497747063967388732
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Gold Coin Game Buttons_3
+      rect:
+        serializedVersion: 2
+        x: 1631
+        y: 250
+        width: 538
+        height: 263
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 645460ff06665b990800000000000000
+      internalID: -7370872648340454074
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: c141883feea1f9641b80ea95143d013b
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Gold Coin Game Buttons_0: 7212876038483961941
+      Gold Coin Game Buttons_1: -3431310375662279913
+      Gold Coin Game Buttons_10: 8357709235597029180
+      Gold Coin Game Buttons_11: -4191374183026873279
+      Gold Coin Game Buttons_12: 5515237536112376019
+      Gold Coin Game Buttons_13: 2769851569384840742
+      Gold Coin Game Buttons_14: 5761794476187027014
+      Gold Coin Game Buttons_15: 648126342171696226
+      Gold Coin Game Buttons_16: -4697955407295875167
+      Gold Coin Game Buttons_17: -1696948595379382538
+      Gold Coin Game Buttons_18: 1030901491266735112
+      Gold Coin Game Buttons_19: -1560686482858005788
+      Gold Coin Game Buttons_2: 1497747063967388732
+      Gold Coin Game Buttons_20: -3014661816038772383
+      Gold Coin Game Buttons_21: 7776634860604150574
+      Gold Coin Game Buttons_22: 4423201546313862554
+      Gold Coin Game Buttons_23: -6472080178429878166
+      Gold Coin Game Buttons_24: -116905405828184012
+      Gold Coin Game Buttons_25: 8865394457895176828
+      Gold Coin Game Buttons_26: -341471259075841047
+      Gold Coin Game Buttons_27: -4528119126730963636
+      Gold Coin Game Buttons_28: 7585384605941418292
+      Gold Coin Game Buttons_29: 6955736288851865379
+      Gold Coin Game Buttons_3: -7370872648340454074
+      Gold Coin Game Buttons_30: 5228327007407001456
+      Gold Coin Game Buttons_31: -1727508089539344333
+      Gold Coin Game Buttons_32: 7080683883069531776
+      Gold Coin Game Buttons_33: 5368124434862292926
+      Gold Coin Game Buttons_34: -2572617006127258834
+      Gold Coin Game Buttons_35: -4801305845256141415
+      Gold Coin Game Buttons_36: -3281222362385597092
+      Gold Coin Game Buttons_37: 4128072194255427612
+      Gold Coin Game Buttons_38: -6397381961310812520
+      Gold Coin Game Buttons_39: -7694519808968614426
+      Gold Coin Game Buttons_4: -8509748294610716640
+      Gold Coin Game Buttons_40: -3260390167828949300
+      Gold Coin Game Buttons_41: -6507348592496878365
+      Gold Coin Game Buttons_42: 2488541114847079363
+      Gold Coin Game Buttons_43: -8970152245780642977
+      Gold Coin Game Buttons_44: 5342842974777467109
+      Gold Coin Game Buttons_45: 423437527246542772
+      Gold Coin Game Buttons_46: 4264377537328949991
+      Gold Coin Game Buttons_47: 6116294712151134240
+      Gold Coin Game Buttons_48: -1686983469456492508
+      Gold Coin Game Buttons_49: 2099870163949974659
+      Gold Coin Game Buttons_5: -487296054745785585
+      Gold Coin Game Buttons_50: -8274391735794683637
+      Gold Coin Game Buttons_51: -5496473143728873533
+      Gold Coin Game Buttons_52: 279613152300174047
+      Gold Coin Game Buttons_53: 41318916329944920
+      Gold Coin Game Buttons_54: 7390910948765037155
+      Gold Coin Game Buttons_55: -7386275411298113460
+      Gold Coin Game Buttons_56: -7471092912694194557
+      Gold Coin Game Buttons_57: 3827938021391360770
+      Gold Coin Game Buttons_58: 6306149483410883932
+      Gold Coin Game Buttons_59: -5185818420425864349
+      Gold Coin Game Buttons_6: -4358070442026830886
+      Gold Coin Game Buttons_60: -5612078125423501099
+      Gold Coin Game Buttons_61: 5285085957303689450
+      Gold Coin Game Buttons_62: 8183099499371871149
+      Gold Coin Game Buttons_63: 1009912948065300637
+      Gold Coin Game Buttons_64: 3441536207191150031
+      Gold Coin Game Buttons_65: 7760818074502863279
+      Gold Coin Game Buttons_66: 2481957749373878360
+      Gold Coin Game Buttons_67: -1771253470221332063
+      Gold Coin Game Buttons_68: -5397397198732060129
+      Gold Coin Game Buttons_69: 267072120478493516
+      Gold Coin Game Buttons_7: -3348660575551244898
+      Gold Coin Game Buttons_70: -6621833928541392530
+      Gold Coin Game Buttons_71: 1243941367317946271
+      Gold Coin Game Buttons_72: 4245250896329387260
+      Gold Coin Game Buttons_73: 744151241386502055
+      Gold Coin Game Buttons_74: -176536164173682298
+      Gold Coin Game Buttons_75: 5861241745263096115
+      Gold Coin Game Buttons_76: 8931113861298525038
+      Gold Coin Game Buttons_77: -8437957978238941691
+      Gold Coin Game Buttons_78: 3675698356657085440
+      Gold Coin Game Buttons_79: 4519967989025000590
+      Gold Coin Game Buttons_8: 3258102307381231860
+      Gold Coin Game Buttons_80: 8222362375537968177
+      Gold Coin Game Buttons_81: -4290073822181592370
+      Gold Coin Game Buttons_82: -1397185883482190108
+      Gold Coin Game Buttons_83: -6119054103990118110
+      Gold Coin Game Buttons_84: 3947974224247618922
+      Gold Coin Game Buttons_85: -1137031460033255877
+      Gold Coin Game Buttons_86: -3671124263217782157
+      Gold Coin Game Buttons_87: -119499663069103197
+      Gold Coin Game Buttons_88: 8165957150488660906
+      Gold Coin Game Buttons_89: 5598257387938474213
+      Gold Coin Game Buttons_9: 1545620063310487026
+      Gold Coin Game Buttons_90: 448819871474363327
+      Gold Coin Game Buttons_91: 7521452964577491177
+      Gold Coin Game Buttons_92: 2885947614954141872
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
