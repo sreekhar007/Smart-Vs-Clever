@@ -17,6 +17,32 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private bool _isMusicEnabled = true;
         private bool _isSfxEnabled = true;
 
+        private AudioSource _bgmSource;
+        private AudioSource _sfxSource;
+        private AudioSource _rewardSfxSource;
+        private AudioClip _defaultButtonClickClip;
+        private AudioClip _rotationClip;
+        private AudioClip _coinClip;
+        private AudioClip _diamondClip;
+        private AudioClip _skullClip;
+        private AudioClip _multiplierClip;
+        private float _buttonClickStartTime = 0f;
+        private float _rotationStartTime = 0f;
+        private float _coinStartTime = 0f;
+        private float _diamondStartTime = 0f;
+        private float _skullStartTime = 0f;
+        private float _multiplierStartTime = 0f;
+        private float _musicVolume = 0.45f;
+        private float _sfxVolume = 0.85f;
+        private float _rotationVolume = 0.90f;
+        private float _coinVolume = 0.95f;
+        private float _diamondVolume = 1.0f;
+        private float _skullVolume = 0.95f;
+        private float _multiplierVolume = 1.0f;
+        private const float ButtonClickPitch = 1.40f; // Crisp, snappy UI click speed
+        private const float RotationPitchClockwise = 1.25f;
+        private const float RotationPitchCounterClockwise = 1.15f;
+
         public bool IsMusicEnabled => _isMusicEnabled;
         public bool IsSfxEnabled => _isSfxEnabled;
 
@@ -39,12 +65,230 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
             {
                 Instance = this;
                 DontDestroyOnLoad(gameObject);
+                SetupBackgroundMusicSource();
                 LoadPreferences();
             }
             else
             {
                 Destroy(gameObject);
             }
+        }
+
+        private void SetupBackgroundMusicSource()
+        {
+            _bgmSource = gameObject.GetComponent<AudioSource>();
+            if (_bgmSource == null)
+            {
+                _bgmSource = gameObject.AddComponent<AudioSource>();
+            }
+            _bgmSource.playOnAwake = false;
+            _bgmSource.loop = true;
+            _bgmSource.spatialBlend = 0f; // Pure 2D background music
+            _bgmSource.ignoreListenerPause = false;
+
+            var config = Resources.Load<AudioLibraryConfig>("AudioLibraryConfig");
+            if (config != null)
+            {
+                if (config.backgroundMusic != null)
+                {
+                    _bgmSource.clip = config.backgroundMusic;
+                    _musicVolume = Mathf.Clamp01(config.musicVolume);
+                    _bgmSource.volume = _musicVolume;
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded BGM '{config.backgroundMusic.name}' (Looping).</color>");
+                }
+
+                if (config.buttonClickSfx != null)
+                {
+                    _defaultButtonClickClip = config.buttonClickSfx;
+                    _defaultButtonClickClip.LoadAudioData(); // Pre-warm into RAM for 0ms tap latency
+                    _buttonClickStartTime = ComputeTrimmedStartTime(_defaultButtonClickClip);
+                    _sfxVolume = Mathf.Clamp01(config.sfxVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Button SFX '{config.buttonClickSfx.name}' (trimStart={_buttonClickStartTime:F3}s, pitch={ButtonClickPitch}x).</color>");
+                }
+
+                if (config.rotationSfx != null)
+                {
+                    _rotationClip = config.rotationSfx;
+                    _rotationClip.LoadAudioData();
+                    _rotationStartTime = ComputeTrimmedStartTime(_rotationClip);
+                    _rotationVolume = Mathf.Clamp01(config.rotationVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Rotation SFX '{config.rotationSfx.name}' (trimStart={_rotationStartTime:F3}s).</color>");
+                }
+
+                if (config.coinSfx != null)
+                {
+                    _coinClip = config.coinSfx;
+                    _coinClip.LoadAudioData();
+                    _coinStartTime = ComputeTrimmedStartTime(_coinClip);
+                    _coinVolume = Mathf.Clamp01(config.coinVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Coin SFX '{config.coinSfx.name}' (trimStart={_coinStartTime:F3}s).</color>");
+                }
+
+                if (config.diamondSfx != null)
+                {
+                    _diamondClip = config.diamondSfx;
+                    _diamondClip.LoadAudioData();
+                    _diamondStartTime = ComputeTrimmedStartTime(_diamondClip);
+                    _diamondVolume = Mathf.Clamp01(config.diamondVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Diamond SFX '{config.diamondSfx.name}' (trimStart={_diamondStartTime:F3}s).</color>");
+                }
+
+                if (config.skullSfx != null)
+                {
+                    _skullClip = config.skullSfx;
+                    _skullClip.LoadAudioData();
+                    _skullStartTime = ComputeTrimmedStartTime(_skullClip);
+                    _skullVolume = Mathf.Clamp01(config.skullVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Skull SFX '{config.skullSfx.name}' (trimStart={_skullStartTime:F3}s).</color>");
+                }
+
+                if (config.multiplierSfx != null)
+                {
+                    _multiplierClip = config.multiplierSfx;
+                    _multiplierClip.LoadAudioData();
+                    _multiplierStartTime = ComputeTrimmedStartTime(_multiplierClip);
+                    _multiplierVolume = Mathf.Clamp01(config.multiplierVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Multiplier SFX '{config.multiplierSfx.name}' (trimStart={_multiplierStartTime:F3}s).</color>");
+                }
+            }
+            else
+            {
+                // Optional fallback if an AudioClip is placed directly in Resources
+                var fallbackClip = Resources.Load<AudioClip>("Game_Background");
+                if (fallbackClip != null)
+                {
+                    _bgmSource.clip = fallbackClip;
+                    _bgmSource.volume = _musicVolume;
+                }
+            }
+
+            // Dedicated 2D SFX AudioSource (controlled strictly by IsSfxEnabled / Settings SOUND SFX toggle)
+            _sfxSource = gameObject.AddComponent<AudioSource>();
+            _sfxSource.playOnAwake = false;
+            _sfxSource.loop = false;
+            _sfxSource.spatialBlend = 0f;
+            _sfxSource.volume = _sfxVolume;
+            _sfxSource.pitch = ButtonClickPitch;
+
+            // Dedicated Reward SFX AudioSource so coin/diamond/skull/2x chimes never cut off or get pitch-shifted by tile rotations
+            _rewardSfxSource = gameObject.AddComponent<AudioSource>();
+            _rewardSfxSource.playOnAwake = false;
+            _rewardSfxSource.loop = false;
+            _rewardSfxSource.spatialBlend = 0f;
+            _rewardSfxSource.volume = _coinVolume;
+            _rewardSfxSource.pitch = 1.0f;
+        }
+
+        /// <summary>
+        /// Scans the PCM waveform to skip any leading silence in the button sound clip
+        /// so the audio transient hits on frame 0 with zero perceived lag!
+        /// </summary>
+        private static float ComputeTrimmedStartTime(AudioClip clip)
+        {
+            if (clip == null || clip.samples <= 0 || clip.frequency <= 0) return 0f;
+            try
+            {
+                int channels = Mathf.Max(1, clip.channels);
+                int maxScanSamples = Mathf.Min(clip.samples, clip.frequency); // Scan up to first 1.0s
+                float[] data = new float[maxScanSamples * channels];
+                if (!clip.GetData(data, 0)) return 0f;
+
+                const float threshold = 0.015f;
+                for (int i = 0; i < data.Length; i += channels)
+                {
+                    if (Mathf.Abs(data[i]) >= threshold)
+                    {
+                        float sec = (float)(i / channels) / clip.frequency;
+                        return Mathf.Max(0f, sec - 0.005f); // 5ms lead-in for clean attack
+                    }
+                }
+            }
+            catch
+            {
+                // Compressed/streaming clip fallback
+            }
+            return 0f;
+        }
+
+        public void PlayButtonClick(AudioClip overrideClip = null)
+        {
+            if (!_isSfxEnabled) return;
+            AudioClip clip = overrideClip != null ? overrideClip : _defaultButtonClickClip;
+            if (clip == null || _sfxSource == null) return;
+
+            _sfxSource.Stop();
+            _sfxSource.clip = clip;
+            _sfxSource.volume = _sfxVolume;
+            _sfxSource.pitch = ButtonClickPitch;
+            float startSec = (clip == _defaultButtonClickClip) ? _buttonClickStartTime : ComputeTrimmedStartTime(clip);
+            _sfxSource.time = Mathf.Clamp(startSec, 0f, Mathf.Max(0f, clip.length - 0.02f));
+            _sfxSource.Play();
+        }
+
+        public void PlayRotationSfx(bool clockwise)
+        {
+            if (!_isSfxEnabled || _rotationClip == null || _sfxSource == null) return;
+
+            _sfxSource.Stop();
+            _sfxSource.clip = _rotationClip;
+            _sfxSource.volume = _rotationVolume;
+            _sfxSource.pitch = clockwise ? RotationPitchClockwise : RotationPitchCounterClockwise;
+            _sfxSource.time = Mathf.Clamp(_rotationStartTime, 0f, Mathf.Max(0f, _rotationClip.length - 0.02f));
+            _sfxSource.Play();
+        }
+
+        public void PlayCoinSfx()
+        {
+            if (!_isSfxEnabled || _coinClip == null || _rewardSfxSource == null) return;
+
+            _rewardSfxSource.Stop();
+            _rewardSfxSource.clip = _coinClip;
+            _rewardSfxSource.volume = _coinVolume;
+            _rewardSfxSource.pitch = 1.0f;
+            _rewardSfxSource.time = Mathf.Clamp(_coinStartTime, 0f, Mathf.Max(0f, _coinClip.length - 0.02f));
+            _rewardSfxSource.Play();
+        }
+
+        public void PlayDiamondSfx()
+        {
+            if (!_isSfxEnabled || _diamondClip == null || _rewardSfxSource == null) return;
+
+            _rewardSfxSource.Stop();
+            _rewardSfxSource.clip = _diamondClip;
+            _rewardSfxSource.volume = _diamondVolume;
+            _rewardSfxSource.pitch = 1.0f;
+            _rewardSfxSource.time = Mathf.Clamp(_diamondStartTime, 0f, Mathf.Max(0f, _diamondClip.length - 0.02f));
+            _rewardSfxSource.Play();
+        }
+
+        public void PlaySkullSfx()
+        {
+            if (!_isSfxEnabled || _skullClip == null || _rewardSfxSource == null) return;
+
+            _rewardSfxSource.Stop();
+            _rewardSfxSource.clip = _skullClip;
+            _rewardSfxSource.volume = _skullVolume;
+            _rewardSfxSource.pitch = 1.0f;
+            _rewardSfxSource.time = Mathf.Clamp(_skullStartTime, 0f, Mathf.Max(0f, _skullClip.length - 0.02f));
+            _rewardSfxSource.Play();
+        }
+
+        public void PlayMultiplierSfx()
+        {
+            if (!_isSfxEnabled || _multiplierClip == null || _rewardSfxSource == null) return;
+
+            _rewardSfxSource.Stop();
+            _rewardSfxSource.clip = _multiplierClip;
+            _rewardSfxSource.volume = _multiplierVolume;
+            _rewardSfxSource.pitch = 1.0f;
+            _rewardSfxSource.time = Mathf.Clamp(_multiplierStartTime, 0f, Mathf.Max(0f, _multiplierClip.length - 0.02f));
+            _rewardSfxSource.Play();
+        }
+
+        public void PlaySfx(AudioClip clip, float volumeScale = 1f)
+        {
+            if (!_isSfxEnabled || clip == null || _sfxSource == null) return;
+            _sfxSource.PlayOneShot(clip, Mathf.Clamp01(_sfxVolume * volumeScale));
         }
 
         private void LoadPreferences()
@@ -86,8 +330,6 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
 
         private void ApplyAudioSettings()
         {
-            // If both are off, mute AudioListener completely
-            // When separate audio sources exist, they check IsMusicEnabled / IsSfxEnabled
             if (!_isMusicEnabled && !_isSfxEnabled)
             {
                 AudioListener.volume = 0f;
@@ -95,6 +337,27 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
             else
             {
                 AudioListener.volume = 1f;
+            }
+
+            if (_bgmSource != null)
+            {
+                _bgmSource.volume = _musicVolume;
+                _bgmSource.mute = !_isMusicEnabled;
+
+                if (_isMusicEnabled)
+                {
+                    if (_bgmSource.clip != null && !_bgmSource.isPlaying)
+                    {
+                        _bgmSource.Play();
+                    }
+                }
+                else
+                {
+                    if (_bgmSource.isPlaying)
+                    {
+                        _bgmSource.Pause();
+                    }
+                }
             }
         }
     }

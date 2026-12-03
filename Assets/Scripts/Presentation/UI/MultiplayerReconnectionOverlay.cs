@@ -41,6 +41,9 @@ namespace CleverVsSmart.Presentation.UI
 
         private void Start()
         {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += HandleSceneLoaded;
+            UpdateVisibilityForScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+
             if (NetworkMatchController.Instance != null)
             {
                 NetworkMatchController.Instance.OnOpponentConnectionStatusChanged += HandleReconnectionStatus;
@@ -54,6 +57,7 @@ namespace CleverVsSmart.Presentation.UI
 
         private void OnDestroy()
         {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= HandleSceneLoaded;
             if (NetworkMatchController.Instance != null)
             {
                 NetworkMatchController.Instance.OnOpponentConnectionStatusChanged -= HandleReconnectionStatus;
@@ -65,6 +69,18 @@ namespace CleverVsSmart.Presentation.UI
             }
 
             if (Instance == this) Instance = null;
+        }
+
+        private void HandleSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            UpdateVisibilityForScene(scene.name);
+        }
+
+        private void UpdateVisibilityForScene(string sceneName)
+        {
+            bool isGameplay = sceneName == "MainGameesceeen" || sceneName == "MainGameScene";
+            if (_pingBadgeObj != null) _pingBadgeObj.SetActive(isGameplay);
+            if (!isGameplay && _reconnectionModalObj != null) _reconnectionModalObj.SetActive(false);
         }
 
         private void HandleReconnectionStatus(bool isReconnecting, float remainingSeconds)

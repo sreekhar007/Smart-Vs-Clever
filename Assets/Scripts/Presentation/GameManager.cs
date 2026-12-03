@@ -167,6 +167,12 @@ namespace CleverVsSmart.Presentation
 
         private void Update()
         {
+            // Pause match timer, turn timer, and all board input while the Pre-Match Bidding Window is active!
+            if (CleverVsSmart.Presentation.UI.PreMatchBiddingModal.IsBiddingActive)
+            {
+                return;
+            }
+
             StateMachine?.Update(Time.deltaTime);
 
             if (StateMachine != null && !(StateMachine.CurrentState is MatchOverState))
@@ -493,6 +499,12 @@ namespace CleverVsSmart.Presentation
             // 2. Authoritatively rotate in domain model -> fires OnTileRotated -> animates visual tile
             GridModel.RotateTile(x, y, direction);
 
+            // Play rotation SFX when this authoritative rotation comes from the remote opponent (local moves already played SFX immediately on tap)
+            if (player != GetAllowedLocalPlayer())
+            {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayRotationSfx(direction == RotationDirection.Clockwise);
+            }
+
             // 3. Apply anti-deadlock lock
             if (enforceTileFreeze && Context != null)
             {
@@ -566,6 +578,10 @@ namespace CleverVsSmart.Presentation
                 bool success = playerTurnState.SubmitRotationCommand(command);
                 if (success)
                 {
+                    if ((PlayerId)move.PlayerId != GetAllowedLocalPlayer())
+                    {
+                        CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayRotationSfx(move.IsClockwise);
+                    }
                     string pName = (PlayerId)move.PlayerId == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
                     string dirName = move.IsClockwise ? "Clockwise" : "Anti-Clockwise";
                     Debug.Log($"[GameManager] Synced Remote Move executed: {pName} at ({move.TileX}, {move.TileY}) {dirName}");
@@ -1020,6 +1036,7 @@ namespace CleverVsSmart.Presentation
             // Online route
             if (NetworkSession != null && NetworkSession.IsMultiplayerOnline)
             {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayRotationSfx(direction == RotationDirection.Clockwise);
                 NetworkSession.SendMove(new TileMoveNetworkData(selectedTile.X, selectedTile.Y, direction, player));
                 StartMoveLockRoutine(selectedTile);
                 return;
@@ -1032,6 +1049,7 @@ namespace CleverVsSmart.Presentation
                 bool success = playerTurnState.SubmitRotationCommand(command);
                 if (success)
                 {
+                    CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayRotationSfx(direction == RotationDirection.Clockwise);
                     string pName = player == PlayerId.Smart ? "Player 1 (Smart)" : "Player 2 (Clever)";
                     string dirName = direction == RotationDirection.CounterClockwise ? "Anti-Clockwise" : "Clockwise";
                     Debug.Log($"[GameManager] {pName} rotated tile ({selectedTile.X}, {selectedTile.Y}) {dirName}!");
@@ -1095,6 +1113,7 @@ namespace CleverVsSmart.Presentation
 
         public bool CanLocalPlayerInteractWithBoard()
         {
+            if (CleverVsSmart.Presentation.UI.PreMatchBiddingModal.IsBiddingActive) return false;
             if (CleverVsSmart.Presentation.UI.LeaveMatchConfirmModal.IsOpen) return false;
             if (StateMachine == null || StateMachine.CurrentState is MatchOverState) return false;
 

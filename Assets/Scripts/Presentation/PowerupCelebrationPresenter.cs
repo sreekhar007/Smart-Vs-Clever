@@ -249,6 +249,24 @@ namespace CleverVsSmart.Presentation
             _titleTextObj.SetActive(false);
             _subtitleTextObj.SetActive(false);
 
+            // Play token pickup SFX across all modes (Offline, Bot/Random Lobby, Online)
+            if (data.TokenType == TokenType.PlusOne)
+            {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayCoinSfx();
+            }
+            else if (data.TokenType == TokenType.PlusTwo)
+            {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayDiamondSfx();
+            }
+            else if (data.TokenType == TokenType.DoubleBonus)
+            {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayMultiplierSfx();
+            }
+            else if (data.TokenType == TokenType.SkullTrap || data.TokenType == TokenType.UsedTrap)
+            {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlaySkullSfx();
+            }
+
             // Phase 1: Fly to center & expand + Dimmer Fade In
             float flyElapsed = 0f;
             while (flyElapsed < flyToCenterDuration && !_skipRequested)
@@ -325,9 +343,9 @@ namespace CleverVsSmart.Presentation
                 case TokenType.DoubleBonus:
                     return "⭐ 2X STAR MULTIPLIER!";
                 case TokenType.SkullTrap:
-                    return "💀 SKULL TRAP (-2 PTS)!";
+                    return "SKULL TRAP (-1 PT)!";
                 case TokenType.UsedTrap:
-                    return "⚠️ USED TRAP HAZARD (-1 PT)!";
+                    return "USED TRAP HAZARD (-1 PT)!";
                 default:
                     return "🎁 POWERUP UNLOCKED!";
             }

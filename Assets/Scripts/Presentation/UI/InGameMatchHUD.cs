@@ -1692,19 +1692,20 @@ namespace CleverVsSmart.Presentation.UI
             rect.anchorMin = new Vector2(0.5f, 1f);
             rect.anchorMax = new Vector2(0.5f, 1f);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(530, 42);
-            rect.anchoredPosition = new Vector2(0, _usingCustomJungleHUD ? -255f : -195f);
+            rect.sizeDelta = new Vector2(600, 34);
+            rect.anchoredPosition = _usingCustomJungleHUD ? new Vector2(-22f, -238f) : new Vector2(0f, -195f);
 
             var bg = bannerGo.AddComponent<Image>();
-            bg.color = new Color(0.06f, 0.09f, 0.14f, 0.94f);
+            bg.color = new Color(0.24f, 0.12f, 0.04f, 0.95f);
 
             _activeBonusOutline = bannerGo.AddComponent<Outline>();
-            _activeBonusOutline.effectColor = new Color(0.12f, 0.9f, 1f, 0.95f);
+            _activeBonusOutline.effectColor = new Color(1f, 0.82f, 0.22f, 0.95f);
             _activeBonusOutline.effectDistance = new Vector2(2, -2);
 
             var layout = bannerGo.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(10, 10, 3, 3);
             layout.childAlignment = TextAnchor.MiddleCenter;
-            layout.spacing = 10f;
+            layout.spacing = 12f;
             layout.childControlWidth = false;
             layout.childControlHeight = false;
             layout.childForceExpandWidth = false;
@@ -1741,13 +1742,16 @@ namespace CleverVsSmart.Presentation.UI
             var txtGo = new GameObject("TrackerText");
             txtGo.transform.SetParent(bannerGo.transform, false);
             var txtLe = txtGo.AddComponent<LayoutElement>();
-            txtLe.preferredWidth = 380f;
-            txtLe.preferredHeight = 32f;
+            txtLe.preferredWidth = 432f;
+            txtLe.preferredHeight = 26f;
             var txtRect = txtGo.GetComponent<RectTransform>();
-            txtRect.sizeDelta = new Vector2(380f, 32f);
+            txtRect.sizeDelta = new Vector2(432f, 26f);
 
             _activeBonusText = txtGo.AddComponent<TextMeshProUGUI>();
             _activeBonusText.text = "SMART: 2 BONUS MOVES LEFT  |  18s LEFT";
+            _activeBonusText.enableAutoSizing = true;
+            _activeBonusText.fontSizeMin = 11;
+            _activeBonusText.fontSizeMax = 16;
             _activeBonusText.fontSize = 15;
             _activeBonusText.fontStyle = FontStyles.Bold;
             _activeBonusText.alignment = TextAlignmentOptions.Center;
@@ -1935,6 +1939,12 @@ namespace CleverVsSmart.Presentation.UI
 
         public void ShowGameOverModal()
         {
+            // Yield to our styled Jungle-Parchment MatchGameOverModal so two Game Over popups never stack
+            if (MatchGameOverModal.Instance != null)
+            {
+                if (_gameOverPopupGo != null) _gameOverPopupGo.SetActive(false);
+                return;
+            }
             if (_gameOverPopupGo == null) return;
 
             var gm = GameManager.Instance;

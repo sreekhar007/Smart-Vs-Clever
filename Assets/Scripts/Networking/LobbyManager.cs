@@ -295,8 +295,8 @@ namespace CleverVsSmart.Networking
                     return true;
                 }
 
-                string msg = $"Failed to join room: {ex.Message}";
-                Debug.LogError($"[LobbyManager] {msg}");
+                string msg = $"Room does not exist for code [{lobbyCode}]: {ex.Message}";
+                Debug.LogWarning($"[LobbyManager] {msg}");
                 OnLobbyError?.Invoke(msg);
                 return false;
             }

@@ -51,6 +51,9 @@ namespace CleverVsSmart.Networking
         public event Action<bool, float> OnOpponentConnectionStatusChanged; // (isReconnecting, remainingSeconds)
         public event Action OnBoardSnapshotRestored;
         public event Action<PlayerId, byte> OnQuickEmoteReceived; // (sender, emoteId)
+        public event Action<PlayerId, int> OnRemoteBidUpdated; // (sender, previewBid)
+        public event Action<PlayerId, int, string, string> OnRemoteBidLocked; // (sender, lockedBid, uid, displayName)
+        public event Action<string, int, int> OnBiddingCompleteReceived; // (roomId, p1Bid, p2Bid)
 
         private bool _isSubscribedToConnectionManager = false;
 
@@ -291,6 +294,18 @@ namespace CleverVsSmart.Networking
 
                 case NetworkMessageType.QuickEmote:
                     HandleQuickEmote(stream);
+                    break;
+
+                case NetworkMessageType.BidUpdate:
+                    HandleBidUpdatePacket(stream);
+                    break;
+
+                case NetworkMessageType.BidLocked:
+                    HandleBidLockedPacket(stream);
+                    break;
+
+                case NetworkMessageType.BiddingComplete:
+                    HandleBiddingCompletePacket(stream);
                     break;
             }
         }
@@ -974,6 +989,76 @@ namespace CleverVsSmart.Networking
             if (ConnectionManager.Instance == null) return;
             ConnectionManager.Instance.SendPacket(NetworkMessageType.ClientReady, null);
         }
+
+        #region Real-Time Pre-Match Bidding Sync
+
+        public void SendBidUpdate(int bidAmount)
+        {
+            if (ConnectionManager.Instance == null || !ConnectionManager.Instance.IsConnected) return;
+            byte senderByte = (byte)LocalPlayerId;
+            ConnectionManager.Instance.SendPacket(NetworkMessageType.BidUpdate, (ref DataStreamWriter writer) =>
+            {
+                writer.WriteByte(senderByte);
+                writer.WriteInt(bidAmount);
+            }, reliable: false);
+        }
+
+        public void SendBidLocked(int bidAmount, string uid, string displayName)
+        {
+            if (ConnectionManager.Instance == null || !ConnectionManager.Instance.IsConnected) return;
+            byte senderByte = (byte)LocalPlayerId;
+            FixedString64Bytes safeUid = new FixedString64Bytes(string.IsNullOrEmpty(uid) ? "unknown" : (uid.Length > 60 ? uid.Substring(0, 60) : uid));
+            FixedString64Bytes safeName = new FixedString64Bytes(string.IsNullOrEmpty(displayName) ? "Player" : (displayName.Length > 60 ? displayName.Substring(0, 60) : displayName));
+
+            ConnectionManager.Instance.SendPacket(NetworkMessageType.BidLocked, (ref DataStreamWriter writer) =>
+            {
+                writer.WriteByte(senderByte);
+                writer.WriteInt(bidAmount);
+                writer.WriteFixedString64(safeUid);
+                writer.WriteFixedString64(safeName);
+            }, reliable: true);
+        }
+
+        public void SendBiddingComplete(string roomId, int p1Bid, int p2Bid)
+        {
+            if (ConnectionManager.Instance == null || !ConnectionManager.Instance.IsConnected) return;
+            FixedString64Bytes safeRoom = new FixedString64Bytes(string.IsNullOrEmpty(roomId) ? "room" : (roomId.Length > 60 ? roomId.Substring(0, 60) : roomId));
+
+            ConnectionManager.Instance.SendPacket(NetworkMessageType.BiddingComplete, (ref DataStreamWriter writer) =>
+            {
+                writer.WriteFixedString64(safeRoom);
+                writer.WriteInt(p1Bid);
+                writer.WriteInt(p2Bid);
+            }, reliable: true);
+        }
+
+        private void HandleBidUpdatePacket(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 5) return;
+            PlayerId sender = (PlayerId)stream.ReadByte();
+            int bid = stream.ReadInt();
+            OnRemoteBidUpdated?.Invoke(sender, bid);
+        }
+
+        private void HandleBidLockedPacket(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 5) return;
+            PlayerId sender = (PlayerId)stream.ReadByte();
+            int bid = stream.ReadInt();
+            string uid = stream.ReadFixedString64().ToString();
+            string name = stream.ReadFixedString64().ToString();
+            OnRemoteBidLocked?.Invoke(sender, bid, uid, name);
+        }
+
+        private void HandleBiddingCompletePacket(DataStreamReader stream)
+        {
+            string roomId = stream.ReadFixedString64().ToString();
+            int p1Bid = stream.ReadInt();
+            int p2Bid = stream.ReadInt();
+            OnBiddingCompleteReceived?.Invoke(roomId, p1Bid, p2Bid);
+        }
+
+        #endregion
 
         private float _lastTileSelectionSendTime = -1f;
         private const float TileSelectionMinInterval = 0.08f;

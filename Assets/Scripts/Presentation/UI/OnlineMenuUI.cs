@@ -47,9 +47,31 @@ namespace CleverVsSmart.Presentation.UI
 
         private void Awake()
         {
+            SanitizeDisabledCanvasPopups();
             EnsureDependencies();
             AutoLocateButtons();
             WireButtonBehaviors();
+        }
+
+        /// <summary>
+        /// If a Canvas popup (like customroomtimer) was hidden by unchecking the Canvas component
+        /// instead of deactivating the GameObject, its GraphicRaycaster still silently blocks ALL clicks!
+        /// Convert it cleanly to GameObject.SetActive(false) with Canvas.enabled = true.
+        /// </summary>
+        private void SanitizeDisabledCanvasPopups()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid()) return;
+            foreach (var root in scene.GetRootGameObjects())
+            {
+                var canvas = root.GetComponent<Canvas>();
+                if (canvas != null && root.activeSelf && !canvas.enabled)
+                {
+                    canvas.enabled = true;
+                    root.SetActive(false);
+                    Debug.Log($"[OnlineMenuUI] Converted hidden Canvas '{root.name}' to inactive GameObject so it does not block clicks.");
+                }
+            }
         }
 
         private void EnsureDependencies()
@@ -158,14 +180,6 @@ namespace CleverVsSmart.Presentation.UI
 
         private void WireButtonBehaviors()
         {
-            // Yield button wiring completely when the unified HomeButtonAction enum script is used in Online_Sceen
-            // (EnsureDependencies still runs so Relay/Lobby/Matchmaking managers stay ready!)
-            if (FindFirstObjectByType<HomeButtonAction>() != null)
-            {
-                Debug.Log("[OnlineMenuUI] Detected HomeButtonAction in Online_Sceen -> yielding all button wiring to HomeButtonAction.");
-                return;
-            }
-
             SetupButton(backButton, OnBackClicked, "Back");
             SetupButton(randomMatchButton, OnRandomMatchClicked, "Random Match");
             SetupButton(joinRoomButton, OnJoinRoomClicked, "Join Room");
@@ -177,6 +191,13 @@ namespace CleverVsSmart.Presentation.UI
             if (btnGo == null)
             {
                 Debug.LogWarning($"[OnlineMenuUI] Could not find GameObject for {label} button!");
+                return;
+            }
+
+            // Yield per-button ONLY if this specific button is already managed by HomeButtonAction
+            if (btnGo.GetComponent<HomeButtonAction>() != null)
+            {
+                Debug.Log($"[OnlineMenuUI] Skipping {label} ({btnGo.name}) -> handled by HomeButtonAction.");
                 return;
             }
 
@@ -235,6 +256,12 @@ namespace CleverVsSmart.Presentation.UI
         {
             Debug.Log("[OnlineMenuUI] Join Room clicked!");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+
+            if (HomeButtonAction.TryOpenCustomJoinRoomPopup())
+            {
+                return;
+            }
+
             if (MultiplayerRoomModals.Instance != null)
             {
                 MultiplayerRoomModals.Instance.ShowJoinRoomModal();
@@ -245,6 +272,11 @@ namespace CleverVsSmart.Presentation.UI
         {
             Debug.Log("[OnlineMenuUI] Create Room clicked -> Opening match duration selector!");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
+
+            if (HomeButtonAction.TryOpenCustomRoomTimerPopup())
+            {
+                return;
+            }
 
             if (MultiplayerRoomModals.Instance != null)
             {

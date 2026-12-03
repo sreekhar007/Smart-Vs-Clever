@@ -27,6 +27,7 @@ namespace CleverVsSmart.AI
 
         private Coroutine _botTurnCoroutine;
         private Coroutine _pingJitterCoroutine;
+        private GameObject _opponentHudCardGo;
         private TextMeshProUGUI _opponentHudNameText;
         private bool _isSubscribedToTurnService = false;
 
@@ -146,6 +147,12 @@ namespace CleverVsSmart.AI
 
             if (_botTurnCoroutine != null) StopCoroutine(_botTurnCoroutine);
             if (_pingJitterCoroutine != null) StopCoroutine(_pingJitterCoroutine);
+            if (_opponentHudCardGo != null)
+            {
+                Destroy(_opponentHudCardGo);
+                _opponentHudCardGo = null;
+            }
+            if (Instance == this) Instance = null;
         }
 
         #region HUD Masking (Real Player Illusion)
@@ -154,33 +161,44 @@ namespace CleverVsSmart.AI
         {
             try
             {
-                // Auto-create sleek opponent name & ping badge on Player 2 (Clever) side
-                var canvas = FindFirstObjectByType<Canvas>();
-                if (canvas != null && CurrentPersona != null)
-                {
-                    var hudGo = new GameObject("Bot_Opponent_Card", typeof(RectTransform));
-                    hudGo.transform.SetParent(canvas.transform, false);
-                    var rt = hudGo.GetComponent<RectTransform>();
-                    rt.anchorMin = new Vector2(1f, 1f);
-                    rt.anchorMax = new Vector2(1f, 1f);
-                    rt.pivot = new Vector2(1f, 1f);
-                    rt.anchoredPosition = new Vector2(-145f, -94f);
-                    rt.sizeDelta = new Vector2(300, 34);
+                if (CurrentPersona == null) return;
 
-                    var nameGo = new GameObject("NameText", typeof(RectTransform), typeof(TextMeshProUGUI));
-                    nameGo.transform.SetParent(hudGo.transform, false);
-                    var nrt = nameGo.GetComponent<RectTransform>();
-                    nrt.anchorMin = Vector2.zero;
-                    nrt.anchorMax = Vector2.one;
-                    nrt.sizeDelta = Vector2.zero;
+                // Create a dedicated scene-scoped overlay Canvas owned by CleverBotEngine
+                // so it NEVER attaches to a DontDestroyOnLoad canvas or leaks into HomeSceen!
+                var hudCanvasGo = new GameObject("Bot_Opponent_HUD_Canvas", typeof(RectTransform));
+                hudCanvasGo.transform.SetParent(transform, false);
+                var c = hudCanvasGo.AddComponent<Canvas>();
+                c.renderMode = RenderMode.ScreenSpaceOverlay;
+                c.sortingOrder = 60;
+                var scaler = hudCanvasGo.AddComponent<UnityEngine.UI.CanvasScaler>();
+                scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1920f, 1080f);
+                scaler.matchWidthOrHeight = 1f;
+                _opponentHudCardGo = hudCanvasGo;
 
-                    _opponentHudNameText = nameGo.GetComponent<TextMeshProUGUI>();
-                    _opponentHudNameText.fontSize = 18;
-                    _opponentHudNameText.fontStyle = FontStyles.Bold;
-                    _opponentHudNameText.alignment = TextAlignmentOptions.Right;
-                    _opponentHudNameText.color = new Color(1f, 0.85f, 0.30f);
-                    _opponentHudNameText.text = $"{CurrentPersona.DisplayName}  |  <color=#2ECC71>{CurrentPersona.BasePingMs}ms</color>";
-                }
+                var hudGo = new GameObject("Bot_Opponent_Card", typeof(RectTransform));
+                hudGo.transform.SetParent(hudCanvasGo.transform, false);
+                var rt = hudGo.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(1f, 1f);
+                rt.anchorMax = new Vector2(1f, 1f);
+                rt.pivot = new Vector2(1f, 1f);
+                rt.anchoredPosition = new Vector2(-145f, -94f);
+                rt.sizeDelta = new Vector2(300, 34);
+
+                var nameGo = new GameObject("NameText", typeof(RectTransform), typeof(TextMeshProUGUI));
+                nameGo.transform.SetParent(hudGo.transform, false);
+                var nrt = nameGo.GetComponent<RectTransform>();
+                nrt.anchorMin = Vector2.zero;
+                nrt.anchorMax = Vector2.one;
+                nrt.sizeDelta = Vector2.zero;
+
+                _opponentHudNameText = nameGo.GetComponent<TextMeshProUGUI>();
+                _opponentHudNameText.fontSize = 18;
+                _opponentHudNameText.fontStyle = FontStyles.Bold;
+                _opponentHudNameText.alignment = TextAlignmentOptions.Right;
+                _opponentHudNameText.color = new Color(1f, 0.85f, 0.30f);
+                _opponentHudNameText.raycastTarget = false;
+                _opponentHudNameText.text = $"{CurrentPersona.DisplayName}  |  <color=#2ECC71>{CurrentPersona.BasePingMs}ms</color>";
             }
             catch (Exception ex)
             {

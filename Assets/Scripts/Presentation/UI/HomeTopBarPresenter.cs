@@ -26,6 +26,7 @@ namespace CleverVsSmart.Presentation.UI
         private float _refreshTimer = 0f;
         private bool _subscribedAuth = false;
         private bool _subscribedCloud = false;
+        private bool _subscribedEconomy = false;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
@@ -57,11 +58,11 @@ namespace CleverVsSmart.Presentation.UI
             if (Instance == null) Instance = this;
             else { Destroy(gameObject); return; }
 
-            // Ensure starting 500 coins exists for fresh installs
-            if (!PlayerPrefs.HasKey(LocalCoinsPrefsKey))
+            // Ensure FirebaseEconomyService is running (zero local coin authority; 500 free coins granted via Firebase)
+            if (FirebaseEconomyService.Instance == null && FindFirstObjectByType<FirebaseEconomyService>() == null)
             {
-                PlayerPrefs.SetInt(LocalCoinsPrefsKey, DefaultStartingCoins);
-                PlayerPrefs.Save();
+                var econGo = new GameObject("[FirebaseEconomyService]");
+                econGo.AddComponent<FirebaseEconomyService>();
             }
 
             // Ensure Google Play Games Auth Manager is running to fetch player account name
@@ -101,6 +102,10 @@ namespace CleverVsSmart.Presentation.UI
             {
                 FirebaseCloudSaveManager.Instance.OnDataLoaded -= HandleCloudDataLoaded;
             }
+            if (_subscribedEconomy && FirebaseEconomyService.Instance != null)
+            {
+                FirebaseEconomyService.Instance.OnCoinsUpdated -= HandleEconomyCoinsUpdated;
+            }
             if (Instance == this) Instance = null;
         }
 
@@ -119,6 +124,19 @@ namespace CleverVsSmart.Presentation.UI
                 FirebaseCloudSaveManager.Instance.OnDataLoaded += HandleCloudDataLoaded;
                 _subscribedCloud = true;
             }
+
+            if (!_subscribedEconomy && FirebaseEconomyService.Instance != null)
+            {
+                FirebaseEconomyService.Instance.OnCoinsUpdated -= HandleEconomyCoinsUpdated;
+                FirebaseEconomyService.Instance.OnCoinsUpdated += HandleEconomyCoinsUpdated;
+                _subscribedEconomy = true;
+                _ = FirebaseEconomyService.Instance.RefreshWalletFromFirebaseAsync();
+            }
+        }
+
+        private void HandleEconomyCoinsUpdated(int liveCoins)
+        {
+            RefreshDisplay();
         }
 
         private void HandleAuthStateChanged(bool signedIn, UserProfile profile)
@@ -312,14 +330,13 @@ namespace CleverVsSmart.Presentation.UI
 
         private int ResolveCurrentCoins()
         {
-            if (FirebaseCloudSaveManager.Instance != null &&
-                FirebaseCloudSaveManager.Instance.CachedData != null &&
-                FirebaseCloudSaveManager.Instance.CachedData.Coins > 0)
+            // Strictly read from Firebase-authoritative economy service (zero local PlayerPrefs coin authority)
+            if (FirebaseEconomyService.Instance != null)
             {
-                return FirebaseCloudSaveManager.Instance.CachedData.Coins;
+                return FirebaseEconomyService.Instance.LiveCoins;
             }
 
-            return PlayerPrefs.GetInt(LocalCoinsPrefsKey, DefaultStartingCoins);
+            return DefaultStartingCoins;
         }
     }
 }

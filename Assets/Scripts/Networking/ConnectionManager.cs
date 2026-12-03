@@ -29,7 +29,10 @@ namespace CleverVsSmart.Networking
         TurnStateSync            = 0x0D, // Host -> Client: Authoritative turn change sync
         VertexUnlocked           = 0x0E, // Host -> Client: Synced popup & celebration animation for unlocked vertex
         MatchRematch             = 0x0F, // Host -> Client: Rematch on same session with new randomized layout & seed
-        QuickEmote               = 0x10  // Host <-> Client: Preset quick reaction bubble (zero-toxicity social emote)
+        QuickEmote               = 0x10, // Host <-> Client: Preset quick reaction bubble (zero-toxicity social emote)
+        BidUpdate                = 0x11, // Host <-> Client: Live pre-match bid amount preview
+        BidLocked                = 0x12, // Host <-> Client: Final locked bid + Firebase UID + display name
+        BiddingComplete          = 0x13  // Host -> Client: Authoritative escrow locked; match timer & gameplay start!
     }
 
     public delegate void PacketWriter(ref DataStreamWriter writer);
@@ -447,7 +450,7 @@ namespace CleverVsSmart.Networking
             catch (Exception ex)
             {
                 string msg = $"Relay Join Failed: {ex.Message}";
-                Debug.LogError($"[ConnectionManager] {msg}");
+                Debug.LogWarning($"[ConnectionManager] {msg}");
                 OnError?.Invoke(msg);
                 return false;
             }
