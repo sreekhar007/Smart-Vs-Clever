@@ -1,0 +1,12 @@
+{
+  "name": "smartvsclever-functions",
+  "description": "Server-authoritative economy, daily login rewards, and leaderboard Cloud Functions for Smart Vs Clever",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^5.1.1"
+  }
+}
