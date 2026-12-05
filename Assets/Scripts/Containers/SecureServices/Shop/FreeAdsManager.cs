@@ -1,6 +1,9 @@
 using System;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Networking;
 using CleverVsSmart.Containers.SecureServices.CloudData;
 
 namespace CleverVsSmart.Containers.SecureServices.Shop
@@ -48,6 +51,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
 
         private const string PrefsPrefixProgress = "CVS_FreeAd_Progress_";
         private const string PrefsPrefixClaimed = "CVS_FreeAd_Claimed_";
+        private const string CloudFunctionsBaseUrl = "https://us-central1-smartvsclever.cloudfunctions.net";
 
         private void Awake()
         {
@@ -101,11 +105,12 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             PlayerPrefs.Save();
 
             Debug.Log($"<color=#00FF88><b>[FreeAdsManager] Watched Ad for Tier {tierIndex + 1}! Progress: {updated}/{Tiers[tierIndex].AdsRequired}</b></color>");
+            AdManager.RecordRewardedAdWatched();
             OnTierProgressUpdated?.Invoke(tierIndex, updated);
         }
 
         /// <summary>
-        /// Claims the reward coins for a completed tier and credits the player's account.
+        /// Claims the reward coins for a completed tier and credits the player's account via Firebase Blaze Cloud Functions.
         /// </summary>
         public async Task<bool> ClaimRewardAsync(int tierIndex)
         {
@@ -113,50 +118,71 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
 
             string dateKey = GetTodayDateKey();
             string claimedKey = PrefsPrefixClaimed + dateKey + "_" + tierIndex;
+            int rewardCoins = Tiers[tierIndex].CoinReward;
+
+            string uid = FirebaseEconomyService.Instance != null ? FirebaseEconomyService.Instance.ResolvePlayerUid() : "";
+            string displayName = FirebaseEconomyService.Instance != null ? FirebaseEconomyService.Instance.ResolveDisplayName() : "Player";
+
+            bool serverSuccess = false;
+            if (!string.IsNullOrEmpty(uid))
+            {
+                try
+                {
+                    string url = $"{CloudFunctionsBaseUrl}/claimRewardedAdReward";
+                    string safeUid = uid.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                    string safeName = displayName.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                    string jsonBody = $"{{\"uid\":\"{safeUid}\",\"displayName\":\"{safeName}\",\"tierIndex\":{tierIndex}}}";
+
+                    byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonBody);
+                    using (var req = new UnityWebRequest(url, "POST"))
+                    {
+                        req.uploadHandler = new UploadHandlerRaw(bodyRaw);
+                        req.downloadHandler = new DownloadHandlerBuffer();
+                        req.SetRequestHeader("Content-Type", "application/json");
+                        req.timeout = 8;
+                        var op = req.SendWebRequest();
+                        while (!op.isDone) await Task.Yield();
+                        if (req.result == UnityWebRequest.Result.Success)
+                        {
+                            var mCoins = Regex.Match(req.downloadHandler.text, "\"coins\"\\s*:\\s*(-?\\d+)");
+                            if (mCoins.Success && int.TryParse(mCoins.Groups[1].Value, out int serverCoins))
+                            {
+                                FirebaseEconomyService.Instance?.ApplyServerCoinsUpdate(serverCoins);
+                            }
+                            serverSuccess = true;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[FreeAdsManager] Cloud rewarded claim warning: {ex.Message}");
+                }
+            }
+
+            if (!serverSuccess)
+            {
+                Debug.LogWarning("[FreeAdsManager] Could not reach Firebase to claim rewarded ad coins. Please check internet connection.");
+                return false;
+            }
 
             PlayerPrefs.SetInt(claimedKey, 1);
             PlayerPrefs.Save();
 
-            int rewardCoins = Tiers[tierIndex].CoinReward;
-
-            // Credit to Firebase Cloud Save / PlayerDataModel
-            if (FirebaseCloudSaveManager.Instance != null && FirebaseCloudSaveManager.Instance.CachedData != null)
-            {
-                FirebaseCloudSaveManager.Instance.CachedData.Coins += rewardCoins;
-                await FirebaseCloudSaveManager.Instance.SavePlayerDataAsync(FirebaseCloudSaveManager.Instance.CachedData);
-            }
-            else
-            {
-                int localCoins = PlayerPrefs.GetInt("CVS_LocalCoins", 100);
-                PlayerPrefs.SetInt("CVS_LocalCoins", localCoins + rewardCoins);
-                PlayerPrefs.Save();
-            }
-
-            Debug.Log($"<color=#FFD700><b>[FreeAdsManager] CLAIMED Tier {tierIndex + 1}! Awarded +{rewardCoins} Coins!</b></color>");
+            Debug.Log($"<color=#FFD700><b>[FreeAdsManager] CLAIMED Tier {tierIndex + 1} via Firebase! Awarded +{rewardCoins} Coins!</b></color>");
             OnTierClaimed?.Invoke(tierIndex, rewardCoins);
             return true;
         }
 
         /// <summary>
-        /// Direct test coin grant for IAP simulation.
+        /// Credits purchased coins and logs itemized IAP purchase history to Firebase Blaze.
         /// </summary>
-        public async Task AddCoinsAsync(int coinsToAdd)
+        public async Task AddCoinsAsync(int coinsToAdd, string productId = "", float amountUsd = 0f, string purchaseType = "iap")
         {
             if (coinsToAdd <= 0) return;
 
-            if (FirebaseCloudSaveManager.Instance != null && FirebaseCloudSaveManager.Instance.CachedData != null)
-            {
-                FirebaseCloudSaveManager.Instance.CachedData.Coins += coinsToAdd;
-                await FirebaseCloudSaveManager.Instance.SavePlayerDataAsync(FirebaseCloudSaveManager.Instance.CachedData);
-            }
-            else
-            {
-                int localCoins = PlayerPrefs.GetInt("CVS_LocalCoins", 100);
-                PlayerPrefs.SetInt("CVS_LocalCoins", localCoins + coinsToAdd);
-                PlayerPrefs.Save();
-            }
-
-            Debug.Log($"<color=#00FF88><b>[FreeAdsManager] Successfully added +{coinsToAdd:N0} Coins to account!</b></color>");
+            string pid = string.IsNullOrEmpty(productId) ? $"coins_pack_{coinsToAdd}" : productId;
+            await AdManager.RecordPurchaseOrDonationAsync(pid, purchaseType, amountUsd, coinsGranted: coinsToAdd, grantsNoAds: false);
+            Debug.Log($"<color=#00FF88><b>[FreeAdsManager] Server credited +{coinsToAdd:N0} Coins & logged purchase history ({pid})!</b></color>");
         }
 
         #region No-Ads & VIP Entitlements
@@ -177,58 +203,39 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
         public event Action OnNoAdsPurchased;
 
         /// <summary>
-        /// Activates permanent No-Ads VIP status and grants optional bonus coins.
-        /// Synchronizes with Firebase Cloud Save (Firestore) and encrypted local cache.
+        /// Activates permanent No-Ads VIP status, grants optional bonus coins,
+        /// and logs the transaction into Firebase users/{uid}/purchase_history + users/{uid}.
         /// </summary>
         public async Task<bool> PurchaseNoAdsAsync(int bonusCoins = 2500)
         {
             PlayerPrefs.SetInt(PrefsKeyHasRemovedAds, 1);
             PlayerPrefs.Save();
 
-            if (FirebaseCloudSaveManager.Instance != null && FirebaseCloudSaveManager.Instance.CachedData != null)
-            {
-                FirebaseCloudSaveManager.Instance.CachedData.HasRemovedAds = true;
-                if (bonusCoins > 0)
-                {
-                    FirebaseCloudSaveManager.Instance.CachedData.Coins += bonusCoins;
-                }
-                await FirebaseCloudSaveManager.Instance.SavePlayerDataAsync(FirebaseCloudSaveManager.Instance.CachedData);
-            }
-            else
-            {
-                if (bonusCoins > 0)
-                {
-                    int localCoins = PlayerPrefs.GetInt("CVS_LocalCoins", 100);
-                    PlayerPrefs.SetInt("CVS_LocalCoins", localCoins + bonusCoins);
-                    PlayerPrefs.Save();
-                }
-            }
+            await AdManager.RecordPurchaseOrDonationAsync(
+                productId: "remove_ads_vip",
+                purchaseType: "no_ads_vip",
+                amountUsd: 2.99f,
+                coinsGranted: bonusCoins,
+                grantsNoAds: true);
 
-            Debug.Log($"<color=#FFD700><b>[FreeAdsManager] No-Ads VIP activated! Removed ads permanently + awarded {bonusCoins:N0} bonus coins!</b></color>");
+            Debug.Log($"<color=#FFD700><b>[FreeAdsManager] No-Ads VIP activated in Firebase! Removed ads permanently + awarded {bonusCoins:N0} bonus coins!</b></color>");
             OnNoAdsPurchased?.Invoke();
             return true;
         }
 
         /// <summary>
-        /// Restores previous non-consumable purchases (e.g. No-Ads) from cloud or receipt cache.
+        /// Restores previous non-consumable purchases (No-Ads VIP & Supporter status) directly from Firebase users/{uid}.
         /// </summary>
         public async Task<bool> RestorePurchasesAsync()
         {
-            Debug.Log("[FreeAdsManager] Restoring purchases via Firebase Cloud Save...");
-            if (FirebaseCloudSaveManager.Instance != null)
+            Debug.Log("[FreeAdsManager] Restoring VIP & Supporter entitlements from Firebase...");
+            await AdManager.SyncEntitlementsFromFirebaseAsync();
+            if (IsAdRemovalActive())
             {
-                string userId = FirebaseCloudSaveManager.Instance.CachedData?.UserId ?? "";
-                var data = await FirebaseCloudSaveManager.Instance.LoadPlayerDataAsync(userId);
-                if (data != null && data.HasRemovedAds)
-                {
-                    PlayerPrefs.SetInt(PrefsKeyHasRemovedAds, 1);
-                    PlayerPrefs.Save();
-                    OnNoAdsPurchased?.Invoke();
-                    return true;
-                }
+                OnNoAdsPurchased?.Invoke();
+                return true;
             }
-
-            return IsAdRemovalActive();
+            return false;
         }
 
         #endregion

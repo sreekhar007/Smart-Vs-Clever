@@ -402,10 +402,11 @@ namespace CleverVsSmart.Presentation.UI
 
             _modalContainer.SetActive(true);
 
-            // Record match outcome for Behavior-Adaptive Ad Mediation
+            // Record match outcome for Behavior-Adaptive Ad Engine & Firebase Telemetry
             PlayerId localPlayerId = gm != null ? gm.LocalPlayerId : PlayerId.Smart;
             bool isLocalWinner = winner.HasValue && winner.Value == localPlayerId;
-            CleverVsSmart.Containers.SecureServices.Shop.AdManager.RecordMatchFinished(isLocalWinner);
+            bool wasForfeit = NetworkMatchController.Instance != null && NetworkMatchController.Instance.IsForfeitWin && !isLocalWinner;
+            CleverVsSmart.Containers.SecureServices.Shop.AdManager.RecordMatchFinished(isLocalWinner, isOnline, wasForfeit);
         }
 
         public void Hide()

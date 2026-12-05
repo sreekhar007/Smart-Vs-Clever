@@ -24,6 +24,7 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshPro _playerNameTmp;
         private TextMeshPro _coinsTmp;
         private float _refreshTimer = 0f;
+        private float _cloudPollTimer = 0f;
         private bool _subscribedAuth = false;
         private bool _subscribedCloud = false;
         private bool _subscribedEconomy = false;
@@ -90,6 +91,17 @@ namespace CleverVsSmart.Presentation.UI
                 _refreshTimer = 0f;
                 RefreshDisplay();
             }
+
+            // Live real-time sync with Firebase every 6s on menu scenes so UI always matches Firestore
+            _cloudPollTimer += Time.unscaledDeltaTime;
+            if (_cloudPollTimer >= 6.0f)
+            {
+                _cloudPollTimer = 0f;
+                if (FirebaseEconomyService.Instance != null)
+                {
+                    _ = FirebaseEconomyService.Instance.RefreshWalletFromFirebaseAsync(force: false);
+                }
+            }
         }
 
         private void OnDestroy()
@@ -130,7 +142,7 @@ namespace CleverVsSmart.Presentation.UI
                 FirebaseEconomyService.Instance.OnCoinsUpdated -= HandleEconomyCoinsUpdated;
                 FirebaseEconomyService.Instance.OnCoinsUpdated += HandleEconomyCoinsUpdated;
                 _subscribedEconomy = true;
-                _ = FirebaseEconomyService.Instance.RefreshWalletFromFirebaseAsync();
+                _ = FirebaseEconomyService.Instance.RefreshWalletFromFirebaseAsync(force: true);
             }
         }
 

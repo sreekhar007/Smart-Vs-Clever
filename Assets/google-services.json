@@ -12,7 +12,28 @@
           "package_name": "com.sreek.clevervssmart"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "435883344720-dhfd2eovmn55a33k98qepmcg4gd3a0gh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sreek.clevervssmart",
+            "certificate_hash": "0fc1d69941c3d652593a662995e866ee7c52bb34"
+          }
+        },
+        {
+          "client_id": "435883344720-tag6uaekgouire1vq4cnekc2jeqitso2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sreek.clevervssmart",
+            "certificate_hash": "600ac8cec20a2a73d7e2a1c7d762ab7596d5f5b8"
+          }
+        },
+        {
+          "client_id": "435883344720-abia5j4v2u999mormkp61tgl9prcbsg6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyD2wCakzrVGQzVPNe6PGV2ifMM1QOv6YrQ"
@@ -20,7 +41,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "435883344720-abia5j4v2u999mormkp61tgl9prcbsg6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

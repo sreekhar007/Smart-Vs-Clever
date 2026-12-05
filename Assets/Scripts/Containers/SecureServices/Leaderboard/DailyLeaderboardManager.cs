@@ -21,8 +21,12 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
     {
         public static DailyLeaderboardManager Instance { get; private set; }
 
+        private const string DefaultCloudFunctionsBaseUrl = "https://us-central1-smartvsclever.cloudfunctions.net";
+
         [Header("Firebase Configuration")]
         [SerializeField] private string firebaseProjectId = "smartvsclever";
+        [Tooltip("Blaze Cloud Functions URL (e.g. https://us-central1-smartvsclever.cloudfunctions.net).")]
+        [SerializeField] private string cloudFunctionsBaseUrl = DefaultCloudFunctionsBaseUrl;
         [SerializeField] private bool useMockInEditor = false;
         [SerializeField] private bool enableSeededCompetitors = false;
 
@@ -158,6 +162,39 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         private async Task PushScoreToFirestoreAsync(string dateKey, string userId, string displayName, int score)
         {
+            string baseUrl = string.IsNullOrWhiteSpace(cloudFunctionsBaseUrl) ? DefaultCloudFunctionsBaseUrl : cloudFunctionsBaseUrl;
+            if (!string.IsNullOrWhiteSpace(baseUrl))
+            {
+                string fnUrl = baseUrl.TrimEnd('/') + "/recordDailyWin";
+                string fnBody = $"{{\"uid\":\"{Escape(userId)}\",\"displayName\":\"{Escape(displayName)}\"}}";
+                try
+                {
+                    using (UnityWebRequest req = new UnityWebRequest(fnUrl, "POST"))
+                    {
+                        byte[] bodyRaw = Encoding.UTF8.GetBytes(fnBody);
+                        req.uploadHandler = new UploadHandlerRaw(bodyRaw);
+                        req.downloadHandler = new DownloadHandlerBuffer();
+                        req.SetRequestHeader("Content-Type", "application/json");
+                        req.timeout = 8;
+                        var asyncOp = req.SendWebRequest();
+                        while (!asyncOp.isDone) await Task.Yield();
+                        if (req.result == UnityWebRequest.Result.Success)
+                        {
+                            Debug.Log($"[DailyLeaderboardManager] Server-authoritative daily win recorded ({dateKey}).");
+                        }
+                        else
+                        {
+                            Debug.LogWarning($"[DailyLeaderboardManager] Cloud Function recordDailyWin error: {req.responseCode} - {req.error}");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[DailyLeaderboardManager] Cloud Function push exception: {ex.Message}");
+                }
+                return;
+            }
+
             string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries/{userId}";
 
             long timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

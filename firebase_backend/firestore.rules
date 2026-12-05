@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Player wallets & behavioral state: readable by app, mutations strictly server-only via Cloud Functions
+    match /users/{userId} {
+      allow read: if true;
+      allow write: if false; // Zero local device authority! Only Cloud Functions can modify coins, VIP, or streaks.
+
+      // Itemized IAP, No-Ads VIP, and Indie Support purchase history per player
+      match /purchase_history/{purchaseId} {
+        allow read: if true;
+        allow write: if false;
+      }
+    }
+
+    // Per-player detailed behavioral ad analytics & engagement profile
+    match /player_analytics/{userId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Room bidding records & settlement audit trail: server-only writes
+    match /matchRooms/{roomId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Global economy, ad engine, and revenue analytics dashboards: server-only writes
+    match /analytics/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // 24-Hour Global Daily Leaderboard: readable by all players, server-only writes
+    match /daily_leaderboards/{dateKey}/entries/{userId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Community Patrons / Hall of Fame supporters list: readable by all players, server-only writes
+    match /community_patrons/{patronId} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f35c8d6c2f3c54d4d8b55982b6961012, type: 3}
+  m_Name: AudioLibraryConfig
+  m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Containers.SecureServices.Audio.AudioLibraryConfig
+  backgroundMusic: {fileID: 8300000, guid: b840be36de798ca41bb545e3db3335d6, type: 3}
+  musicVolume: 0.45
+  buttonClickSfx: {fileID: 8300000, guid: d4da4a5000577944e8ebf792cd1a5f26, type: 3}
+  sfxVolume: 0.85
+  rotationSfx: {fileID: 8300000, guid: a202b9ffe405bf24d949e913ecb4266a, type: 3}
+  rotationVolume: 0.9
+  coinSfx: {fileID: 8300000, guid: 55aa2092ff4224a488ba64de8726a8cc, type: 3}
+  coinVolume: 0.95
+  diamondSfx: {fileID: 8300000, guid: cb29bf7d938f2fc4d825c4618cc272ee, type: 3}
+  diamondVolume: 1
+  skullSfx: {fileID: 8300000, guid: 7deefa4b2a34d3f48b884eb7aee83ded, type: 3}
+  skullVolume: 0.95
+  multiplierSfx: {fileID: 8300000, guid: c233685449c112243a99d81475fab74f, type: 3}
+  multiplierVolume: 1
+  bonusMovesSfx: {fileID: 8300000, guid: 62dc084b3ff2ff14993004a26e2d433e, type: 3}
+  bonusMovesVolume: 0.95

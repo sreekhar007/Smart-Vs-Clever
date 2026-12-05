@@ -1,30 +1,28 @@
 using System;
-using System.Reflection;
-using System.Threading.Tasks;
+using System.Collections;
 using TMPro;
+using Unity.Services.LevelPlay;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace CleverVsSmart.Containers.SecureServices.Shop
 {
     /// <summary>
-    /// Master Mediation Service for Unity LevelPlay (ironSource).
-    /// Handles Real-Time In-App Bidding across Google AdMob, Unity Ads, Meta, and Mintegral.
-    /// Manages:
-    /// 1. Rewarded Video Ads (for Free Daily Coins).
-    /// 2. Interstitial Ads (for Behavior-Adaptive Post-Match breaks).
-    /// 3. Banner Ads.
-    /// 4. VIP Immunity (automatically respects No-Ads entitlement).
-    /// 5. Editor / Dev Simulator (allows 100% end-to-end testing without real device SDK).
+    /// Master Mediation Service for Unity LevelPlay 9.6.0 (ironSource).
+    /// Handles Real-Time In-App Bidding across Unity Ads, Google AdMob, Meta, and Mintegral.
+    /// - Real LevelPlayInterstitialAd & LevelPlayRewardedAd load/show/reward/close lifecycle on mobile.
+    /// - Automatic audio pause/resume during full-screen ads.
+    /// - Automatic ad preloading & retry with exponential backoff.
+    /// - Clean Editor-only Dev Simulator (NEVER shows fake popups on real Android/iOS builds!).
     /// </summary>
     public class LevelPlayMediationService : MonoBehaviour
     {
         public static LevelPlayMediationService Instance { get; private set; }
 
-        [Header("Configuration")]
+        [Header("Configuration (Auto-loads Resources/LevelPlayConfig if unassigned)")]
         [SerializeField] private LevelPlayConfig config;
 
-        [Header("State")]
+        [Header("Runtime State (Read Only)")]
         [SerializeField] private bool isInitialized = false;
         [SerializeField] private bool isRewardedLoaded = false;
         [SerializeField] private bool isInterstitialLoaded = false;
@@ -32,13 +30,21 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
         public bool IsInitialized => isInitialized;
         public bool IsRewardedLoaded => isRewardedLoaded;
         public bool IsInterstitialLoaded => isInterstitialLoaded;
+        public LevelPlayConfig ActiveConfig => config;
 
         public event Action OnSdkInitialized;
         public event Action<bool> OnRewardedAdAvailabilityChanged;
         public event Action<bool> OnInterstitialAdAvailabilityChanged;
 
+        private LevelPlayInterstitialAd _interstitialAd;
+        private LevelPlayRewardedAd _rewardedAd;
+
         private Action<bool> _pendingRewardedCallback;
+        private bool _rewardEarnedInCurrentAd = false;
         private Action _pendingInterstitialCallback;
+        private bool _wasAudioPausedByAd = false;
+        private int _interstitialRetryCount = 0;
+        private int _rewardedRetryCount = 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBootstrap()
@@ -57,10 +63,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             {
                 Instance = this;
                 DontDestroyOnLoad(gameObject);
-                if (config == null)
-                {
-                    config = ScriptableObject.CreateInstance<LevelPlayConfig>();
-                }
+                LoadConfig();
                 InitializeSdk();
             }
             else
@@ -69,9 +72,25 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             }
         }
 
-        private void OnApplicationPause(bool isPaused)
+        private void OnDestroy()
         {
-            ForwardApplicationPauseToSdk(isPaused);
+            LevelPlay.OnInitSuccess -= HandleLevelPlayInitSuccess;
+            LevelPlay.OnInitFailed -= HandleLevelPlayInitFailed;
+            _interstitialAd?.DestroyAd();
+            _rewardedAd?.DestroyAd();
+            if (Instance == this) Instance = null;
+        }
+
+        private void LoadConfig()
+        {
+            if (config == null)
+            {
+                config = Resources.Load<LevelPlayConfig>("LevelPlayConfig");
+            }
+            if (config == null)
+            {
+                config = ScriptableObject.CreateInstance<LevelPlayConfig>();
+            }
         }
 
         #region Initialization Pipeline
@@ -81,223 +100,284 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             if (isInitialized) return;
 
             string appKey = config != null ? config.ActiveAppKey : "1f782d8d5";
-            Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Initializing Unity LevelPlay with AppKey: {appKey}...</color>");
+            Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Initializing Unity LevelPlay 9.6.0 with AppKey: {appKey}...</color>");
 
-            // Attempt reflection init with Unity.Services.LevelPlay or IronSource SDK if compiled
-            bool nativeSdkFound = TryInitializeNativeSdk(appKey);
-
-            if (!nativeSdkFound)
-            {
-                // In Editor / Dev environment without mobile runtime: Run Simulator mode
-                Debug.Log("<color=#00E5FF>[LevelPlayMediationService] Native mobile SDK not active in Editor. Activating LevelPlay Dev Simulator.</color>");
-                isInitialized = true;
-                isRewardedLoaded = true;
-                isInterstitialLoaded = true;
-                OnSdkInitialized?.Invoke();
-            }
-        }
-
-        private bool TryInitializeNativeSdk(string appKey)
-        {
-            try
-            {
-                // Check for modern Unity.Services.LevelPlay.LevelPlay API
-                Type levelPlayType = Type.GetType("Unity.Services.LevelPlay.LevelPlay, Unity.Services.LevelPlay") ??
-                                     Type.GetType("Unity.Services.LevelPlay.LevelPlay");
-
-                if (levelPlayType != null)
-                {
-                    var initMethod = levelPlayType.GetMethod("Init", BindingFlags.Public | BindingFlags.Static, null, new Type[] { typeof(string) }, null);
-                    if (initMethod != null)
-                    {
-                        initMethod.Invoke(null, new object[] { appKey });
-                        Debug.Log("<color=#33FF33>[LevelPlayMediationService] Native LevelPlay.Init called successfully!</color>");
-                        isInitialized = true;
-                        OnSdkInitialized?.Invoke();
-                        return true;
-                    }
-                }
-
-                // Check for IronSource.Agent fallback
-                Type ironSourceType = Type.GetType("IronSource, Assembly-CSharp-firstpass") ??
-                                      Type.GetType("IronSource, Assembly-CSharp");
-
-                if (ironSourceType != null)
-                {
-                    var agentProp = ironSourceType.GetProperty("Agent", BindingFlags.Public | BindingFlags.Static);
-                    if (agentProp != null)
-                    {
-                        var agent = agentProp.GetValue(null);
-                        var initMethod = agent?.GetType().GetMethod("init", new Type[] { typeof(string) });
-                        if (initMethod != null)
-                        {
-                            initMethod.Invoke(agent, new object[] { appKey });
-                            Debug.Log("<color=#33FF33>[LevelPlayMediationService] Native IronSource.Agent.init called successfully!</color>");
-                            isInitialized = true;
-                            OnSdkInitialized?.Invoke();
-                            return true;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[LevelPlayMediationService] Native SDK init check: {ex.Message}");
-            }
-
-            return false;
-        }
-
-        private void ForwardApplicationPauseToSdk(bool isPaused)
-        {
-            try
-            {
-                Type ironSourceType = Type.GetType("IronSource, Assembly-CSharp-firstpass") ??
-                                      Type.GetType("IronSource, Assembly-CSharp");
-                if (ironSourceType != null)
-                {
-                    var agent = ironSourceType.GetProperty("Agent", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-                    agent?.GetType().GetMethod("onApplicationPause")?.Invoke(agent, new object[] { isPaused });
-                }
-            }
-            catch { }
-        }
-
-        #endregion
-
-        #region Rewarded Video Ads (Free Coins)
-
-        /// <summary>
-        /// Displays a LevelPlay Rewarded Video ad for free coins.
-        /// </summary>
-        /// <param name="placementTag">Context tag, e.g. "free_coins_tier_1"</param>
-        /// <param name="onResult">Callback returning true if user watched ad and earned reward, false otherwise</param>
-        public void ShowRewardedAd(string placementTag, Action<bool> onResult)
-        {
-            _pendingRewardedCallback = onResult;
-
-            Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Requesting Rewarded Video Ad for '{placementTag}' via LevelPlay...</color>");
-
-            // 1. Try Native Show via LevelPlay
-            bool nativeShown = TryShowNativeRewarded(placementTag);
-
-            // 2. If running in Editor or SDK not ready: Use Interactive Dev Simulator
-            if (!nativeShown)
-            {
-                ShowSimulatedRewardedAdOverlay(placementTag, (success) =>
-                {
-                    _pendingRewardedCallback?.Invoke(success);
-                    _pendingRewardedCallback = null;
-                });
-            }
-        }
-
-        private bool TryShowNativeRewarded(string placementTag)
-        {
-#if !UNITY_EDITOR
-            try
-            {
-                Type ironSourceType = Type.GetType("IronSource, Assembly-CSharp-firstpass") ??
-                                      Type.GetType("IronSource, Assembly-CSharp");
-                if (ironSourceType != null)
-                {
-                    var agent = ironSourceType.GetProperty("Agent", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-                    var isReadyMethod = agent?.GetType().GetMethod("isRewardedVideoAvailable");
-                    bool isReady = isReadyMethod != null && (bool)isReadyMethod.Invoke(agent, null);
-
-                    if (isReady)
-                    {
-                        agent?.GetType().GetMethod("showRewardedVideo", new Type[] { typeof(string) })?.Invoke(agent, new object[] { placementTag });
-                        return true;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[LevelPlayMediationService] Native show rewarded error: {ex.Message}");
-            }
+#if UNITY_EDITOR
+            Debug.Log("<color=#00E5FF>[LevelPlayMediationService] Unity Editor detected -> LevelPlay Dev Simulator active.</color>");
+            isInitialized = true;
+            isRewardedLoaded = true;
+            isInterstitialLoaded = true;
+            OnSdkInitialized?.Invoke();
+            OnInterstitialAdAvailabilityChanged?.Invoke(true);
+            OnRewardedAdAvailabilityChanged?.Invoke(true);
+#else
+            LevelPlay.OnInitSuccess -= HandleLevelPlayInitSuccess;
+            LevelPlay.OnInitFailed -= HandleLevelPlayInitFailed;
+            LevelPlay.OnInitSuccess += HandleLevelPlayInitSuccess;
+            LevelPlay.OnInitFailed += HandleLevelPlayInitFailed;
+            LevelPlay.Init(appKey);
 #endif
-            return false;
+        }
+
+        private void HandleLevelPlayInitSuccess(LevelPlayConfiguration lpConfig)
+        {
+            Debug.Log("<color=#33FF33>[LevelPlayMediationService] LevelPlay 9.6.0 Init SUCCESS! Preloading Interstitial & Rewarded ads...</color>");
+            isInitialized = true;
+            OnSdkInitialized?.Invoke();
+
+            CreateAndLoadInterstitial();
+            CreateAndLoadRewarded();
+        }
+
+        private void HandleLevelPlayInitFailed(LevelPlayInitError error)
+        {
+            Debug.LogWarning($"[LevelPlayMediationService] LevelPlay Init failed: {error}");
         }
 
         #endregion
 
-        #region Interstitial Ads (Post-Match Breaks)
+        #region Interstitial Ads (Post-Match Behavioral Breaks)
+
+        private void CreateAndLoadInterstitial()
+        {
+            string adUnitId = config != null ? config.ActiveInterstitialAdUnitId : "";
+            if (string.IsNullOrWhiteSpace(adUnitId)) return;
+
+            _interstitialAd?.DestroyAd();
+            _interstitialAd = new LevelPlayInterstitialAd(adUnitId);
+
+            _interstitialAd.OnAdLoaded += (adInfo) =>
+            {
+                _interstitialRetryCount = 0;
+                isInterstitialLoaded = true;
+                OnInterstitialAdAvailabilityChanged?.Invoke(true);
+                Debug.Log($"<color=#33FF99>[LevelPlayMediationService] Interstitial READY ({adInfo?.AdNetwork})</color>");
+            };
+
+            _interstitialAd.OnAdLoadFailed += (error) =>
+            {
+                isInterstitialLoaded = false;
+                OnInterstitialAdAvailabilityChanged?.Invoke(false);
+                Debug.LogWarning($"[LevelPlayMediationService] Interstitial load failed: {error}");
+                StartCoroutine(RetryLoadInterstitialRoutine());
+            };
+
+            _interstitialAd.OnAdDisplayFailed += (adInfo, error) =>
+            {
+                isInterstitialLoaded = false;
+                ResumeAudioAfterAd();
+                Debug.LogWarning($"[LevelPlayMediationService] Interstitial display failed: {error}");
+                var cb = _pendingInterstitialCallback;
+                _pendingInterstitialCallback = null;
+                cb?.Invoke();
+                _interstitialAd?.LoadAd();
+            };
+
+            _interstitialAd.OnAdClosed += (adInfo) =>
+            {
+                isInterstitialLoaded = false;
+                ResumeAudioAfterAd();
+                OnInterstitialAdAvailabilityChanged?.Invoke(false);
+                var cb = _pendingInterstitialCallback;
+                _pendingInterstitialCallback = null;
+                cb?.Invoke();
+                _interstitialAd?.LoadAd(); // Immediately preload next interstitial
+            };
+
+            _interstitialAd.LoadAd();
+        }
+
+        private IEnumerator RetryLoadInterstitialRoutine()
+        {
+            _interstitialRetryCount = Mathf.Min(_interstitialRetryCount + 1, 5);
+            float delay = Mathf.Pow(2f, _interstitialRetryCount) * 3f; // 6s, 12s, 24s, 48s, 96s
+            yield return new WaitForSecondsRealtime(delay);
+            if (_interstitialAd != null && !isInterstitialLoaded)
+            {
+                _interstitialAd.LoadAd();
+            }
+        }
 
         /// <summary>
         /// Displays a LevelPlay Interstitial Ad during post-match transitions.
-        /// Automatically checks No-Ads VIP status before displaying.
+        /// Automatically checks No-Ads VIP status. Never shows fake simulator on real mobile builds.
         /// </summary>
         public void ShowInterstitialAd(string placementTag, Action onClosed)
         {
-            // 1. VIP No-Ads check
-            if (FreeAdsManager.IsAdRemovalActive())
+            if (AdManager.HasRemovedAds)
             {
-                Debug.Log($"<color=#00FF88>[LevelPlayMediationService] Interstitial bypassed for '{placementTag}': Player owns No-Ads VIP.</color>");
+                Debug.Log($"<color=#00FF88>[LevelPlayMediationService] Interstitial bypassed for '{placementTag}': No-Ads VIP active.</color>");
                 onClosed?.Invoke();
                 return;
             }
 
+#if UNITY_EDITOR
             _pendingInterstitialCallback = onClosed;
-            Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Requesting Interstitial Ad for '{placementTag}' via LevelPlay auction...</color>");
-
-            // 2. Try Native Show via LevelPlay
-            bool nativeShown = TryShowNativeInterstitial(placementTag);
-
-            // 3. Fallback to Interactive Dev Simulator in Editor
-            if (!nativeShown)
+            ShowSimulatedInterstitialOverlay(placementTag, () =>
             {
-                ShowSimulatedInterstitialOverlay(placementTag, () =>
-                {
-                    _pendingInterstitialCallback?.Invoke();
-                    _pendingInterstitialCallback = null;
-                });
+                var cb = _pendingInterstitialCallback;
+                _pendingInterstitialCallback = null;
+                cb?.Invoke();
+            });
+#else
+            if (_interstitialAd != null && _interstitialAd.IsAdReady())
+            {
+                _pendingInterstitialCallback = onClosed;
+                PauseAudioForAd();
+                _interstitialAd.ShowAd(placementTag);
             }
-        }
-
-        private bool TryShowNativeInterstitial(string placementTag)
-        {
-#if !UNITY_EDITOR
-            try
+            else
             {
-                Type ironSourceType = Type.GetType("IronSource, Assembly-CSharp-firstpass") ??
-                                      Type.GetType("IronSource, Assembly-CSharp");
-                if (ironSourceType != null)
-                {
-                    var agent = ironSourceType.GetProperty("Agent", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-                    var isReadyMethod = agent?.GetType().GetMethod("isInterstitialReady");
-                    bool isReady = isReadyMethod != null && (bool)isReadyMethod.Invoke(agent, null);
-
-                    if (isReady)
-                    {
-                        agent?.GetType().GetMethod("showInterstitial", new Type[] { typeof(string) })?.Invoke(agent, new object[] { placementTag });
-                        return true;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[LevelPlayMediationService] Native show interstitial error: {ex.Message}");
+                Debug.Log($"[LevelPlayMediationService] Interstitial not ready yet for '{placementTag}'. Continuing cleanly & preloading.");
+                _interstitialAd?.LoadAd();
+                onClosed?.Invoke();
             }
 #endif
-            return false;
         }
 
         #endregion
 
-        #region Interactive LevelPlay Dev Simulator
+        #region Rewarded Video Ads (Opt-In Free Coins)
 
+        private void CreateAndLoadRewarded()
+        {
+            string adUnitId = config != null ? config.ActiveRewardedAdUnitId : "";
+            if (string.IsNullOrWhiteSpace(adUnitId)) return;
+
+            _rewardedAd?.DestroyAd();
+            _rewardedAd = new LevelPlayRewardedAd(adUnitId);
+
+            _rewardedAd.OnAdLoaded += (adInfo) =>
+            {
+                _rewardedRetryCount = 0;
+                isRewardedLoaded = true;
+                OnRewardedAdAvailabilityChanged?.Invoke(true);
+                Debug.Log($"<color=#33FF99>[LevelPlayMediationService] Rewarded Video READY ({adInfo?.AdNetwork})</color>");
+            };
+
+            _rewardedAd.OnAdLoadFailed += (error) =>
+            {
+                isRewardedLoaded = false;
+                OnRewardedAdAvailabilityChanged?.Invoke(false);
+                Debug.LogWarning($"[LevelPlayMediationService] Rewarded load failed: {error}");
+                StartCoroutine(RetryLoadRewardedRoutine());
+            };
+
+            _rewardedAd.OnAdRewarded += (adInfo, reward) =>
+            {
+                _rewardEarnedInCurrentAd = true;
+                Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Rewarded Video completed! Reward granted ({reward?.Name}: {reward?.Amount}).</color>");
+            };
+
+            _rewardedAd.OnAdDisplayFailed += (adInfo, error) =>
+            {
+                isRewardedLoaded = false;
+                ResumeAudioAfterAd();
+                Debug.LogWarning($"[LevelPlayMediationService] Rewarded display failed: {error}");
+                var cb = _pendingRewardedCallback;
+                _pendingRewardedCallback = null;
+                _rewardEarnedInCurrentAd = false;
+                cb?.Invoke(false);
+                _rewardedAd?.LoadAd();
+            };
+
+            _rewardedAd.OnAdClosed += (adInfo) =>
+            {
+                isRewardedLoaded = false;
+                ResumeAudioAfterAd();
+                OnRewardedAdAvailabilityChanged?.Invoke(false);
+                bool earned = _rewardEarnedInCurrentAd;
+                _rewardEarnedInCurrentAd = false;
+                var cb = _pendingRewardedCallback;
+                _pendingRewardedCallback = null;
+                cb?.Invoke(earned);
+                _rewardedAd?.LoadAd(); // Preload next rewarded video
+            };
+
+            _rewardedAd.LoadAd();
+        }
+
+        private IEnumerator RetryLoadRewardedRoutine()
+        {
+            _rewardedRetryCount = Mathf.Min(_rewardedRetryCount + 1, 5);
+            float delay = Mathf.Pow(2f, _rewardedRetryCount) * 3f;
+            yield return new WaitForSecondsRealtime(delay);
+            if (_rewardedAd != null && !isRewardedLoaded)
+            {
+                _rewardedAd.LoadAd();
+            }
+        }
+
+        /// <summary>
+        /// Displays a LevelPlay Rewarded Video ad for free coins.
+        /// </summary>
+        public void ShowRewardedAd(string placementTag, Action<bool> onResult)
+        {
+            Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Requesting Rewarded Video Ad for '{placementTag}'...</color>");
+
+#if UNITY_EDITOR
+            _pendingRewardedCallback = onResult;
+            ShowSimulatedRewardedAdOverlay(placementTag, (success) =>
+            {
+                var cb = _pendingRewardedCallback;
+                _pendingRewardedCallback = null;
+                cb?.Invoke(success);
+            });
+#else
+            if (_rewardedAd != null && _rewardedAd.IsAdReady())
+            {
+                _pendingRewardedCallback = onResult;
+                _rewardEarnedInCurrentAd = false;
+                PauseAudioForAd();
+                _rewardedAd.ShowAd(placementTag);
+            }
+            else
+            {
+                Debug.LogWarning($"[LevelPlayMediationService] Rewarded ad not ready yet for '{placementTag}'. Triggering reload.");
+                _rewardedAd?.LoadAd();
+                onResult?.Invoke(false);
+            }
+#endif
+        }
+
+        #endregion
+
+        #region Audio Pause / Resume Around Full-Screen Ads
+
+        private void PauseAudioForAd()
+        {
+            if (config != null && !config.PauseGameDuringAd) return;
+            if (!AudioListener.pause)
+            {
+                AudioListener.pause = true;
+                _wasAudioPausedByAd = true;
+            }
+        }
+
+        private void ResumeAudioAfterAd()
+        {
+            if (_wasAudioPausedByAd)
+            {
+                AudioListener.pause = false;
+                _wasAudioPausedByAd = false;
+            }
+        }
+
+        #endregion
+
+        #region Editor-Only Dev Simulator
+
+#if UNITY_EDITOR
         private void ShowSimulatedRewardedAdOverlay(string placementTag, Action<bool> onComplete)
         {
             var canvasGo = CreateOverlayCanvas();
             var boxGo = CreateOverlayBox(canvasGo.transform);
 
-            CreateText(boxGo.transform, "<color=#00E5FF><b>UNITY LEVELPLAY MEDIATION</b></color>", 24, new Vector2(0, 170));
-            CreateText(boxGo.transform, "<color=#FFD700><b>REWARDED VIDEO AD BREAK</b></color>", 30, new Vector2(0, 120));
-            CreateText(boxGo.transform, $"Auction Winner: <color=#33FF33><b>Google AdMob / Unity Ads</b></color>\nPlacement: {placementTag}", 20, new Vector2(0, 50));
-            CreateText(boxGo.transform, "Simulating live rewarded video stream...\nWatch to the end to claim your coins!", 18, new Vector2(0, -20));
+            CreateText(boxGo.transform, "<color=#00E5FF><b>UNITY LEVELPLAY 9.6 (EDITOR SIMULATOR)</b></color>", 24, new Vector2(0, 170));
+            CreateText(boxGo.transform, "<color=#FFD700><b>REWARDED VIDEO AD</b></color>", 30, new Vector2(0, 120));
+            CreateText(boxGo.transform, $"Placement: {placementTag}", 20, new Vector2(0, 50));
+            CreateText(boxGo.transform, "Simulating rewarded video in Editor.\nOn Android, real LevelPlay 9.6.0 ads will play here.", 18, new Vector2(0, -20));
 
-            // Claim Reward Button (Simulates watching complete ad)
             var claimBtnGo = CreateButton(boxGo.transform, "COMPLETE & CLAIM REWARD", new Vector2(0, -110), new Vector2(340, 56), new Color(0.1f, 0.65f, 0.25f, 1f));
             claimBtnGo.GetComponent<Button>().onClick.AddListener(() =>
             {
@@ -305,7 +385,6 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
                 onComplete?.Invoke(true);
             });
 
-            // Close / Skip Button
             var skipBtnGo = CreateButton(boxGo.transform, "Skip (No Reward)", new Vector2(0, -180), new Vector2(220, 42), new Color(0.3f, 0.3f, 0.35f, 1f));
             skipBtnGo.GetComponent<Button>().onClick.AddListener(() =>
             {
@@ -319,12 +398,12 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             var canvasGo = CreateOverlayCanvas();
             var boxGo = CreateOverlayBox(canvasGo.transform);
 
-            CreateText(boxGo.transform, "<color=#00E5FF><b>UNITY LEVELPLAY MEDIATION</b></color>", 24, new Vector2(0, 170));
+            CreateText(boxGo.transform, "<color=#00E5FF><b>UNITY LEVELPLAY 9.6 (EDITOR SIMULATOR)</b></color>", 24, new Vector2(0, 170));
             CreateText(boxGo.transform, "<color=#FFD700><b>INTERSTITIAL AD BREAK</b></color>", 30, new Vector2(0, 120));
-            CreateText(boxGo.transform, $"Bidding Auction: <color=#33FF33><b>99.5% Fill Rate Active</b></color>\nPlacement: {placementTag}", 20, new Vector2(0, 50));
-            CreateText(boxGo.transform, "Take a breath between matches!\n(Bypassed for players who own No-Ads VIP)", 18, new Vector2(0, -20));
+            CreateText(boxGo.transform, $"Segment: {AdManager.CurrentSegment}  |  Placement: {placementTag}", 20, new Vector2(0, 50));
+            CreateText(boxGo.transform, "Editor preview only — real Android builds use live LevelPlay SDK.", 18, new Vector2(0, -20));
 
-            var closeBtnGo = CreateButton(boxGo.transform, "RESUME MATCH >", new Vector2(0, -130), new Vector2(280, 56), new Color(0.12f, 0.65f, 0.35f, 1f));
+            var closeBtnGo = CreateButton(boxGo.transform, "RESUME GAME >", new Vector2(0, -130), new Vector2(280, 56), new Color(0.12f, 0.65f, 0.35f, 1f));
             closeBtnGo.GetComponent<Button>().onClick.AddListener(() =>
             {
                 Destroy(canvasGo);
@@ -407,6 +486,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             tmp.color = Color.white;
             return go;
         }
+#endif
 
         #endregion
     }
