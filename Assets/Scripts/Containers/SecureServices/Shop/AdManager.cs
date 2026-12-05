@@ -69,6 +69,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
         private static float _lastCommittedRealtime = 0f;
         private static float _lastAdShownTime = -9999f;
         private static float _lastRewardedAdTime = -9999f;
+        private static float _lastBehaviorSyncTime = -9999f;
 
         private const float RewardedAdImmunitySeconds = 180f;   // 3 min interstitial immunity after voluntary rewarded ad
         private const long SupporterGraceSeconds = 86400;       // 24h ad-free grace after any IAP or donation
@@ -457,6 +458,13 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
         /// </summary>
         public static async Task SyncBehaviorToFirebaseAsync(int deltaInterstitials, int deltaRewarded)
         {
+            // Smart 30s debounce for routine syncs (always flush immediately when an ad event occurred)
+            if (deltaInterstitials == 0 && deltaRewarded == 0 && (Time.realtimeSinceStartup - _lastBehaviorSyncTime) < 30f)
+            {
+                return;
+            }
+            _lastBehaviorSyncTime = Time.realtimeSinceStartup;
+
             string uid = ResolveUid();
             if (string.IsNullOrEmpty(uid)) return;
 

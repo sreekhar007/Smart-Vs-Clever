@@ -99,7 +99,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
         {
             if (isInitialized) return;
 
-            string appKey = config != null ? config.ActiveAppKey : "1f782d8d5";
+            string appKey = config != null ? config.ActiveAppKey : "2a3c969b5";
             Debug.Log($"<color=#FFD700>[LevelPlayMediationService] Initializing Unity LevelPlay 9.6.0 with AppKey: {appKey}...</color>");
 
 #if UNITY_EDITOR

@@ -12,10 +12,10 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
     {
         [Header("Android Configuration")]
         [Tooltip("Your LevelPlay Android App Key from the Unity Cloud / ironSource Dashboard")]
-        public string AndroidAppKey = "1f782d8d5"; // Placeholder / Test Key
-        public string AndroidRewardedAdUnitId = "DefaultRewardedVideo";
-        public string AndroidInterstitialAdUnitId = "DefaultInterstitial";
-        public string AndroidBannerAdUnitId = "DefaultBanner";
+        public string AndroidAppKey = "2a3c969b5";
+        public string AndroidRewardedAdUnitId = "gso1s6jddld6jy31";
+        public string AndroidInterstitialAdUnitId = "lrx8dvchs2w2ddu8";
+        public string AndroidBannerAdUnitId = "";
 
         [Header("iOS Configuration")]
         [Tooltip("Your LevelPlay iOS App Key from the Unity Cloud / ironSource Dashboard")]

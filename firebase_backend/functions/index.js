@@ -306,15 +306,8 @@ exports.syncPlayerBehavior = functions.https.onRequest(async (req, res) => {
     };
 
     const batch = db.batch();
+    // Single authoritative write per sync into player_analytics/{uid} (50% fewer Firestore writes, 100% full behavioral data)
     batch.set(analyticsDocRef, payload, { merge: true });
-    batch.set(userRef, {
-      behaviorSegment: segment,
-      totalPlayMinutes: payload.totalPlayMinutes,
-      lifetimeMatches: payload.lifetimeMatches,
-      rewardedAdsWatched: payload.rewardedAdsWatched,
-      interstitialAdsShown: payload.interstitialAdsShown,
-      lastActiveUtc: nowUtc,
-    }, { merge: true });
 
     if (deltaInterstitials > 0 || deltaRewarded > 0) {
       batch.set(globalAdRef, {

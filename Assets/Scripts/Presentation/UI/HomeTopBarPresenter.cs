@@ -92,9 +92,9 @@ namespace CleverVsSmart.Presentation.UI
                 RefreshDisplay();
             }
 
-            // Live real-time sync with Firebase every 6s on menu scenes so UI always matches Firestore
+            // Budget-optimized background sync every 45s on menu scenes (instant updates still fire on login, scene load, match end, rewards & IAP)
             _cloudPollTimer += Time.unscaledDeltaTime;
-            if (_cloudPollTimer >= 6.0f)
+            if (_cloudPollTimer >= 45.0f)
             {
                 _cloudPollTimer = 0f;
                 if (FirebaseEconomyService.Instance != null)
