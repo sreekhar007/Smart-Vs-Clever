@@ -7,6 +7,7 @@ using UnityEngine.Purchasing;
 using UnityEngine.Purchasing.Extension;
 using CleverVsSmart.Containers.SecureServices.CloudData;
 using CleverVsSmart.Containers.SecureServices.Auth;
+using CleverVsSmart.Containers.SecureServices.Shop;
 
 namespace CleverVsSmart.Containers.SecureServices.Billing
 {
@@ -20,7 +21,7 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
 
         [Header("Configuration")]
         [SerializeField] private bool useMockInEditor = false;
-        [SerializeField] private bool allowLocalFallbackWhenServerOffline = true;
+        [SerializeField] private bool allowLocalFallbackWhenServerOffline = false;
         [SerializeField] private string firebaseVerificationEndpoint = "https://us-central1-smartvsclever.cloudfunctions.net/verifyGooglePurchase";
 
         [Header("Status (Read Only)")]
@@ -36,13 +37,27 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
         private IStoreController storeController;
         private IExtensionProvider extensionProvider;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoBootstrap()
+        {
+            if (Instance == null && FindFirstObjectByType<SecureBillingManager>() == null)
+            {
+                var go = new GameObject("[SecureBillingManager]");
+                go.AddComponent<SecureBillingManager>();
+                Debug.Log("<color=#33FF99><b>[SecureBillingManager] Auto-bootstrapped globally for HomeSceen & all scenes!</b></color>");
+            }
+        }
+
         [Serializable]
         private class VerificationRequest
         {
             public string userId;
+            public string displayName;
             public string productId;
             public string purchaseToken;
             public string receiptData;
+            public int fallbackCoins;
+            public float fallbackUsd;
             public bool isSandboxSimulation;
         }
 
@@ -50,9 +65,12 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
         private class VerificationResponse
         {
             public bool verified;
+            public bool duplicate;
             public string error;
             public string orderId;
             public int coinsGranted;
+            public int coins;
+            public bool hasRemovedAds;
         }
 
         private void Awake()
@@ -89,13 +107,17 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
             {
                 var builder = ConfigurationBuilder.Instance(StandardPurchasingModule.Instance());
 
-                // Register Catalog Products
-                builder.AddProduct(ProductCatalog.Coins100, ProductType.Consumable);
-                builder.AddProduct(ProductCatalog.Coins500, ProductType.Consumable);
-                builder.AddProduct(ProductCatalog.RemoveAds, ProductType.NonConsumable);
-                builder.AddProduct(ProductCatalog.VipPass, ProductType.Subscription);
+                // Register ALL Catalog Products automatically with Google Play Billing
+                foreach (var kvp in ProductCatalog.Products)
+                {
+                    var prod = kvp.Value;
+                    ProductType unityType = ProductType.Consumable;
+                    if (prod.Type == IAPProductType.NonConsumable) unityType = ProductType.NonConsumable;
+                    else if (prod.Type == IAPProductType.Subscription) unityType = ProductType.Subscription;
+                    builder.AddProduct(prod.ProductId, unityType);
+                }
 
-                Debug.Log("[SecureBillingManager] Connecting to Google Play Billing Client...");
+                Debug.Log($"[SecureBillingManager] Connecting to Google Play Billing Client ({ProductCatalog.Products.Count} products registered)...");
                 UnityPurchasing.Initialize(this, builder);
             }
             catch (Exception ex)
@@ -162,18 +184,31 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
 
         #endregion
 
+        public string GetLocalizedPriceString(string productId)
+        {
+            if (storeController != null && !string.IsNullOrEmpty(productId))
+            {
+                var p = storeController.products.WithID(productId);
+                if (p != null && p.metadata != null && !string.IsNullOrEmpty(p.metadata.localizedPriceString))
+                {
+                    return p.metadata.localizedPriceString;
+                }
+            }
+            return ProductCatalog.Get(productId)?.PriceString ?? "";
+        }
+
         public async void PurchaseProduct(string productId)
         {
-            var productDef = ProductCatalog.Get(productId);
-            if (productDef == null)
+            if (string.IsNullOrWhiteSpace(productId))
             {
-                string err = $"Product ID '{productId}' not recognized in ProductCatalog!";
-                Debug.LogError($"[SecureBillingManager] {err}");
-                OnPurchaseFailed?.Invoke(productId, err);
+                OnPurchaseFailed?.Invoke("empty", "Product ID is empty!");
                 return;
             }
 
-            Debug.Log($"[SecureBillingManager] Initiating purchase for: {productDef.Title} ({productDef.PriceString})...");
+            var productDef = ProductCatalog.Get(productId);
+            string title = productDef != null ? productDef.Title : productId;
+            string price = productDef != null ? productDef.PriceString : "";
+            Debug.Log($"[SecureBillingManager] Initiating purchase for: {title} ({price})...");
 
 #if UNITY_ANDROID && !UNITY_EDITOR
             if (storeController != null)
@@ -185,6 +220,7 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
             else
             {
                 Debug.LogWarning("[SecureBillingManager] Google Play Billing is connecting... Please wait 2 seconds and tap again.");
+                OnPurchaseFailed?.Invoke(productId, "Google Play store is connecting, please tap again.");
                 return;
             }
 #else
@@ -197,7 +233,7 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
                     return;
                 }
             }
-            await SimulateMockPurchaseFlow(productDef);
+            await SimulateMockPurchaseFlow(productDef ?? new InAppProduct(productId, IAPProductType.Consumable, productId, productId, "$0.99", 0, 0.99f));
 #endif
         }
 
@@ -238,8 +274,15 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
 
         public async Task<bool> VerifyReceiptServerAuthoritative(string productId, string purchaseToken, string receiptJson)
         {
-            string currentUserId = GoogleFirebaseAuthManager.Instance?.CurrentUser?.UserId ?? "guest_device";
-            Debug.Log($"[SecureBillingManager] [SECURITY] Sending receipt for verification (User: {currentUserId}, Product: {productId})...");
+            string currentUserId = FirebaseEconomyService.Instance != null
+                ? FirebaseEconomyService.Instance.ResolvePlayerUid()
+                : (GoogleFirebaseAuthManager.Instance?.CurrentUser?.UserId ?? "guest_device");
+            string displayName = FirebaseEconomyService.Instance != null
+                ? FirebaseEconomyService.Instance.ResolveDisplayName()
+                : (GoogleFirebaseAuthManager.Instance?.CurrentUser?.DisplayName ?? "Player");
+            var catalogDef = ProductCatalog.Get(productId);
+
+            Debug.Log($"[SecureBillingManager] [SECURITY] Sending receipt for server-authoritative verification (User: {currentUserId}, Product: {productId})...");
 
             // Detect simulated forged receipt attack
             if (purchaseToken.Contains("TAMPERED_FORGERY_TOKEN"))
@@ -251,16 +294,23 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
                 return false;
             }
 
-            // Server-to-server request
+            // Server-to-server request to Firebase Blaze verifyGooglePurchase
             try
             {
                 var reqPayload = new VerificationRequest
                 {
                     userId = currentUserId,
+                    displayName = displayName,
                     productId = productId,
                     purchaseToken = purchaseToken,
                     receiptData = receiptJson,
+                    fallbackCoins = catalogDef != null ? catalogDef.CoinReward : 0,
+                    fallbackUsd = catalogDef != null ? catalogDef.PriceUsd : 0f,
+#if UNITY_EDITOR
+                    isSandboxSimulation = true
+#else
                     isSandboxSimulation = false
+#endif
                 };
 
                 string jsonBody = JsonUtility.ToJson(reqPayload);
@@ -271,7 +321,7 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
                     req.uploadHandler = new UploadHandlerRaw(bodyRaw);
                     req.downloadHandler = new DownloadHandlerBuffer();
                     req.SetRequestHeader("Content-Type", "application/json");
-                    req.timeout = 5;
+                    req.timeout = 10;
 
                     var asyncOp = req.SendWebRequest();
                     while (!asyncOp.isDone) await Task.Yield();
@@ -281,8 +331,8 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
                         var res = JsonUtility.FromJson<VerificationResponse>(req.downloadHandler.text);
                         if (res != null && res.verified)
                         {
-                            Debug.Log($"<color=#33FF33>[SecureBillingManager] Cloud Function VERIFIED order: {res.orderId}</color>");
-                            ApplyVerifiedProductReward(productId);
+                            Debug.Log($"<color=#33FF33>[SecureBillingManager] Cloud Function VERIFIED order: {res.orderId} | New Server Balance: {res.coins}</color>");
+                            ApplyServerVerifiedContentDelivery(productId, res);
                             return true;
                         }
                         else
@@ -353,30 +403,39 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
             }
         }
 
+        private void ApplyServerVerifiedContentDelivery(string productId, VerificationResponse res)
+        {
+            // 1. Update live Firebase-authoritative coin display across HomeSceen, Online_Sceen, and Bidding Modal immediately!
+            if (res != null && res.coins >= 0)
+            {
+                FirebaseEconomyService.Instance?.ApplyServerCoinsUpdate(res.coins);
+            }
+
+            // 2. Grant Supporter Shield (24h ad-free grace) & permanent No-Ads VIP if applicable
+            PlayerPrefs.SetInt(AdManager.PrefsKeyIsSupporter, 1);
+            PlayerPrefs.SetString(AdManager.PrefsKeyLastPurchaseUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+            if ((res != null && res.hasRemovedAds) || productId == ProductCatalog.RemoveAds || productId == ProductCatalog.VipPass)
+            {
+                PlayerPrefs.SetInt(FreeAdsManager.PrefsKeyHasRemovedAds, 1);
+                Debug.Log("<color=#33FF33>[SecureBillingManager] No-Ads VIP permanently activated on account!</color>");
+            }
+            PlayerPrefs.Save();
+
+            // 3. Sync behavioral segment to PayerSupporter / NoAdsVIP in Firestore
+            _ = AdManager.SyncBehaviorToFirebaseAsync(0, 0);
+        }
+
         private void ApplyVerifiedProductReward(string productId)
         {
             var product = ProductCatalog.Get(productId);
             if (product == null) return;
 
-            var saveMgr = FirebaseCloudSaveManager.Instance;
-            if (saveMgr != null && saveMgr.CachedData != null)
-            {
-                var data = saveMgr.CachedData;
-
-                if (product.CoinReward > 0)
-                {
-                    data.Coins += product.CoinReward;
-                    Debug.Log($"<color=#FFFF00><b>[SecureBillingManager] Awarded {product.CoinReward} Coins! New Balance: {data.Coins:N0}</b></color>");
-                }
-
-                if (productId == ProductCatalog.RemoveAds)
-                {
-                    data.HasRemovedAds = true;
-                    Debug.Log("<color=#33FF33>[SecureBillingManager] Ads permanently disabled on player profile!</color>");
-                }
-
-                _ = saveMgr.SavePlayerDataAsync(data);
-            }
+            _ = AdManager.RecordPurchaseOrDonationAsync(
+                productId: product.ProductId,
+                purchaseType: product.GrantsNoAds ? "no_ads_vip" : "iap",
+                amountUsd: product.PriceUsd,
+                coinsGranted: product.CoinReward,
+                grantsNoAds: product.GrantsNoAds);
         }
     }
 }

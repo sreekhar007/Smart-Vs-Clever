@@ -62,11 +62,21 @@ namespace CleverVsSmart.Presentation
         [SerializeField] private Sprite skullMinusTwoSprite;
         [SerializeField] private Sprite usedTrapMinusOneSprite;
         [Header("Tile Selection Visuals")]
-        [Tooltip("Color of the selected L-pipe. HDR enabled for Bloom!")]
+        [Tooltip("Bright catchy selection color for Smart (Player 1).")]
         [ColorUsage(true, true)]
-        [SerializeField] private Color selectedLColor = new Color(2.5f, 0.2f, 0.2f, 1f); // Vibrant HDR Red
+        [SerializeField] private Color smartSelectionColor = new Color(1.0f, 0.94f, 0.08f, 1f); // Blazing Neon Yellow-Gold
+        [Tooltip("Bright catchy selection color for Clever (Player 2).")]
+        [ColorUsage(true, true)]
+        [SerializeField] private Color cleverSelectionColor = new Color(1.0f, 0.12f, 0.40f, 1f); // Blazing Neon Hot Magenta-Red
+        [Tooltip("Fallback selection color.")]
+        [ColorUsage(true, true)]
+        [SerializeField] private Color selectedLColor = new Color(1.0f, 0.94f, 0.08f, 1f);
 
         public Color SelectedLColor => selectedLColor;
+        public Color GetPlayerSelectionColor(PlayerId player)
+        {
+            return player == PlayerId.Smart ? smartSelectionColor : cleverSelectionColor;
+        }
 
         public void SetSelectionGlowColor(Color color)
         {
@@ -408,9 +418,7 @@ namespace CleverVsSmart.Presentation
                     ? CleverVsSmart.Networking.NetworkMatchController.Instance.LocalPlayerId
                     : (GameManager.Instance?.TurnService?.CurrentPlayer ?? PlayerId.Smart);
 
-                Color glowColor = localPlayer == PlayerId.Smart
-                    ? new Color(0.2f, 1.6f, 2.5f, 1f)  // Cyan HDR for Smart
-                    : new Color(2.5f, 0.8f, 0.1f, 1f); // Orange HDR for Clever
+                Color glowColor = GetPlayerSelectionColor(localPlayer);
 
                 SelectedTile.SetGlowColor(glowColor);
                 SelectedTile.SetSelected(true);
@@ -635,9 +643,7 @@ namespace CleverVsSmart.Presentation
                     SelectedTile.SetSelected(false);
                 }
                 SelectedTile = targetTile;
-                Color glowColor = player == PlayerId.Smart
-                    ? new Color(0.2f, 1.6f, 2.5f, 1f)  // Cyan HDR for Smart
-                    : new Color(2.5f, 0.8f, 0.1f, 1f); // Orange HDR for Clever
+                Color glowColor = GetPlayerSelectionColor(player);
                 targetTile.SetGlowColor(glowColor);
                 targetTile.SetSelected(true);
             }

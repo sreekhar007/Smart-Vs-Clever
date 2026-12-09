@@ -13,11 +13,108 @@ namespace CleverVsSmart.Presentation
         [SerializeField] private SpriteRenderer glowSpriteRenderer;
         [SerializeField] private float rotationDuration = 0.12f;
         [Header("Glow & Bloom Juice")]
-        [SerializeField] private float glowPulseSpeed = 4.5f;
-        [SerializeField] private float minGlowIntensity = 0.85f;
-        [SerializeField] private float maxGlowIntensity = 1.35f;
+        [SerializeField] private float glowPulseSpeed = 5.5f;
+        [SerializeField] private float minGlowIntensity = 0.92f;
+        [SerializeField] private float maxGlowIntensity = 1.15f;
         [ColorUsage(true, true)]
-        [SerializeField] private Color glowHdrColor = new Color(2.5f, 0.2f, 0.2f, 1f); // Vibrant HDR Red
+        [SerializeField] private Color glowHdrColor = new Color(1.0f, 0.94f, 0.08f, 1f); // Ultra-Bright Neon Gold
+
+        private static Sprite _selectionFrameSprite;
+
+        private static Sprite GetSelectionFrameSprite()
+        {
+            if (_selectionFrameSprite != null) return _selectionFrameSprite;
+
+            const int size = 128;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "Procedural_TileSelectionFrame"
+            };
+
+            Color[] pixels = new Color[size * size];
+            const float borderOuter = 0.11f;    // Thick vibrant outer neon border
+            const float borderCore = 0.055f;    // Crisp white-hot rim core
+            const float cornerLen = 0.28f;      // Bold L-shaped corner brackets
+            const float cornerThick = 0.145f;   // Extra thick corner highlight
+            const float innerGlowBand = 0.22f;  // Soft inner glow falloff
+
+            for (int y = 0; y < size; y++)
+            {
+                float ny = (y + 0.5f) / size;
+                float dy = Mathf.Min(ny, 1f - ny);
+
+                for (int x = 0; x < size; x++)
+                {
+                    float nx = (x + 0.5f) / size;
+                    float dx = Mathf.Min(nx, 1f - nx);
+                    float edgeDist = Mathf.Min(dx, dy);
+
+                    bool inCornerBracket =
+                        (dx < cornerThick && dy < cornerLen) ||
+                        (dy < cornerThick && dx < cornerLen);
+
+                    float alpha = 0f;
+                    float whiteness = 0f;
+
+                    if (edgeDist < borderCore)
+                    {
+                        // Outer bright white-tinted neon rim (pops even without HDR bloom)
+                        alpha = 1f;
+                        whiteness = 0.55f;
+                    }
+                    else if (edgeDist < borderOuter || inCornerBracket)
+                    {
+                        // Solid vibrant neon border + bold corner brackets
+                        alpha = 0.98f;
+                        whiteness = inCornerBracket ? 0.35f : 0.15f;
+                    }
+                    else if (edgeDist < innerGlowBand)
+                    {
+                        // Smooth neon glow bleeding inward
+                        float t = 1f - ((edgeDist - borderOuter) / (innerGlowBand - borderOuter));
+                        alpha = Mathf.Lerp(0.18f, 0.55f, t * t);
+                        whiteness = 0.05f;
+                    }
+                    else
+                    {
+                        // Light translucent center sheen so the L-pipe stays 100% crisp and clear
+                        alpha = 0.18f;
+                        whiteness = 0f;
+                    }
+
+                    // Encode slight whiteness boost into RGB (1.0 = full color tint)
+                    float c = Mathf.Lerp(0.95f, 1.0f, whiteness);
+                    pixels[y * size + x] = new Color(c, c, c, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply();
+
+            // PPU = size so native local size is exact 1.0 x 1.0 world units
+            _selectionFrameSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            _selectionFrameSprite.name = "Procedural_TileSelectionFrameSprite";
+            return _selectionFrameSprite;
+        }
+
+        private void FitFrameOverlayToTile(GameObject overlayObj, float scaleMultiplier)
+        {
+            if (overlayObj == null) return;
+            Vector2 tileSize = Vector2.one;
+            if (spriteRenderer != null && spriteRenderer.sprite != null)
+            {
+                Vector3 b = spriteRenderer.sprite.bounds.size;
+                if (b.x > 0.001f && b.y > 0.001f)
+                {
+                    tileSize = new Vector2(b.x, b.y);
+                }
+            }
+            overlayObj.transform.localPosition = Vector3.zero;
+            overlayObj.transform.localRotation = Quaternion.identity;
+            overlayObj.transform.localScale = new Vector3(tileSize.x * scaleMultiplier, tileSize.y * scaleMultiplier, 1f);
+        }
 
         [Header("Glacial Freeze Lock (Anti-Deadlock Juice)")]
         [SerializeField] private GameObject freezeGlow;
@@ -119,9 +216,7 @@ namespace CleverVsSmart.Presentation
                 {
                     selectionGlow.transform.SetParent(glowParent, false);
                 }
-                selectionGlow.transform.localPosition = Vector3.zero;
-                selectionGlow.transform.localRotation = Quaternion.identity;
-                selectionGlow.transform.localScale = new Vector3(1.06f, 1.06f, 1f);
+                FitFrameOverlayToTile(selectionGlow, 1.03f);
             }
 
             if (glowSpriteRenderer == null && selectionGlow != null)
@@ -135,21 +230,16 @@ namespace CleverVsSmart.Presentation
 
             if (glowSpriteRenderer != null)
             {
-                if (glowSpriteRenderer.sprite == null && spriteRenderer != null)
-                {
-                    glowSpriteRenderer.sprite = spriteRenderer.sprite;
-                }
+                glowSpriteRenderer.sprite = GetSelectionFrameSprite();
                 if (spriteRenderer != null)
                 {
-                    glowSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 1;
+                    glowSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 2;
                 }
-                if (glowSpriteRenderer.sharedMaterial == null || glowSpriteRenderer.sharedMaterial.name.StartsWith("Sprites-Default"))
+                // Use standard alpha-blended sprite shader so bright neon borders never muddy the tile underneath
+                Shader defaultSpriteShader = Shader.Find("Sprites/Default");
+                if (defaultSpriteShader != null && (glowSpriteRenderer.sharedMaterial == null || glowSpriteRenderer.sharedMaterial.shader != defaultSpriteShader))
                 {
-                    var neonMat = Resources.Load<Material>("M_NeonTileGlow");
-                    if (neonMat != null)
-                    {
-                        glowSpriteRenderer.sharedMaterial = neonMat;
-                    }
+                    glowSpriteRenderer.material = new Material(defaultSpriteShader);
                 }
             }
 
@@ -229,9 +319,7 @@ namespace CleverVsSmart.Presentation
                 {
                     opponentGlow.transform.SetParent(glowParent, false);
                 }
-                opponentGlow.transform.localPosition = Vector3.zero;
-                opponentGlow.transform.localRotation = Quaternion.identity;
-                opponentGlow.transform.localScale = new Vector3(1.06f, 1.06f, 1f);
+                FitFrameOverlayToTile(opponentGlow, 1.03f);
             }
 
             if (opponentSpriteRenderer == null && opponentGlow != null)
@@ -245,21 +333,15 @@ namespace CleverVsSmart.Presentation
 
             if (opponentSpriteRenderer != null)
             {
-                if (opponentSpriteRenderer.sprite == null && spriteRenderer != null)
-                {
-                    opponentSpriteRenderer.sprite = spriteRenderer.sprite;
-                }
+                opponentSpriteRenderer.sprite = GetSelectionFrameSprite();
                 if (spriteRenderer != null)
                 {
-                    opponentSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 1;
+                    opponentSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 2;
                 }
-                if (opponentSpriteRenderer.sharedMaterial == null || opponentSpriteRenderer.sharedMaterial.name.StartsWith("Sprites-Default"))
+                Shader defaultSpriteShader = Shader.Find("Sprites/Default");
+                if (defaultSpriteShader != null && (opponentSpriteRenderer.sharedMaterial == null || opponentSpriteRenderer.sharedMaterial.shader != defaultSpriteShader))
                 {
-                    var neonMat = Resources.Load<Material>("M_NeonTileGlow");
-                    if (neonMat != null)
-                    {
-                        opponentSpriteRenderer.sharedMaterial = neonMat;
-                    }
+                    opponentSpriteRenderer.material = new Material(defaultSpriteShader);
                 }
             }
         }
@@ -269,9 +351,9 @@ namespace CleverVsSmart.Presentation
             if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
             if (spriteRenderer != null) spriteRenderer.sortingOrder = order;
 
-            if (glowSpriteRenderer != null) glowSpriteRenderer.sortingOrder = order + 1;
-            if (opponentSpriteRenderer != null) opponentSpriteRenderer.sortingOrder = order + 1;
-            if (freezeSpriteRenderer != null) freezeSpriteRenderer.sortingOrder = order + 2;
+            if (glowSpriteRenderer != null) glowSpriteRenderer.sortingOrder = order + 2;
+            if (opponentSpriteRenderer != null) opponentSpriteRenderer.sortingOrder = order + 2;
+            if (freezeSpriteRenderer != null) freezeSpriteRenderer.sortingOrder = order + 3;
         }
 
         public void Initialize(int x, int y, TileOrientation initialOrientation, Sprite tileSprite = null)
@@ -288,9 +370,11 @@ namespace CleverVsSmart.Presentation
             EnsureGlowComponents();
             if (spriteRenderer != null && spriteRenderer.sprite != null)
             {
-                if (glowSpriteRenderer != null) glowSpriteRenderer.sprite = spriteRenderer.sprite;
+                if (glowSpriteRenderer != null) glowSpriteRenderer.sprite = GetSelectionFrameSprite();
+                if (opponentSpriteRenderer != null) opponentSpriteRenderer.sprite = GetSelectionFrameSprite();
                 if (freezeSpriteRenderer != null) freezeSpriteRenderer.sprite = spriteRenderer.sprite;
-                if (opponentSpriteRenderer != null) opponentSpriteRenderer.sprite = spriteRenderer.sprite;
+                FitFrameOverlayToTile(selectionGlow, 1.03f);
+                FitFrameOverlayToTile(opponentGlow, 1.03f);
             }
 
             _currentAngle = (int)initialOrientation * 90f;
@@ -444,20 +528,20 @@ namespace CleverVsSmart.Presentation
 
             if (selected)
             {
-                _currentOpponentColor = player == PlayerId.Smart 
-                    ? new Color(0.2f, 1.8f, 2.5f, 1f)  // Vibrant Cyan HDR for Smart (Host)
-                    : new Color(2.5f, 1.3f, 0.1f, 1f); // Vibrant Orange HDR for Clever (Client)
+                _currentOpponentColor = player == PlayerId.Smart
+                    ? new Color(1.0f, 0.94f, 0.08f, 1f)  // Blazing Neon Yellow-Gold for Smart
+                    : new Color(1.0f, 0.12f, 0.40f, 1f); // Blazing Neon Hot Magenta-Red for Clever
 
                 // Scale lift so opponent cursor selection is immediately obvious
                 if (_hasBaseScale)
                 {
-                    transform.localScale = _baseScale * 1.05f;
+                    transform.localScale = _baseScale * 1.06f;
                 }
 
-                // Direct tile tint for guaranteed visibility across all shaders/devices
+                // Clean subtle highlight tint so the L-pipe remains sharp and readable
                 if (spriteRenderer != null && !IsFrozen)
                 {
-                    Color tint = Color.Lerp(Color.white, _currentOpponentColor, 0.35f);
+                    Color tint = Color.Lerp(Color.white, _currentOpponentColor, 0.16f);
                     tint.a = 1f;
                     spriteRenderer.color = tint;
                 }
@@ -466,12 +550,10 @@ namespace CleverVsSmart.Presentation
                 {
                     if (opponentSpriteRenderer != null)
                     {
-                        if (spriteRenderer != null && opponentSpriteRenderer.sprite == null)
-                        {
-                            opponentSpriteRenderer.sprite = spriteRenderer.sprite;
-                        }
-                        opponentSpriteRenderer.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 5) + 3;
+                        opponentSpriteRenderer.sprite = GetSelectionFrameSprite();
+                        opponentSpriteRenderer.sortingOrder = (spriteRenderer != null ? spriteRenderer.sortingOrder : 5) + 2;
                     }
+                    FitFrameOverlayToTile(opponentGlow, 1.03f);
                     opponentGlow.SetActive(true);
                     _opponentGlowCoroutine = StartCoroutine(OpponentGlowPulseRoutine());
                 }
@@ -504,16 +586,12 @@ namespace CleverVsSmart.Presentation
             while (IsOpponentSelected)
             {
                 float pulse = (Mathf.Sin(Time.time * 6.0f) + 1f) * 0.5f;
-                float intensity = Mathf.Lerp(0.85f, 1.35f, pulse);
 
                 if (opponentSpriteRenderer != null)
                 {
-                    opponentSpriteRenderer.color = new Color(
-                        _currentOpponentColor.r * intensity,
-                        _currentOpponentColor.g * intensity,
-                        _currentOpponentColor.b * intensity,
-                        1f
-                    );
+                    Color c = Color.Lerp(_currentOpponentColor, Color.white, pulse * 0.30f);
+                    c.a = Mathf.Lerp(0.90f, 1.0f, pulse);
+                    opponentSpriteRenderer.color = c;
                 }
                 yield return null;
             }
@@ -721,16 +799,20 @@ namespace CleverVsSmart.Presentation
             while (IsSelected)
             {
                 float pulse = (Mathf.Sin(Time.time * glowPulseSpeed) + 1f) * 0.5f;
-                float intensity = Mathf.Lerp(minGlowIntensity, maxGlowIntensity, pulse);
+
+                // Subtle lively breathing scale on the selected tile
+                if (_hasBaseScale && !IsAnimating)
+                {
+                    float scaleMult = Mathf.Lerp(1.04f, 1.075f, pulse);
+                    transform.localScale = _baseScale * scaleMult;
+                }
 
                 if (glowSpriteRenderer != null)
                 {
-                    glowSpriteRenderer.color = new Color(
-                        glowHdrColor.r * intensity,
-                        glowHdrColor.g * intensity,
-                        glowHdrColor.b * intensity,
-                        Mathf.Clamp01(intensity)
-                    );
+                    // Shimmer between pure bright neon color and bright white-hot peak so it pops on all screens
+                    Color c = Color.Lerp(glowHdrColor, Color.white, pulse * 0.32f);
+                    c.a = Mathf.Lerp(0.92f, 1.0f, pulse);
+                    glowSpriteRenderer.color = c;
                 }
                 yield return null;
             }

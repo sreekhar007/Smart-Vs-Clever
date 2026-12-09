@@ -63,6 +63,8 @@ namespace CleverVsSmart.Presentation
         private Camera _mainCamera;
         private GameObject _dimmerObj;
         private SpriteRenderer _dimmerRenderer;
+        private GameObject _glowRingObj;
+        private SpriteRenderer _glowRingRenderer;
         private GameObject _heroObj;
         private SpriteRenderer _heroRenderer;
         private GameObject _titleTextObj;
@@ -123,7 +125,18 @@ namespace CleverVsSmart.Presentation
                 _dimmerObj.SetActive(false);
             }
 
-            // 2. Hero Center Showcase Sprite
+            // 2. Radial Glow Halo behind Hero Sprite (pure visual polish, zero text)
+            if (_glowRingObj == null)
+            {
+                _glowRingObj = new GameObject("Celebration_GlowHalo");
+                _glowRingObj.transform.SetParent(transform);
+                _glowRingRenderer = _glowRingObj.AddComponent<SpriteRenderer>();
+                _glowRingRenderer.sprite = CreateRadialGlowSprite(128);
+                _glowRingRenderer.sortingOrder = heroSortingOrder - 5;
+                _glowRingObj.SetActive(false);
+            }
+
+            // 3. Hero Center Showcase Sprite
             if (_heroObj == null)
             {
                 _heroObj = new GameObject("Celebration_HeroPowerup");
@@ -219,35 +232,31 @@ namespace CleverVsSmart.Presentation
                 centerPos = new Vector3(0f, 0f, data.StartWorldPos.z - 0.4f);
             }
 
-            // Setup texts
-            string rewardTitle = GetRewardTitle(data.TokenType, data.PointDelta);
+            // Pure visual animation — keep all text banners hidden for clean, language-free AAA polish
             Color rewardColor = GetRewardColor(data.TokenType);
-            string bonusTag = data.TokenType != TokenType.UsedTrap 
-                ? "\n<size=75%><color=#FFE066>🔥 EXTRA MOVE GRANTED! 🔥</color></size>" 
-                : "";
-            string playerText = (data.ActingPlayer == PlayerId.Smart 
-                ? "<color=#00E5FF>PLAYER 1 (SMART)</color>" 
-                : "<color=#FF5533>PLAYER 2 (CLEVER)</color>") + bonusTag;
+            bool isSkull = data.TokenType == TokenType.SkullTrap || data.TokenType == TokenType.UsedTrap;
+            if (_titleTextObj != null) _titleTextObj.SetActive(false);
+            if (_subtitleTextObj != null) _subtitleTextObj.SetActive(false);
 
-            _titleText.text = rewardTitle;
-            _titleText.color = rewardColor;
-            _titleTextObj.transform.position = centerPos + new Vector3(0f, 1.85f, -0.05f);
-
-            _subtitleText.text = playerText;
-            _subtitleTextObj.transform.position = centerPos + new Vector3(0f, -1.85f, -0.05f);
-
-            // Setup hero sprite
+            // Setup hero sprite & radial glow halo
             _heroRenderer.sprite = data.TokenSprite;
             _heroObj.transform.position = data.StartWorldPos;
-            Vector3 startScale = Vector3.one * 0.4f;
+            _heroObj.transform.rotation = Quaternion.identity;
+            Vector3 startScale = Vector3.one * 0.35f;
             Vector3 targetHeroScale = Vector3.one * heroBigScale;
             _heroObj.transform.localScale = startScale;
+
+            if (_glowRingObj != null && _glowRingRenderer != null)
+            {
+                _glowRingObj.transform.position = new Vector3(centerPos.x, centerPos.y, centerPos.z + 0.08f);
+                _glowRingObj.transform.localScale = Vector3.zero;
+                _glowRingRenderer.color = new Color(rewardColor.r, rewardColor.g, rewardColor.b, 0f);
+                _glowRingObj.SetActive(true);
+            }
 
             // Activate visuals
             _dimmerObj.SetActive(true);
             _heroObj.SetActive(true);
-            _titleTextObj.SetActive(false);
-            _subtitleTextObj.SetActive(false);
 
             // Play token pickup SFX across all modes (Offline, Bot/Random Lobby, Online)
             if (data.TokenType == TokenType.PlusOne)
@@ -262,74 +271,157 @@ namespace CleverVsSmart.Presentation
             {
                 CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayMultiplierSfx();
             }
-            else if (data.TokenType == TokenType.SkullTrap || data.TokenType == TokenType.UsedTrap)
+            else if (isSkull)
             {
                 CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlaySkullSfx();
             }
 
-            // Phase 1: Fly to center & expand + Dimmer Fade In
+            // Phase 1: Juicy Arc Fly-In with Elastic Overshoot (EaseOutBack) + Expanding Radial Glow Halo
+            float flyDur = Mathf.Min(flyToCenterDuration, 0.32f);
             float flyElapsed = 0f;
-            while (flyElapsed < flyToCenterDuration && !_skipRequested)
+            while (flyElapsed < flyDur && !_skipRequested)
             {
                 flyElapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(flyElapsed / flyToCenterDuration);
-                float ease = 1f - Mathf.Pow(1f - t, 3f); // EaseOutCubic
+                float t = Mathf.Clamp01(flyElapsed / flyDur);
+                // EaseOutBack for punchy overshoot pop
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float backEase = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+                float cubicEase = 1f - Mathf.Pow(1f - t, 3f);
 
-                _heroObj.transform.position = Vector3.Lerp(data.StartWorldPos, centerPos, ease);
-                _heroObj.transform.localScale = Vector3.Lerp(startScale, targetHeroScale, ease);
+                Vector3 pos = Vector3.Lerp(data.StartWorldPos, centerPos, cubicEase);
+                pos.y += Mathf.Sin(t * Mathf.PI) * 0.55f; // Gentle upward arc
+                _heroObj.transform.position = pos;
+                _heroObj.transform.localScale = Vector3.LerpUnclamped(startScale, targetHeroScale, backEase);
 
-                _dimmerRenderer.color = new Color(0f, 0f, 0f, Mathf.Lerp(0f, maxDimmerAlpha, ease));
+                // Subtle entry spin
+                float entryAngle = Mathf.Lerp(isSkull ? -18f : -360f, 0f, cubicEase);
+                _heroObj.transform.rotation = Quaternion.Euler(0f, 0f, entryAngle);
+
+                _dimmerRenderer.color = new Color(0f, 0f, 0f, Mathf.Lerp(0f, maxDimmerAlpha * 0.85f, cubicEase));
+
+                if (_glowRingObj != null && _glowRingRenderer != null)
+                {
+                    float haloScale = Mathf.Lerp(0.5f, heroBigScale * 2.15f, cubicEase);
+                    _glowRingObj.transform.localScale = new Vector3(haloScale, haloScale, 1f);
+                    _glowRingRenderer.color = new Color(rewardColor.r, rewardColor.g, rewardColor.b, Mathf.Lerp(0f, 0.65f, cubicEase));
+                }
+
                 yield return null;
             }
 
             _heroObj.transform.position = centerPos;
             _heroObj.transform.localScale = targetHeroScale;
-            _dimmerRenderer.color = new Color(0f, 0f, 0f, maxDimmerAlpha);
+            _heroObj.transform.rotation = Quaternion.identity;
 
-            _titleTextObj.SetActive(true);
-            _subtitleTextObj.SetActive(true);
-
-            // Phase 2: Center Showcase Celebration with elastic pulse bounce
+            // Phase 2: Per-Token Pure Visual Showcase (Zero Text!)
+            float showcaseDur = Mathf.Min(centerShowcaseDuration, 0.72f);
             float showcaseElapsed = 0f;
-            while (showcaseElapsed < centerShowcaseDuration && !_skipRequested)
+            while (showcaseElapsed < showcaseDur && !_skipRequested)
             {
                 showcaseElapsed += Time.deltaTime;
-                float t = showcaseElapsed * 3.5f;
+                float norm = Mathf.Clamp01(showcaseElapsed / showcaseDur);
 
-                // Subtle organic pulse & slight rotation tilt
-                float pulse = 1f + Mathf.Sin(t) * 0.08f;
-                _heroObj.transform.localScale = targetHeroScale * pulse;
-                _heroObj.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 0.5f) * 4f);
+                if (isSkull)
+                {
+                    // Dramatic impact shake + pulsing red danger glow
+                    float shakeStrength = (1f - norm) * 0.24f;
+                    float shakeX = Mathf.Sin(showcaseElapsed * 55f) * shakeStrength;
+                    float shakeY = Mathf.Cos(showcaseElapsed * 48f) * shakeStrength * 0.5f;
+                    _heroObj.transform.position = centerPos + new Vector3(shakeX, shakeY, 0f);
+                    float pulse = 1f + Mathf.Sin(showcaseElapsed * 14f) * 0.08f;
+                    _heroObj.transform.localScale = targetHeroScale * pulse;
+                    _heroObj.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(showcaseElapsed * 42f) * 8f * (1f - norm));
+                }
+                else if (data.TokenType == TokenType.DoubleBonus)
+                {
+                    // Energetic celebratory 360-degree spin + strong elastic pulse
+                    float spin = norm * 360f;
+                    float pulse = 1f + Mathf.Sin(norm * Mathf.PI * 2f) * 0.14f;
+                    _heroObj.transform.localScale = targetHeroScale * pulse;
+                    _heroObj.transform.rotation = Quaternion.Euler(0f, 0f, -spin);
+                }
+                else if (data.TokenType == TokenType.PlusOne)
+                {
+                    // Classic 3D-like coin glint flip on Y axis + golden bounce
+                    float flipScaleX = Mathf.Lerp(0.22f, 1f, Mathf.Abs(Mathf.Cos(norm * Mathf.PI * 2f)));
+                    float pulse = 1f + Mathf.Sin(norm * Mathf.PI) * 0.12f;
+                    _heroObj.transform.localScale = new Vector3(targetHeroScale.x * flipScaleX * pulse, targetHeroScale.y * pulse, 1f);
+                    _heroObj.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(norm * Mathf.PI * 2f) * 5f);
+                }
+                else
+                {
+                    // Diamond / Gem: crisp sparkle pulse & gleaming tilt
+                    float pulse = 1f + Mathf.Sin(norm * Mathf.PI * 3f) * 0.11f;
+                    _heroObj.transform.localScale = targetHeroScale * pulse;
+                    _heroObj.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Sin(norm * Mathf.PI * 2f) * 9f);
+                }
+
+                if (_glowRingObj != null && _glowRingRenderer != null)
+                {
+                    float ringPulse = heroBigScale * (2.15f + Mathf.Sin(showcaseElapsed * 9f) * 0.22f);
+                    _glowRingObj.transform.localScale = new Vector3(ringPulse, ringPulse, 1f);
+                    _glowRingObj.transform.Rotate(0f, 0f, (isSkull ? -40f : 65f) * Time.deltaTime);
+                    _glowRingRenderer.color = new Color(rewardColor.r, rewardColor.g, rewardColor.b, 0.55f + Mathf.Sin(showcaseElapsed * 10f) * 0.15f);
+                }
 
                 yield return null;
             }
 
-            // Phase 3: Settle Back & Dimmer Fade Out
+            // Phase 3: Snappy Settle Back & Dimmer / Halo Fade Out
+            float settleDur = Mathf.Min(settleDuration, 0.24f);
             float settleElapsed = 0f;
-            while (settleElapsed < settleDuration && !_skipRequested)
+            Vector3 settleStartScale = _heroObj.transform.localScale;
+            while (settleElapsed < settleDur && !_skipRequested)
             {
                 settleElapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(settleElapsed / settleDuration);
+                float t = Mathf.Clamp01(settleElapsed / settleDur);
                 float ease = t * t; // EaseInQuad
 
                 _heroObj.transform.position = Vector3.Lerp(centerPos, data.StartWorldPos, ease);
-                _heroObj.transform.localScale = Vector3.Lerp(targetHeroScale, startScale, ease);
+                _heroObj.transform.localScale = Vector3.Lerp(settleStartScale, startScale, ease);
                 _heroObj.transform.rotation = Quaternion.identity;
 
-                _dimmerRenderer.color = new Color(0f, 0f, 0f, Mathf.Lerp(maxDimmerAlpha, 0f, ease));
-                _titleText.alpha = 1f - ease;
-                _subtitleText.alpha = 1f - ease;
+                _dimmerRenderer.color = new Color(0f, 0f, 0f, Mathf.Lerp(maxDimmerAlpha * 0.85f, 0f, ease));
+                if (_glowRingObj != null && _glowRingRenderer != null)
+                {
+                    float ringShrink = Mathf.Lerp(heroBigScale * 2.2f, 0.2f, ease);
+                    _glowRingObj.transform.localScale = new Vector3(ringShrink, ringShrink, 1f);
+                    _glowRingRenderer.color = new Color(rewardColor.r, rewardColor.g, rewardColor.b, Mathf.Lerp(0.6f, 0f, ease));
+                }
 
                 yield return null;
             }
 
             // Reset and hide presentation objects
-            _titleTextObj.SetActive(false);
-            _subtitleTextObj.SetActive(false);
+            if (_titleTextObj != null) _titleTextObj.SetActive(false);
+            if (_subtitleTextObj != null) _subtitleTextObj.SetActive(false);
+            if (_glowRingObj != null) _glowRingObj.SetActive(false);
             _heroObj.SetActive(false);
             _dimmerObj.SetActive(false);
             _dimmerRenderer.color = new Color(0f, 0f, 0f, 0f);
             _heroObj.transform.rotation = Quaternion.identity;
+        }
+
+        private static Sprite CreateRadialGlowSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(1f - dist);
+                    alpha = alpha * alpha; // Smooth radial falloff
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+                }
+            }
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         }
 
         private string GetRewardTitle(TokenType tokenType, int pointDelta)

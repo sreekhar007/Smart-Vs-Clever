@@ -112,7 +112,10 @@ namespace CleverVsSmart.Containers.SecureServices.Auth
 
                 Debug.Log($"[GoogleFirebaseAuthManager] Requesting {(isSilent ? "Silent" : "Interactive")} Google Play Games login...");
 
-                Action<SignInStatus> callback = (status) =>
+                Action<SignInStatus> callback = null;
+                bool triedManualFallback = false;
+
+                callback = (status) =>
                 {
                     if (status == SignInStatus.Success)
                     {
@@ -134,6 +137,14 @@ namespace CleverVsSmart.Containers.SecureServices.Auth
                         isSignedIn = true;
                         OnAuthStateChanged?.Invoke(true, currentUser);
                         tcs.TrySetResult(true);
+                    }
+                    else if (isSilent && !triedManualFallback)
+                    {
+                        // Play Games v2 best practice: if silent sign-in returns Canceled on first Play Store install,
+                        // automatically prompt interactive ManuallyAuthenticate once so the player can pick their account!
+                        triedManualFallback = true;
+                        Debug.LogWarning($"[GoogleFirebaseAuthManager] Silent sign-in returned {status}. Retrying with interactive ManuallyAuthenticate...");
+                        PlayGamesPlatform.Instance.ManuallyAuthenticate(callback);
                     }
                     else
                     {

@@ -33,6 +33,7 @@ namespace CleverVsSmart.Presentation.UI
 
         private GameObject _waitingRoomModalGo;
         private TextMeshProUGUI _roomCodeDisplayText;
+        private Outline _codeBoxOutline;
         private TextMeshProUGUI _waitingDurationText;
         private TextMeshProUGUI _waitingStatusText;
         private Button _startGameBtn;
@@ -40,12 +41,28 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshProUGUI _startGameBtnText;
 
         private GameObject _matchmakingOverlayGo;
+        private RectTransform _matchmakingRadarRing;
         private TextMeshProUGUI _matchmakingStatusText;
         private TextMeshProUGUI _matchmakingOpponentText;
 
         private GameObject _toastBannerGo;
         private TextMeshProUGUI _toastText;
         private Coroutine _toastCoroutine;
+
+        // Warm Jungle Wood & Parchment Palette (matches Online_Sceen & DailyLoginRewardModal)
+        private static readonly Color ColParchment = new Color(0.96f, 0.85f, 0.62f, 0.99f);
+        private static readonly Color ColDarkWood = new Color(0.30f, 0.14f, 0.04f, 1f);
+        private static readonly Color ColRichWood = new Color(0.42f, 0.21f, 0.07f, 1f);
+        private static readonly Color ColHeaderRibbon = new Color(0.79f, 0.31f, 0.05f, 1f);
+        private static readonly Color ColGoldBorder = new Color(0.96f, 0.72f, 0.16f, 1f);
+        private static readonly Color ColDarkInk = new Color(0.28f, 0.13f, 0.03f, 1f);
+        private static readonly Color ColEmerald = new Color(0.16f, 0.68f, 0.28f, 1f);
+        private static readonly Color ColSkyBlue = new Color(0.12f, 0.56f, 0.88f, 1f);
+        private static readonly Color ColAmberBtn = new Color(0.90f, 0.52f, 0.10f, 1f);
+        private static readonly Color ColCrimson = new Color(0.78f, 0.18f, 0.16f, 1f);
+        private static readonly Color ColMutedWood = new Color(0.50f, 0.35f, 0.20f, 0.95f);
+
+        private static Sprite _radarRingSprite;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
@@ -206,9 +223,39 @@ namespace CleverVsSmart.Presentation.UI
         {
             SubscribeToManagers();
 
-            // Continuous polling check while waiting room modal is active on Host
+            // Continuous polling check + live animations while waiting room modal is active
             if (_waitingRoomModalGo != null && _waitingRoomModalGo.activeSelf)
             {
+                float t = Time.unscaledTime;
+
+                // Live golden breathing glow on the Room Code box border
+                if (_codeBoxOutline != null)
+                {
+                    float pulse = (Mathf.Sin(t * 3.8f) + 1f) * 0.5f;
+                    _codeBoxOutline.effectColor = Color.Lerp(
+                        new Color(0.86f, 0.56f, 0.10f, 0.95f),
+                        new Color(1.0f, 0.92f, 0.42f, 1.0f),
+                        pulse);
+                }
+
+                // Live subtle pulse on Room Code text
+                if (_roomCodeDisplayText != null)
+                {
+                    float s = 1f + Mathf.Sin(t * 2.6f) * 0.025f;
+                    _roomCodeDisplayText.rectTransform.localScale = new Vector3(s, s, 1f);
+                }
+
+                // Live pulse on Start Match button when ready!
+                if (_startGameBtn != null && _startGameBtn.interactable)
+                {
+                    float s = 1f + Mathf.Sin(t * 4.5f) * 0.03f;
+                    _startGameBtn.transform.localScale = new Vector3(s, s, 1f);
+                }
+                else if (_startGameBtn != null)
+                {
+                    _startGameBtn.transform.localScale = Vector3.one;
+                }
+
                 var conn = ConnectionManager.Instance;
                 var lobby = LobbyManager.Instance;
 
@@ -226,11 +273,24 @@ namespace CleverVsSmart.Presentation.UI
                         }
                         if (_waitingStatusText != null && _waitingStatusText.text.StartsWith("Waiting", StringComparison.OrdinalIgnoreCase))
                         {
-                            _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
-                            _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                            _waitingStatusText.text = "Player 2 (Clever) connected! Ready to battle!";
+                            _waitingStatusText.color = new Color(0.10f, 0.52f, 0.20f, 1f);
                         }
                     }
+                    else if (_waitingStatusText != null && _waitingStatusText.text.StartsWith("Waiting for Player 2", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Animated live dots so player sees the room is actively listening
+                        int dotCount = (Mathf.FloorToInt(t * 2.2f) % 3) + 1;
+                        string dots = new string('.', dotCount);
+                        _waitingStatusText.text = $"Waiting for Player 2 (Clever) to join{dots}";
+                    }
                 }
+            }
+
+            // Live rotating golden radar ring during Random Matchmaking
+            if (_matchmakingOverlayGo != null && _matchmakingOverlayGo.activeSelf && _matchmakingRadarRing != null)
+            {
+                _matchmakingRadarRing.Rotate(0f, 0f, -150f * Time.unscaledDeltaTime);
             }
         }
 
@@ -293,26 +353,25 @@ namespace CleverVsSmart.Presentation.UI
 
         private void BuildCreateRoomModal()
         {
-            _createRoomModalGo = CreateModalContainer("CreateRoomModal", new Vector2(720, 460));
+            _createRoomModalGo = CreateModalContainer("CreateRoomModal", new Vector2(760, 480), "CREATE CUSTOM ROOM");
             Transform win = _createRoomModalGo.transform.Find("Window") ?? _createRoomModalGo.transform;
 
-            CreateTextElement(win, "CREATE CUSTOM ROOM", 38, new Vector2(0, 165), Color.white, FontStyles.Bold);
-            CreateTextElement(win, "Select match timer before creating room:", 22, new Vector2(0, 110), new Color(0.85f, 0.88f, 0.94f));
+            CreateTextElement(win, "Choose your match timer:", 24, new Vector2(0, 128), ColDarkInk, FontStyles.Bold);
 
             // 3 Duration Option Buttons: 5 Min, 7 Min, 10 Min
-            var btn5 = CreateActionButton(win, "5 MIN\n<size=17>Blitz</size>", new Vector2(-210, 15), new Vector2(185, 110), new Color(0.20f, 0.26f, 0.36f), () => SelectRoomDuration(5));
-            var btn7 = CreateActionButton(win, "7 MIN\n<size=17>Classic</size>", new Vector2(0, 15), new Vector2(185, 110), new Color(0.15f, 0.72f, 0.42f), () => SelectRoomDuration(7));
-            var btn10 = CreateActionButton(win, "10 MIN\n<size=17>Strategy</size>", new Vector2(210, 15), new Vector2(185, 110), new Color(0.20f, 0.26f, 0.36f), () => SelectRoomDuration(10));
+            var btn5 = CreateActionButton(win, "5 MIN\n<size=17>Blitz</size>", new Vector2(-215, 22), new Vector2(190, 114), ColRichWood, () => SelectRoomDuration(5));
+            var btn7 = CreateActionButton(win, "7 MIN\n<size=17>Classic</size>", new Vector2(0, 22), new Vector2(190, 114), ColEmerald, () => SelectRoomDuration(7));
+            var btn10 = CreateActionButton(win, "10 MIN\n<size=17>Strategy</size>", new Vector2(215, 22), new Vector2(190, 114), ColRichWood, () => SelectRoomDuration(10));
 
             _duration5MinImg = btn5.GetComponent<Image>();
             _duration7MinImg = btn7.GetComponent<Image>();
             _duration10MinImg = btn10.GetComponent<Image>();
 
             // Confirm Create Room Button
-            CreateActionButton(win, "CREATE ROOM", new Vector2(0, -115), new Vector2(360, 72), new Color(0.15f, 0.78f, 0.35f), OnConfirmCreateRoomClicked);
+            CreateActionButton(win, "CREATE ROOM", new Vector2(0, -120), new Vector2(360, 74), ColEmerald, OnConfirmCreateRoomClicked);
 
-            // Close (X) Button
-            CreateActionButton(win, "X", new Vector2(320, 190), new Vector2(50, 50), new Color(0.8f, 0.25f, 0.25f), HideCreateRoomDurationModal);
+            // Close (X) Button anchored cleanly on top-right corner of the wood frame
+            CreateActionButton(win, "X", new Vector2(358, 222), new Vector2(56, 56), ColCrimson, HideCreateRoomDurationModal);
 
             RefreshDurationSelectionVisuals();
             _createRoomModalGo.SetActive(false);
@@ -326,8 +385,8 @@ namespace CleverVsSmart.Presentation.UI
 
         private void RefreshDurationSelectionVisuals()
         {
-            Color selectedColor = new Color(0.15f, 0.72f, 0.42f, 1f);
-            Color unselectedColor = new Color(0.20f, 0.26f, 0.36f, 1f);
+            Color selectedColor = ColEmerald;
+            Color unselectedColor = ColRichWood;
 
             if (_duration5MinImg != null) _duration5MinImg.color = (_selectedDurationMinutes == 5) ? selectedColor : unselectedColor;
             if (_duration7MinImg != null) _duration7MinImg.color = (_selectedDurationMinutes == 7) ? selectedColor : unselectedColor;
@@ -343,19 +402,21 @@ namespace CleverVsSmart.Presentation.UI
 
         private void BuildJoinRoomModal()
         {
-            _joinModalGo = CreateModalContainer("JoinRoomModal", new Vector2(700, 480));
+            _joinModalGo = CreateModalContainer("JoinRoomModal", new Vector2(740, 480), "JOIN ROOM");
+            Transform win = _joinModalGo.transform.Find("Window") ?? _joinModalGo.transform;
 
-            // Title
-            CreateTextElement(_joinModalGo.transform, "JOIN ROOM", 40, new Vector2(0, 160), Color.white, FontStyles.Bold);
-            CreateTextElement(_joinModalGo.transform, "Enter 6-character room code or paste invite link:", 22, new Vector2(0, 105), new Color(0.85f, 0.85f, 0.85f));
+            CreateTextElement(win, "Enter 6-character room code or paste invite link:", 23, new Vector2(0, 122), ColDarkInk, FontStyles.Bold);
 
-            // Input Field
+            // Carved Wood Input Field
             var inputGo = new GameObject("RoomCodeInput", typeof(RectTransform), typeof(Image));
-            inputGo.transform.SetParent(_joinModalGo.transform, false);
+            inputGo.transform.SetParent(win, false);
             var inRect = inputGo.GetComponent<RectTransform>();
-            inRect.sizeDelta = new Vector2(480, 75);
-            inRect.anchoredPosition = new Vector2(-50, 20);
-            inputGo.GetComponent<Image>().color = new Color(0.12f, 0.16f, 0.22f, 0.95f);
+            inRect.sizeDelta = new Vector2(460, 78);
+            inRect.anchoredPosition = new Vector2(-62, 26);
+            inputGo.GetComponent<Image>().color = ColDarkWood;
+            var inOutline = inputGo.AddComponent<Outline>();
+            inOutline.effectColor = ColGoldBorder;
+            inOutline.effectDistance = new Vector2(3, -3);
 
             var textChild = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
             textChild.transform.SetParent(inputGo.transform, false);
@@ -367,90 +428,100 @@ namespace CleverVsSmart.Presentation.UI
 
             _joinCodeInput = inputGo.AddComponent<TMP_InputField>();
             var tmpText = textChild.GetComponent<TextMeshProUGUI>();
-            tmpText.fontSize = 32;
+            tmpText.fontSize = 36;
+            tmpText.fontStyle = FontStyles.Bold;
             tmpText.alignment = TextAlignmentOptions.Center;
-            tmpText.color = Color.white;
+            tmpText.color = new Color(1f, 0.88f, 0.28f, 1f);
             _joinCodeInput.textViewport = inRect;
             _joinCodeInput.textComponent = tmpText;
             _joinCodeInput.characterLimit = 12;
 
             // Paste Button
-            CreateActionButton(_joinModalGo.transform, "PASTE", new Vector2(230, 20), new Vector2(100, 75), new Color(0.2f, 0.6f, 0.9f), OnPasteClicked);
+            CreateActionButton(win, "PASTE", new Vector2(236, 26), new Vector2(118, 78), ColSkyBlue, OnPasteClicked);
 
             // Error Text
-            var errGo = CreateTextElement(_joinModalGo.transform, "", 20, new Vector2(0, -45), new Color(1f, 0.4f, 0.4f));
+            var errGo = CreateTextElement(win, "", 21, new Vector2(0, -45), new Color(0.75f, 0.10f, 0.08f, 1f), FontStyles.Bold);
             _joinErrorText = errGo.GetComponent<TextMeshProUGUI>();
 
             // Join Button
-            CreateActionButton(_joinModalGo.transform, "CONNECT & PLAY", new Vector2(0, -115), new Vector2(360, 70), new Color(0.15f, 0.78f, 0.35f), OnConfirmJoinClicked);
+            CreateActionButton(win, "CONNECT & PLAY", new Vector2(0, -120), new Vector2(360, 74), ColEmerald, OnConfirmJoinClicked);
 
             // Close (X) Button
-            CreateActionButton(_joinModalGo.transform, "X", new Vector2(310, 200), new Vector2(50, 50), new Color(0.8f, 0.25f, 0.25f), HideJoinRoomModal);
+            CreateActionButton(win, "X", new Vector2(348, 222), new Vector2(56, 56), ColCrimson, HideJoinRoomModal);
 
             _joinModalGo.SetActive(false);
         }
 
         private void BuildWaitingRoomModal()
         {
-            _waitingRoomModalGo = CreateModalContainer("WaitingRoomModal", new Vector2(750, 540));
+            _waitingRoomModalGo = CreateModalContainer("WaitingRoomModal", new Vector2(780, 560), "ROOM CREATED!");
+            Transform win = _waitingRoomModalGo.transform.Find("Window") ?? _waitingRoomModalGo.transform;
 
-            CreateTextElement(_waitingRoomModalGo.transform, "ROOM CREATED!", 42, new Vector2(0, 195), Color.white, FontStyles.Bold);
-            var durGo = CreateTextElement(_waitingRoomModalGo.transform, "MATCH TIMER: 5 MIN", 22, new Vector2(0, 150), new Color(1f, 0.88f, 0.35f), FontStyles.Bold);
+            var durGo = CreateTextElement(win, "MATCH TIMER: 5 MIN", 23, new Vector2(0, 178), new Color(0.70f, 0.28f, 0.02f, 1f), FontStyles.Bold);
             _waitingDurationText = durGo.GetComponent<TextMeshProUGUI>();
-            CreateTextElement(_waitingRoomModalGo.transform, "Share this code with your friend to play together:", 20, new Vector2(0, 115), new Color(0.85f, 0.85f, 0.85f));
 
-            // Room Code Display Box
+            CreateTextElement(win, "Share this code with your friend to play together:", 21, new Vector2(0, 142), ColDarkInk, FontStyles.Bold);
+
+            // Carved Mahogany Room Code Plaque with Live Glowing Gold Rim
             var codeBox = new GameObject("CodeBox", typeof(RectTransform), typeof(Image));
-            codeBox.transform.SetParent(_waitingRoomModalGo.transform, false);
+            codeBox.transform.SetParent(win, false);
             var cbRect = codeBox.GetComponent<RectTransform>();
-            cbRect.sizeDelta = new Vector2(520, 95);
-            cbRect.anchoredPosition = new Vector2(0, 55);
-            codeBox.GetComponent<Image>().color = new Color(0.08f, 0.12f, 0.18f, 0.98f);
+            cbRect.sizeDelta = new Vector2(540, 102);
+            cbRect.anchoredPosition = new Vector2(0, 62);
+            codeBox.GetComponent<Image>().color = ColDarkWood;
+            _codeBoxOutline = codeBox.AddComponent<Outline>();
+            _codeBoxOutline.effectColor = ColGoldBorder;
+            _codeBoxOutline.effectDistance = new Vector2(4, -4);
 
-            var codeTextGo = CreateTextElement(codeBox.transform, "------", 54, Vector2.zero, new Color(1f, 0.84f, 0f), FontStyles.Bold);
+            var codeTextGo = CreateTextElement(codeBox.transform, "------", 58, Vector2.zero, new Color(1f, 0.88f, 0.20f, 1f), FontStyles.Bold);
             _roomCodeDisplayText = codeTextGo.GetComponent<TextMeshProUGUI>();
+            _roomCodeDisplayText.characterSpacing = 8f;
 
             // Copy & Share Buttons
-            CreateActionButton(_waitingRoomModalGo.transform, "COPY CODE", new Vector2(-150, -30), new Vector2(240, 60), new Color(0.2f, 0.65f, 0.95f), OnCopyCodeClicked);
-            CreateActionButton(_waitingRoomModalGo.transform, "SHARE LINK", new Vector2(150, -30), new Vector2(240, 60), new Color(0.95f, 0.55f, 0.15f), OnShareLinkClicked);
+            CreateActionButton(win, "COPY CODE", new Vector2(-148, -32), new Vector2(252, 64), ColSkyBlue, OnCopyCodeClicked);
+            CreateActionButton(win, "SHARE LINK", new Vector2(148, -32), new Vector2(252, 64), ColAmberBtn, OnShareLinkClicked);
 
-            // Status Text
-            var statusGo = CreateTextElement(_waitingRoomModalGo.transform, "Waiting for Player 2 (Clever) to join...", 24, new Vector2(0, -95), new Color(0.35f, 0.9f, 0.55f));
+            // Live Waiting Status Text
+            var statusGo = CreateTextElement(win, "Waiting for Player 2 (Clever) to join...", 24, new Vector2(0, -100), new Color(0.12f, 0.48f, 0.18f, 1f), FontStyles.Bold);
             _waitingStatusText = statusGo.GetComponent<TextMeshProUGUI>();
 
             // Start Game Button
-            var startBtnGo = CreateActionButton(_waitingRoomModalGo.transform, "START MATCH", new Vector2(0, -170), new Vector2(340, 65), new Color(0.15f, 0.78f, 0.35f), OnHostStartMatchClicked);
+            var startBtnGo = CreateActionButton(win, "START MATCH", new Vector2(0, -172), new Vector2(390, 66), ColEmerald, OnHostStartMatchClicked);
             _startGameBtn = startBtnGo.GetComponent<Button>();
             _startGameBtnImage = startBtnGo.GetComponent<Image>();
             _startGameBtnText = startBtnGo.GetComponentInChildren<TextMeshProUGUI>();
             SetStartButtonEnabled(false);
 
-            // Close / Cancel Button
-            CreateActionButton(_waitingRoomModalGo.transform, "CANCEL ROOM", new Vector2(0, -235), new Vector2(200, 45), new Color(0.55f, 0.2f, 0.2f), OnCancelRoomClicked);
+            // Cancel Button
+            CreateActionButton(win, "CANCEL ROOM", new Vector2(0, -238), new Vector2(230, 48), ColCrimson, OnCancelRoomClicked);
 
             _waitingRoomModalGo.SetActive(false);
         }
 
         private void BuildMatchmakingOverlay()
         {
-            _matchmakingOverlayGo = new GameObject("MatchmakingOverlay", typeof(RectTransform), typeof(Image));
-            _matchmakingOverlayGo.transform.SetParent(_canvas.transform, false);
-            var rect = _matchmakingOverlayGo.GetComponent<RectTransform>();
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.sizeDelta = Vector2.zero;
-            _matchmakingOverlayGo.GetComponent<Image>().color = new Color(0.04f, 0.06f, 0.1f, 0.92f);
+            _matchmakingOverlayGo = CreateModalContainer("MatchmakingOverlay", new Vector2(760, 480), "RANDOM MATCHMAKING");
+            Transform win = _matchmakingOverlayGo.transform.Find("Window") ?? _matchmakingOverlayGo.transform;
 
-            CreateTextElement(_matchmakingOverlayGo.transform, "RANDOM MATCHMAKING", 48, new Vector2(0, 150), Color.white, FontStyles.Bold);
-            CreateTextElement(_matchmakingOverlayGo.transform, "Connecting with players around the world...", 26, new Vector2(0, 80), new Color(0.8f, 0.85f, 0.95f));
+            CreateTextElement(win, "Connecting with players around the world...", 23, new Vector2(0, 128), ColDarkInk, FontStyles.Bold);
 
-            var statusGo = CreateTextElement(_matchmakingOverlayGo.transform, "Searching for opponent...", 32, new Vector2(0, -10), new Color(0.2f, 0.85f, 0.45f));
+            // Live Rotating Golden Radar Ring
+            var ringGo = new GameObject("RadarSpinner", typeof(RectTransform), typeof(Image));
+            ringGo.transform.SetParent(win, false);
+            _matchmakingRadarRing = ringGo.GetComponent<RectTransform>();
+            _matchmakingRadarRing.sizeDelta = new Vector2(78, 78);
+            _matchmakingRadarRing.anchoredPosition = new Vector2(0, 44);
+            var ringImg = ringGo.GetComponent<Image>();
+            ringImg.sprite = GetRadarRingSprite();
+            ringImg.color = ColHeaderRibbon;
+
+            var statusGo = CreateTextElement(win, "Searching for opponent...", 30, new Vector2(0, -32), new Color(0.12f, 0.50f, 0.20f, 1f), FontStyles.Bold);
             _matchmakingStatusText = statusGo.GetComponent<TextMeshProUGUI>();
 
-            var oppGo = CreateTextElement(_matchmakingOverlayGo.transform, "", 24, new Vector2(0, -75), new Color(1f, 0.85f, 0.35f));
+            var oppGo = CreateTextElement(win, "", 23, new Vector2(0, -82), ColDarkInk, FontStyles.Bold);
             _matchmakingOpponentText = oppGo.GetComponent<TextMeshProUGUI>();
 
-            CreateActionButton(_matchmakingOverlayGo.transform, "CANCEL SEARCH", new Vector2(0, -180), new Vector2(300, 65), new Color(0.85f, 0.25f, 0.25f), OnCancelMatchmakingClicked);
+            CreateActionButton(win, "CANCEL SEARCH", new Vector2(0, -162), new Vector2(310, 64), ColCrimson, OnCancelMatchmakingClicked);
 
             _matchmakingOverlayGo.SetActive(false);
         }
@@ -462,36 +533,133 @@ namespace CleverVsSmart.Presentation.UI
             var rect = _toastBannerGo.GetComponent<RectTransform>();
             rect.anchorMin = new Vector2(0.5f, 1f);
             rect.anchorMax = new Vector2(0.5f, 1f);
-            rect.sizeDelta = new Vector2(750, 70);
-            rect.anchoredPosition = new Vector2(0, -60);
-            _toastBannerGo.GetComponent<Image>().color = new Color(0.08f, 0.14f, 0.22f, 0.96f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(680, 62);
+            rect.anchoredPosition = new Vector2(0, -24);
+            _toastBannerGo.GetComponent<Image>().color = ColDarkWood;
 
-            var textGo = CreateTextElement(_toastBannerGo.transform, "", 24, Vector2.zero, Color.white);
+            var outline = _toastBannerGo.AddComponent<Outline>();
+            outline.effectColor = ColGoldBorder;
+            outline.effectDistance = new Vector2(3, -3);
+
+            var textGo = CreateTextElement(_toastBannerGo.transform, "", 24, Vector2.zero, new Color(1f, 0.94f, 0.72f, 1f), FontStyles.Bold);
             _toastText = textGo.GetComponent<TextMeshProUGUI>();
 
             _toastBannerGo.SetActive(false);
         }
 
-        private GameObject CreateModalContainer(string name, Vector2 size)
+        private GameObject CreateModalContainer(string name, Vector2 size, string headerTitle)
         {
-            // Dim background
+            // Warm dark sepia backdrop
             var bgGo = new GameObject(name + "_Backdrop", typeof(RectTransform), typeof(Image));
             bgGo.transform.SetParent(_canvas.transform, false);
             var bgRect = bgGo.GetComponent<RectTransform>();
             bgRect.anchorMin = Vector2.zero;
             bgRect.anchorMax = Vector2.one;
             bgRect.sizeDelta = Vector2.zero;
-            bgGo.GetComponent<Image>().color = new Color(0, 0, 0, 0.75f);
+            bgGo.GetComponent<Image>().color = new Color(0.08f, 0.04f, 0.01f, 0.72f);
 
-            // Dialog Window
+            // Warm Jungle Parchment Dialog Window with Thick Carved Wood Border
             var winGo = new GameObject("Window", typeof(RectTransform), typeof(Image));
             winGo.transform.SetParent(bgGo.transform, false);
             var winRect = winGo.GetComponent<RectTransform>();
             winRect.sizeDelta = size;
             winRect.anchoredPosition = Vector2.zero;
-            winGo.GetComponent<Image>().color = new Color(0.12f, 0.18f, 0.26f, 0.98f);
+            winGo.GetComponent<Image>().color = ColParchment;
+
+            var woodBorder = winGo.AddComponent<Outline>();
+            woodBorder.effectColor = ColDarkWood;
+            woodBorder.effectDistance = new Vector2(7, -7);
+
+            // Subtle warm inner gold trim
+            var innerTrim = new GameObject("InnerTrim", typeof(RectTransform), typeof(Image));
+            innerTrim.transform.SetParent(winGo.transform, false);
+            var trimRt = innerTrim.GetComponent<RectTransform>();
+            trimRt.anchorMin = Vector2.zero;
+            trimRt.anchorMax = Vector2.one;
+            trimRt.offsetMin = new Vector2(10, 10);
+            trimRt.offsetMax = new Vector2(-10, -10);
+            var trimImg = innerTrim.GetComponent<Image>();
+            trimImg.color = new Color(1f, 0.96f, 0.84f, 0.25f);
+            trimImg.raycastTarget = false;
+
+            // Jungle Header Ribbon Banner overlapping the top edge (matches DailyLoginRewardModal!)
+            if (!string.IsNullOrEmpty(headerTitle))
+            {
+                var ribbonGo = new GameObject("HeaderRibbon", typeof(RectTransform), typeof(Image));
+                ribbonGo.transform.SetParent(winGo.transform, false);
+                var ribRt = ribbonGo.GetComponent<RectTransform>();
+                ribRt.sizeDelta = new Vector2(Mathf.Min(size.x * 0.72f, 520f), 74f);
+                ribRt.anchoredPosition = new Vector2(0f, size.y * 0.5f - 8f);
+                ribbonGo.GetComponent<Image>().color = ColHeaderRibbon;
+
+                var ribOutline = ribbonGo.AddComponent<Outline>();
+                ribOutline.effectColor = ColGoldBorder;
+                ribOutline.effectDistance = new Vector2(3, -3);
+
+                var titleGo = CreateTextElement(ribbonGo.transform, headerTitle, 34, Vector2.zero, Color.white, FontStyles.Bold);
+                var titleTmp = titleGo.GetComponent<TextMeshProUGUI>();
+                titleTmp.outlineWidth = 0.20f;
+                titleTmp.outlineColor = new Color32(55, 22, 4, 255);
+            }
 
             return bgGo;
+        }
+
+        private static Sprite GetRadarRingSprite()
+        {
+            if (_radarRingSprite != null) return _radarRingSprite;
+            const int sz = 96;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            Color[] px = new Color[sz * sz];
+            float half = sz * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x + 0.5f - half) / half;
+                    float dy = (y + 0.5f - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ang = Mathf.Atan2(dy, dx); // -PI..PI
+                    float arc = (ang + Mathf.PI) / (2f * Mathf.PI); // 0..1 comet tail
+                    float ring = (r >= 0.62f && r <= 0.92f) ? 1f : 0f;
+                    float alpha = ring * Mathf.Pow(arc, 1.5f);
+                    px[y * sz + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            _radarRingSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _radarRingSprite;
+        }
+
+        private void PlayModalPopIn(GameObject modalBackdrop)
+        {
+            if (modalBackdrop == null) return;
+            Transform win = modalBackdrop.transform.Find("Window");
+            if (win != null)
+            {
+                StartCoroutine(ModalPopInRoutine(win));
+            }
+        }
+
+        private IEnumerator ModalPopInRoutine(Transform win)
+        {
+            float elapsed = 0f;
+            const float duration = 0.24f;
+            win.localScale = Vector3.one * 0.82f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                // Smooth EaseOutBack elastic bounce
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+                win.localScale = Vector3.one * Mathf.LerpUnclamped(0.82f, 1f, eased);
+                yield return null;
+            }
+            win.localScale = Vector3.one;
         }
 
         private GameObject CreateTextElement(Transform parent, string text, float fontSize, Vector2 pos, Color color, FontStyles style = FontStyles.Normal)
@@ -522,6 +690,10 @@ namespace CleverVsSmart.Presentation.UI
             rt.sizeDelta = size;
 
             btnGo.GetComponent<Image>().color = bgColor;
+            var btnOutline = btnGo.AddComponent<Outline>();
+            btnOutline.effectColor = ColDarkWood;
+            btnOutline.effectDistance = new Vector2(3, -3);
+
             var btn = btnGo.GetComponent<Button>();
             btn.onClick.AddListener(onClick);
 
@@ -531,7 +703,8 @@ namespace CleverVsSmart.Presentation.UI
             var lrt = lblGo.GetComponent<RectTransform>();
             lrt.anchorMin = Vector2.zero;
             lrt.anchorMax = Vector2.one;
-            lrt.sizeDelta = Vector2.zero;
+            lrt.offsetMin = new Vector2(8, 4);
+            lrt.offsetMax = new Vector2(-8, -4);
 
             var tmp = lblGo.GetComponent<TextMeshProUGUI>();
             tmp.text = label;
@@ -539,6 +712,8 @@ namespace CleverVsSmart.Presentation.UI
             tmp.fontStyle = FontStyles.Bold;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = Color.white;
+            tmp.outlineWidth = 0.16f;
+            tmp.outlineColor = new Color32(42, 18, 4, 255);
 
             return btnGo;
         }
@@ -554,6 +729,7 @@ namespace CleverVsSmart.Presentation.UI
             if (_createRoomModalGo != null)
             {
                 _createRoomModalGo.SetActive(true);
+                PlayModalPopIn(_createRoomModalGo);
             }
         }
 
@@ -572,6 +748,7 @@ namespace CleverVsSmart.Presentation.UI
                 if (_joinCodeInput != null) _joinCodeInput.text = "";
                 if (_joinErrorText != null) _joinErrorText.text = "";
                 _joinModalGo.SetActive(true);
+                PlayModalPopIn(_joinModalGo);
             }
         }
 
@@ -605,18 +782,19 @@ namespace CleverVsSmart.Presentation.UI
                 {
                     if (isOpponentReady)
                     {
-                        _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
-                        _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                        _waitingStatusText.text = "Player 2 (Clever) connected! Ready to battle!";
+                        _waitingStatusText.color = new Color(0.10f, 0.52f, 0.20f, 1f);
                     }
                     else
                     {
                         _waitingStatusText.text = "Waiting for Player 2 (Clever) to join...";
-                        _waitingStatusText.color = new Color(0.35f, 0.9f, 0.55f);
+                        _waitingStatusText.color = new Color(0.12f, 0.48f, 0.18f, 1f);
                     }
                 }
                 if (_startGameBtn != null) _startGameBtn.gameObject.SetActive(true);
                 SetStartButtonEnabled(isOpponentReady);
                 _waitingRoomModalGo.SetActive(true);
+                PlayModalPopIn(_waitingRoomModalGo);
             }
         }
 
@@ -629,10 +807,11 @@ namespace CleverVsSmart.Presentation.UI
                 if (_waitingStatusText != null)
                 {
                     _waitingStatusText.text = "Connected! Waiting for Host to start match...";
-                    _waitingStatusText.color = new Color(0.2f, 1f, 0.5f);
+                    _waitingStatusText.color = new Color(0.10f, 0.52f, 0.20f, 1f);
                 }
                 if (_startGameBtn != null) _startGameBtn.gameObject.SetActive(false);
                 _waitingRoomModalGo.SetActive(true);
+                PlayModalPopIn(_waitingRoomModalGo);
             }
         }
 
@@ -647,6 +826,7 @@ namespace CleverVsSmart.Presentation.UI
             {
                 ResetMatchmakingDetails();
                 _matchmakingOverlayGo.SetActive(true);
+                PlayModalPopIn(_matchmakingOverlayGo);
             }
         }
 
@@ -669,11 +849,11 @@ namespace CleverVsSmart.Presentation.UI
             if (_matchmakingStatusText != null)
             {
                 _matchmakingStatusText.text = "MATCH FOUND!";
-                _matchmakingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                _matchmakingStatusText.color = new Color(0.10f, 0.52f, 0.18f, 1f);
             }
             if (_matchmakingOpponentText != null)
             {
-                _matchmakingOpponentText.text = $"Opponent: <b>{opponentName}</b> {flag}  |  Lv.{level}  |  <color=#2ECC71>{pingMs}ms</color>";
+                _matchmakingOpponentText.text = $"Opponent: <b>{opponentName}</b> {flag}  |  Lv.{level}  |  <color=#147A32>{pingMs}ms</color>";
             }
         }
 
@@ -682,7 +862,7 @@ namespace CleverVsSmart.Presentation.UI
             if (_matchmakingStatusText != null)
             {
                 _matchmakingStatusText.text = "Searching for opponent...";
-                _matchmakingStatusText.color = new Color(0.2f, 0.85f, 0.45f);
+                _matchmakingStatusText.color = new Color(0.12f, 0.48f, 0.18f, 1f);
             }
             if (_matchmakingOpponentText != null)
             {
@@ -702,7 +882,36 @@ namespace CleverVsSmart.Presentation.UI
         {
             _toastText.text = message;
             _toastBannerGo.SetActive(true);
-            yield return new WaitForSecondsRealtime(3.5f);
+            var rt = _toastBannerGo.GetComponent<RectTransform>();
+            if (rt != null)
+            {
+                float elapsed = 0f;
+                const float slideIn = 0.22f;
+                while (elapsed < slideIn)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(elapsed / slideIn);
+                    float ease = 1f - Mathf.Pow(1f - t, 3f);
+                    rt.anchoredPosition = new Vector2(0f, Mathf.Lerp(70f, -20f, ease));
+                    yield return null;
+                }
+                rt.anchoredPosition = new Vector2(0f, -20f);
+            }
+
+            yield return new WaitForSecondsRealtime(3.2f);
+
+            if (rt != null)
+            {
+                float elapsed = 0f;
+                const float slideOut = 0.18f;
+                while (elapsed < slideOut)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(elapsed / slideOut);
+                    rt.anchoredPosition = new Vector2(0f, Mathf.Lerp(-20f, 70f, t * t));
+                    yield return null;
+                }
+            }
             _toastBannerGo.SetActive(false);
             _toastCoroutine = null;
         }
@@ -782,18 +991,16 @@ namespace CleverVsSmart.Presentation.UI
 
             if (_startGameBtnImage != null)
             {
-                // Vibrant green when enabled (#27AE60); dark muted slate when disabled (#2A3342)
-                _startGameBtnImage.color = isEnabled 
-                    ? new Color(0.15f, 0.78f, 0.35f, 1f) 
-                    : new Color(0.24f, 0.28f, 0.36f, 0.85f);
+                // Lush Jungle Emerald when ready; warm carved muted wood when waiting
+                _startGameBtnImage.color = isEnabled ? ColEmerald : ColMutedWood;
             }
 
             if (_startGameBtnText != null)
             {
                 _startGameBtnText.text = isEnabled ? "START MATCH" : "WAITING FOR OPPONENT...";
-                _startGameBtnText.color = isEnabled 
-                    ? Color.white 
-                    : new Color(0.65f, 0.7f, 0.78f, 0.75f);
+                _startGameBtnText.color = isEnabled
+                    ? Color.white
+                    : new Color(0.95f, 0.88f, 0.74f, 0.85f);
             }
         }
 
@@ -803,11 +1010,11 @@ namespace CleverVsSmart.Presentation.UI
             {
                 if (_waitingStatusText != null)
                 {
-                    _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
-                    _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                    _waitingStatusText.text = "Player 2 (Clever) connected! Ready to battle!";
+                    _waitingStatusText.color = new Color(0.10f, 0.52f, 0.18f, 1f);
                 }
                 SetStartButtonEnabled(true);
-                ShowToast("Player 2 connected via Relay! Click START MATCH to begin.");
+                ShowToast("Player 2 connected! Click START MATCH to begin.");
             }
         }
 
@@ -815,8 +1022,8 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (_waitingStatusText != null)
             {
-                _waitingStatusText.text = "Player 2 (Clever) connected! Match ready.";
-                _waitingStatusText.color = new Color(0.2f, 1f, 0.45f);
+                _waitingStatusText.text = "Player 2 (Clever) connected! Ready to battle!";
+                _waitingStatusText.color = new Color(0.10f, 0.52f, 0.18f, 1f);
             }
             SetStartButtonEnabled(true);
             ShowToast("Player 2 joined! Click START MATCH to begin.");
@@ -829,7 +1036,7 @@ namespace CleverVsSmart.Presentation.UI
                 if (_waitingStatusText != null)
                 {
                     _waitingStatusText.text = "Player 2 left. Waiting for another player...";
-                    _waitingStatusText.color = new Color(0.95f, 0.65f, 0.2f);
+                    _waitingStatusText.color = new Color(0.72f, 0.34f, 0.04f, 1f);
                 }
                 SetStartButtonEnabled(false);
                 ShowToast("Player 2 disconnected.");
@@ -844,7 +1051,7 @@ namespace CleverVsSmart.Presentation.UI
                 if (_waitingStatusText != null)
                 {
                     _waitingStatusText.text = "Room timed out due to inactivity. Recreate room.";
-                    _waitingStatusText.color = new Color(1f, 0.4f, 0.4f);
+                    _waitingStatusText.color = new Color(0.75f, 0.12f, 0.10f, 1f);
                 }
                 SetStartButtonEnabled(false);
             }

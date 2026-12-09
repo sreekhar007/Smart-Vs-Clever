@@ -301,12 +301,12 @@ namespace CleverVsSmart.Presentation.UI
             // In online matches, Host authoritatively creates the roomId & broadcasts BiddingComplete so both phones start together
             if (_isOnlineMatch && !isHost)
             {
-                if (_statusText != null) _statusText.text = "LOCKING COINS IN FIREBASE ESCROW...";
+                if (_statusText != null) _statusText.text = "LOCKING MATCH POT...";
                 return;
             }
 
             _escrowStarted = true;
-            if (_statusText != null) _statusText.text = "LOCKING POT IN FIREBASE...";
+            if (_statusText != null) _statusText.text = "LOCKING MATCH POT...";
 
             string localUid = FirebaseEconomyService.Instance.ResolvePlayerUid();
             string localName = FirebaseEconomyService.Instance.ResolveDisplayName();

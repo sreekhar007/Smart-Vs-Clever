@@ -78,6 +78,25 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshProUGUI _starRadarText;
         private TextMeshProUGUI _trapRadarText;
 
+        // Alive HUD Animation References (UI Icons + Reactive State)
+        private Transform _coinIconTr;
+        private Transform _gemIconTr;
+        private Transform _starIconTr;
+        private Transform _trapIconTr;
+        private Transform _tilesIconTr;
+        private Transform _turnPillTr;
+        private Image _coinIconImg;
+        private Image _gemIconImg;
+        private Image _starIconImg;
+        private Image _trapIconImg;
+        private Vector3 _coinIconBasePos, _gemIconBasePos, _starIconBasePos, _trapIconBasePos;
+        private Vector3 _coinIconBaseScale, _gemIconBaseScale, _starIconBaseScale, _trapIconBaseScale, _tilesIconBaseScale, _turnPillBaseScale;
+        private int _lastCoinCount = -1, _lastGemCount = -1, _lastStarCount = -1, _lastTrapCount = -1;
+        private int _lastRevealedTiles = -1, _lastBoostsRemaining = -1;
+        private int _lastTurnSec = -1;
+        private PlayerId? _lastTurnPlayer = null;
+        private bool _isTurnPillPopping = false;
+
         // Big Center Turn Timer Banner
         private GameObject _centerTurnBannerGo;
         private TextMeshProUGUI _centerTurnBannerText;
@@ -216,9 +235,47 @@ namespace CleverVsSmart.Presentation.UI
                         _centerTurnBannerText.text = moves > 1
                             ? $"{pName} • {moves}M ({sec}s)"
                             : $"{pName}'S TURN • {sec}s";
-                        _centerTurnBannerText.color = isSmart
-                            ? new Color(0.45f, 0.90f, 1f, 1f)
-                            : new Color(1f, 0.72f, 0.30f, 1f);
+
+                        bool urgentTurn = sec <= 5;
+                        if (urgentTurn)
+                        {
+                            float urgPulse = (Mathf.Sin(Time.time * 12f) + 1f) * 0.5f;
+                            _centerTurnBannerText.color = Color.Lerp(
+                                new Color(1f, 0.25f, 0.20f, 1f),
+                                new Color(1f, 0.92f, 0.35f, 1f),
+                                urgPulse);
+                        }
+                        else
+                        {
+                            _centerTurnBannerText.color = isSmart
+                                ? new Color(0.45f, 0.90f, 1f, 1f)
+                                : new Color(1f, 0.72f, 0.30f, 1f);
+                        }
+
+                        // Thump the turn text on every second tick during final 5 seconds
+                        if (sec != _lastTurnSec)
+                        {
+                            _lastTurnSec = sec;
+                            if (urgentTurn)
+                            {
+                                StartCoroutine(PunchRectRoutine(_centerTurnBannerText.rectTransform));
+                                if (_turnPillTr != null && !_isTurnPillPopping)
+                                {
+                                    StartCoroutine(PopTurnPillRoutine(1.06f, 0.16f));
+                                }
+                            }
+                        }
+
+                        // Elastic pop on turn switch
+                        if (!_lastTurnPlayer.HasValue || _lastTurnPlayer.Value != turn.CurrentPlayer)
+                        {
+                            _lastTurnPlayer = turn.CurrentPlayer;
+                            StartCoroutine(PunchRectRoutine(_centerTurnBannerText.rectTransform));
+                            if (_turnPillTr != null && !_isTurnPillPopping)
+                            {
+                                StartCoroutine(PopTurnPillRoutine(1.10f, 0.24f));
+                            }
+                        }
                     }
                     else
                     {
@@ -234,6 +291,12 @@ namespace CleverVsSmart.Presentation.UI
             if (ctx != null)
             {
                 HandleMatchTimerUpdated(ctx.RemainingMatchTime);
+            }
+
+            // 3. Alive Ambient Micro-Animations on Top Monitoring HUD
+            if (_usingCustomJungleHUD)
+            {
+                AnimateHudAmbientJuice();
             }
         }
 
@@ -384,6 +447,16 @@ namespace CleverVsSmart.Presentation.UI
                 _boardProgressText.text = _usingCustomJungleHUD
                     ? $"{revealedCount}/{totalVertices}"
                     : $"TILES: {revealedCount}/{totalVertices}";
+
+                if (_lastRevealedTiles >= 0 && revealedCount != _lastRevealedTiles)
+                {
+                    StartCoroutine(FlashTextPopRoutine(_boardProgressText, Color.white, new Color(1f, 0.95f, 0.82f, 1f), 1.32f));
+                    if (_tilesIconTr != null)
+                    {
+                        StartCoroutine(PopWorldIconRoutine(_tilesIconTr, _tilesIconBaseScale, 1.30f, 0.24f));
+                    }
+                }
+                _lastRevealedTiles = revealedCount;
             }
         }
 
@@ -547,6 +620,12 @@ namespace CleverVsSmart.Presentation.UI
                 _boostsCountText.text = _usingCustomJungleHUD
                     ? $"{remaining}/{GridBoardModel.TotalInitialBoosts}"
                     : $"BOOSTS: {remaining}/{GridBoardModel.TotalInitialBoosts}";
+
+                if (_lastBoostsRemaining >= 0 && remaining != _lastBoostsRemaining)
+                {
+                    StartCoroutine(FlashTextPopRoutine(_boostsCountText, Color.white, new Color(0.32f, 0.95f, 1f, 1f), 1.38f));
+                }
+                _lastBoostsRemaining = remaining;
             }
         }
 
@@ -613,6 +692,34 @@ namespace CleverVsSmart.Presentation.UI
                 if (_gemRadarText != null) _gemRadarText.text = $"x{gems}";
                 if (_starRadarText != null) _starRadarText.text = $"x{stars}";
                 if (_trapRadarText != null) _trapRadarText.text = $"x{traps}";
+
+                // Reactive pop + flash whenever a specific token count drops!
+                if (_lastCoinCount >= 0 && coins != _lastCoinCount)
+                {
+                    if (_coinRadarText != null) StartCoroutine(FlashTextPopRoutine(_coinRadarText, Color.white, new Color(1f, 0.88f, 0.25f, 1f), 1.40f));
+                    if (_coinIconTr != null) StartCoroutine(PopWorldIconRoutine(_coinIconTr, _coinIconBaseScale, 1.36f, 0.26f));
+                }
+                if (_lastGemCount >= 0 && gems != _lastGemCount)
+                {
+                    if (_gemRadarText != null) StartCoroutine(FlashTextPopRoutine(_gemRadarText, Color.white, new Color(0.32f, 0.88f, 1f, 1f), 1.40f));
+                    if (_gemIconTr != null) StartCoroutine(PopWorldIconRoutine(_gemIconTr, _gemIconBaseScale, 1.36f, 0.26f));
+                }
+                if (_lastStarCount >= 0 && stars != _lastStarCount)
+                {
+                    if (_starRadarText != null) StartCoroutine(FlashTextPopRoutine(_starRadarText, Color.white, new Color(0.95f, 0.56f, 1f, 1f), 1.42f));
+                    if (_starIconTr != null) StartCoroutine(PopWorldIconRoutine(_starIconTr, _starIconBaseScale, 1.40f, 0.28f));
+                }
+                if (_lastTrapCount >= 0 && traps != _lastTrapCount)
+                {
+                    if (_trapRadarText != null) StartCoroutine(FlashTextPopRoutine(_trapRadarText, Color.white, new Color(1f, 0.42f, 0.38f, 1f), 1.42f));
+                    if (_trapIconTr != null) StartCoroutine(PopWorldIconRoutine(_trapIconTr, _trapIconBaseScale, 1.40f, 0.28f));
+                }
+
+                // Softly dim radar icons that have 0 remaining so players read remaining loot at a glance
+                SetIconDimState(_coinIconImg, _coinRadarText, coins > 0, new Color(1f, 0.88f, 0.25f, 1f));
+                SetIconDimState(_gemIconImg, _gemRadarText, gems > 0, new Color(0.32f, 0.88f, 1f, 1f));
+                SetIconDimState(_starIconImg, _starRadarText, stars > 0, new Color(0.95f, 0.56f, 1f, 1f));
+                SetIconDimState(_trapIconImg, _trapRadarText, traps > 0, new Color(1f, 0.42f, 0.38f, 1f));
             }
             else
             {
@@ -621,6 +728,11 @@ namespace CleverVsSmart.Presentation.UI
                 if (_starRadarText != null) _starRadarText.text = $"2X STAR: {stars}";
                 if (_trapRadarText != null) _trapRadarText.text = $"TRAP: {traps}";
             }
+
+            _lastCoinCount = coins;
+            _lastGemCount = gems;
+            _lastStarCount = stars;
+            _lastTrapCount = traps;
         }
 
         private void HandleVertexStateChanged(int u, int v, TokenType token, VertexState state, int pointDelta)
@@ -888,126 +1000,140 @@ namespace CleverVsSmart.Presentation.UI
                 return false;
             }
 
-            // 1. TOP BAR — TIME, BOOSTS, TILES (shared straight Y baseline + MidlineLeft so all 3 align laser-straight!)
+            // 1. TOP BAR — REAL HorizontalLayoutGroup WITH EQUAL PADDING & SPACING
             bool hasTopBar = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_3", out Bounds topBarB);
-            bool hasTilesIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_6", out Bounds tilesIconB);
-            bool hasBoostsLabel = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_1", out Bounds boostsLabelB);
-            bool hasTimeLabel = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_0", out Bounds timeLabelB);
-            bool hasTilesLabel = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_2", out Bounds tilesLabelB);
+            GameObject timeLabelGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_0");
+            GameObject boostsLabelGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_1");
+            GameObject tilesLabelGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_2");
+            GameObject tilesIconGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_6");
 
-            float topRowY = hasTimeLabel
-                ? (timeLabelB.center.y + 0.035f)
-                : (hasTopBar ? topBarB.center.y + 0.10f : 4.37f);
-
-            if (hasTimeLabel)
+            // Find the stopwatch icon (left of TIME:) and lightning boost icon (middle of top bar)
+            GameObject stopwatchGo = null;
+            GameObject boostIconGo = null;
+            if (hasTopBar)
             {
-                float leftX = timeLabelB.max.x + 0.06f;
-                // Stay cleanly left of the lightning icon (~0.56 units left of BOOSTS: label)
-                float rightX = hasBoostsLabel ? (boostsLabelB.min.x - 0.56f) : (leftX + 1.25f);
-                float width = Mathf.Clamp(rightX - leftX, 0.70f, 1.35f);
-                _matchTimerText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_TimeValue",
-                    new Vector3(leftX, topRowY, 0f),
-                    new Vector2(width, 0.54f), "05:00", 30f, 16f,
-                    new Color(1f, 0.90f, 0.32f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+                var timeSr = timeLabelGo != null ? timeLabelGo.GetComponent<SpriteRenderer>() : null;
+                var tilesIconSr = tilesIconGo != null ? tilesIconGo.GetComponent<SpriteRenderer>() : null;
+                float timeMinX = timeSr != null ? timeSr.bounds.min.x : topBarB.min.x + 1.5f;
+                float tilesMinX = tilesIconSr != null ? tilesIconSr.bounds.min.x : topBarB.max.x - 2.0f;
+
+                var allSrs = FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None);
+                foreach (var sr in allSrs)
+                {
+                    if (sr == null || sr.gameObject == timeLabelGo || sr.gameObject == boostsLabelGo ||
+                        sr.gameObject == tilesLabelGo || sr.gameObject == tilesIconGo ||
+                        sr.gameObject.name == "Glossy Cartoon Game HUD Sprite Atlas_3") continue;
+
+                    Vector3 c = sr.bounds.center;
+                    if (Mathf.Abs(c.y - topBarB.center.y) >= topBarB.size.y * 0.48f || sr.bounds.size.x >= 1.2f)
+                        continue;
+
+                    if (stopwatchGo == null && c.x > topBarB.min.x && c.x < timeMinX)
+                    {
+                        stopwatchGo = sr.gameObject;
+                    }
+                    else if (boostIconGo == null && c.x >= timeMinX && c.x < tilesMinX)
+                    {
+                        boostIconGo = sr.gameObject;
+                    }
+                }
             }
 
-            if (hasBoostsLabel)
+            if (hasTopBar)
             {
-                float leftX = boostsLabelB.max.x + 0.06f;
-                float rightX = hasTilesIcon ? (tilesIconB.min.x - 0.14f) : (leftX + 0.90f);
-                float width = Mathf.Clamp(rightX - leftX, 0.55f, 0.95f);
-                _boostsCountText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_BoostsValue",
-                    new Vector3(leftX, topRowY, 0f),
-                    new Vector2(width, 0.54f), "15/15", 27f, 14f,
-                    new Color(0.32f, 0.95f, 1f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+                Sprite stopwatchSprite = ExtractSpriteAndHide(stopwatchGo);
+                Sprite boostIconSprite = ExtractSpriteAndHide(boostIconGo);
+                Sprite tilesIconSprite = ExtractSpriteAndHide(tilesIconGo);
+                HideLooseSprite(timeLabelGo);
+                HideLooseSprite(boostsLabelGo);
+                HideLooseSprite(tilesLabelGo);
+
+                float topVisualY = topBarB.center.y + topBarB.size.y * 0.055f;
+                var topRowGo = CreateHudLayoutRow(
+                    worldCanvasGo.transform, "TopBar_LayoutRow",
+                    new Vector3(topBarB.center.x, topVisualY, 0f),
+                    new Vector2(topBarB.size.x * 100f, topBarB.size.y * 100f * 0.62f),
+                    padHorizontal: Mathf.RoundToInt(topBarB.size.x * 100f * 0.082f),
+                    spacing: 24f);
+
+                // Group 1: [Stopwatch] TIME: 05:00
+                var g1 = CreateHudSubGroup(topRowGo.transform, "Group_Time", spacing: 8f);
+                if (stopwatchSprite != null) CreateHudIconSlot(g1.transform, "ClockIcon", stopwatchSprite, 38f, out _, out _);
+                CreateHudStaticLabel(g1.transform, "TIME:", 25f, Color.white);
+                _matchTimerText = CreateHudValueLabel(g1.transform, "World_TimeValue", "05:00", 26f, 84f, new Color(1f, 0.90f, 0.32f, 1f));
+
+                // Group 2: [Lightning] BOOSTS: 15/15
+                var g2 = CreateHudSubGroup(topRowGo.transform, "Group_Boosts", spacing: 8f);
+                if (boostIconSprite != null) CreateHudIconSlot(g2.transform, "BoostIcon", boostIconSprite, 36f, out _, out _);
+                CreateHudStaticLabel(g2.transform, "BOOSTS:", 25f, Color.white);
+                _boostsCountText = CreateHudValueLabel(g2.transform, "World_BoostsValue", "15/15", 25f, 76f, new Color(0.32f, 0.95f, 1f, 1f));
+
+                // Group 3: [GridIcon] TILES: 0/25
+                var g3 = CreateHudSubGroup(topRowGo.transform, "Group_Tiles", spacing: 8f);
+                if (tilesIconSprite != null)
+                {
+                    CreateHudIconSlot(g3.transform, "TilesIcon", tilesIconSprite, 34f, out _tilesIconTr, out _);
+                    _tilesIconBaseScale = Vector3.one;
+                }
+                CreateHudStaticLabel(g3.transform, "TILES:", 25f, Color.white);
+                _boardProgressText = CreateHudValueLabel(g3.transform, "World_TilesValue", "0/25", 25f, 68f, new Color(1f, 0.95f, 0.82f, 1f));
+
+                LayoutRebuilder.ForceRebuildLayoutImmediate(topRowGo.GetComponent<RectTransform>());
             }
 
-            if (hasTilesLabel)
-            {
-                float leftX = tilesLabelB.max.x + 0.06f;
-                float rightX = hasTopBar ? (topBarB.max.x - 0.52f) : (leftX + 0.85f);
-                float width = Mathf.Clamp(rightX - leftX, 0.55f, 0.92f);
-                _boardProgressText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_TilesValue",
-                    new Vector3(leftX, topRowY, 0f),
-                    new Vector2(width, 0.54f), "0/25", 27f, 14f,
-                    new Color(1f, 0.95f, 0.82f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
-            }
-
-            // 2. SECOND ROW LEFT BAR — BOOST RADAR COUNTS (shared straight Y baseline + MidlineLeft)
+            // 2. SECOND ROW LEFT BAR — REAL HorizontalLayoutGroup WITH 4 EVENLY SPACED RADAR SLOTS
             bool hasRadarBar = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_3 (1)", out Bounds radarBarB);
-            bool hasCoinIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_23", out Bounds coinIconB);
-            bool hasGemIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_24", out Bounds gemIconB);
-            bool hasStarIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_25", out Bounds starIconB);
-            bool hasTrapIcon = TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_26", out Bounds trapIconB);
+            GameObject coinIconGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_23");
+            GameObject gemIconGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_24");
+            GameObject starIconGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_25");
+            GameObject trapIconGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_26");
 
-            float radarRowY = hasCoinIcon
-                ? (coinIconB.center.y + 0.03f)
-                : (hasRadarBar ? radarBarB.center.y + 0.08f : 3.39f);
-
-            if (hasCoinIcon)
+            if (hasRadarBar)
             {
-                float leftX = coinIconB.max.x + 0.05f;
-                float rightX = hasGemIcon ? (gemIconB.min.x - 0.12f) : (leftX + 0.62f);
-                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
-                _coinRadarText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_CoinRadar",
-                    new Vector3(leftX, radarRowY, 0f),
-                    new Vector2(width, 0.42f), "x0", 23f, 13f,
-                    new Color(1f, 0.88f, 0.25f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
+                Sprite coinSprite = ExtractSpriteAndHide(coinIconGo);
+                Sprite gemSprite = ExtractSpriteAndHide(gemIconGo);
+                Sprite starSprite = ExtractSpriteAndHide(starIconGo);
+                Sprite trapSprite = ExtractSpriteAndHide(trapIconGo);
+
+                float radarVisualY = radarBarB.center.y + radarBarB.size.y * 0.055f;
+                var radarRowGo = CreateHudLayoutRow(
+                    worldCanvasGo.transform, "RadarBar_LayoutRow",
+                    new Vector3(radarBarB.center.x, radarVisualY, 0f),
+                    new Vector2(radarBarB.size.x * 100f, radarBarB.size.y * 100f * 0.62f),
+                    padHorizontal: Mathf.RoundToInt(radarBarB.size.x * 100f * 0.090f),
+                    spacing: 14f);
+
+                _coinRadarText = CreateRadarLayoutSlot(radarRowGo.transform, "Slot_Coin", coinSprite, new Color(1f, 0.88f, 0.25f, 1f), out _coinIconTr, out _coinIconImg);
+                _gemRadarText = CreateRadarLayoutSlot(radarRowGo.transform, "Slot_Gem", gemSprite, new Color(0.32f, 0.88f, 1f, 1f), out _gemIconTr, out _gemIconImg);
+                _starRadarText = CreateRadarLayoutSlot(radarRowGo.transform, "Slot_Star", starSprite, new Color(0.95f, 0.56f, 1f, 1f), out _starIconTr, out _starIconImg);
+                _trapRadarText = CreateRadarLayoutSlot(radarRowGo.transform, "Slot_Trap", trapSprite, new Color(1f, 0.42f, 0.38f, 1f), out _trapIconTr, out _trapIconImg);
+
+                _coinIconBasePos = Vector3.zero;
+                _gemIconBasePos = Vector3.zero;
+                _starIconBasePos = Vector3.zero;
+                _trapIconBasePos = Vector3.zero;
+                _coinIconBaseScale = Vector3.one;
+                _gemIconBaseScale = Vector3.one;
+                _starIconBaseScale = Vector3.one;
+                _trapIconBaseScale = Vector3.one;
+
+                LayoutRebuilder.ForceRebuildLayoutImmediate(radarRowGo.GetComponent<RectTransform>());
             }
 
-            if (hasGemIcon)
-            {
-                float leftX = gemIconB.max.x + 0.05f;
-                float rightX = hasStarIcon ? (starIconB.min.x - 0.12f) : (leftX + 0.62f);
-                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
-                _gemRadarText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_GemRadar",
-                    new Vector3(leftX, radarRowY, 0f),
-                    new Vector2(width, 0.42f), "x0", 23f, 13f,
-                    new Color(0.32f, 0.88f, 1f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
-            }
-
-            if (hasStarIcon)
-            {
-                float leftX = starIconB.max.x + 0.05f;
-                float rightX = hasTrapIcon ? (trapIconB.min.x - 0.12f) : (leftX + 0.62f);
-                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
-                _starRadarText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_StarRadar",
-                    new Vector3(leftX, radarRowY, 0f),
-                    new Vector2(width, 0.42f), "x0", 23f, 13f,
-                    new Color(0.95f, 0.56f, 1f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
-            }
-
-            if (hasTrapIcon)
-            {
-                float leftX = trapIconB.max.x + 0.05f;
-                float rightX = hasRadarBar ? (radarBarB.max.x - 0.42f) : (leftX + 0.62f);
-                float width = Mathf.Clamp(rightX - leftX, 0.40f, 0.68f);
-                _trapRadarText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_TrapRadar",
-                    new Vector3(leftX, radarRowY, 0f),
-                    new Vector2(width, 0.42f), "x0", 23f, 13f,
-                    new Color(1f, 0.42f, 0.38f, 1f), TextAlignmentOptions.MidlineLeft, leftPivot: true);
-            }
-
-            // 3. SECOND ROW RIGHT BAR — LIVE TURN BANNER (lifted to true visual center of wooden pill)
+            // 3. SECOND ROW RIGHT BAR — LIVE TURN BANNER (true visual center of inner wooden pill)
             if (TryGetBounds("Glossy Cartoon Game HUD Sprite Atlas_3 (2)", out Bounds turnPillB))
             {
+                float pillVisualY = turnPillB.center.y + turnPillB.size.y * 0.055f;
                 _centerTurnBannerText = CreateWorldLabel(
                     worldCanvasGo.transform, "World_TurnBanner",
-                    new Vector3(turnPillB.center.x, turnPillB.center.y + 0.06f, 0f),
-                    new Vector2(turnPillB.size.x * 0.76f, turnPillB.size.y * 0.56f),
-                    "SMART'S TURN • 20s", 23f, 13f,
+                    new Vector3(turnPillB.center.x, pillVisualY, 0f),
+                    new Vector2(turnPillB.size.x * 0.78f, turnPillB.size.y * 0.54f),
+                    "SMART'S TURN • 20s", 22f, 13f,
                     new Color(0.45f, 0.90f, 1f, 1f), TextAlignmentOptions.Midline, leftPivot: false);
                 _centerTurnBannerGo = _centerTurnBannerText.gameObject;
             }
 
-            // 4. LEFT SHIELD — SMART SCORE, 2X BADGE, AND BLUE TURN RIBBON
+            // 4. LEFT SHIELD — SMART SCORE & 2X BADGE (Bottom turn/waiting ribbon kept clean)
             if (TryGetBounds("Main_game_screnn_elements_4", out Bounds smartShieldB))
             {
                 _smartScoreText = CreateWorldLabel(
@@ -1017,19 +1143,15 @@ namespace CleverVsSmart.Presentation.UI
                     "0", 86f, 38f, Color.white, TextAlignmentOptions.Center, leftPivot: false);
                 _smartCardRect = _smartScoreText.rectTransform;
 
-                _smartTurnText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_SmartTurn",
-                    new Vector3(smartShieldB.center.x, smartShieldB.center.y - 0.305f * smartShieldB.size.y, 0f),
-                    new Vector2(smartShieldB.size.x * 0.54f, smartShieldB.size.y * 0.14f),
-                    "YOUR TURN (20s)", 24f, 12f, Color.white, TextAlignmentOptions.Midline, leftPivot: false);
-                _smartTurnBadge = _smartTurnText.gameObject;
+                _smartTurnText = null;
+                _smartTurnBadge = null;
 
                 _smartMultBadge = CreateWorldMultBadge(
                     worldCanvasGo.transform, "World_SmartMultBadge",
                     new Vector3(smartShieldB.center.x + smartShieldB.size.x * 0.25f, smartShieldB.center.y + smartShieldB.size.y * 0.12f, 0f));
             }
 
-            // 5. RIGHT SHIELD — CLEVER SCORE, 2X BADGE, AND RED TURN RIBBON
+            // 5. RIGHT SHIELD — CLEVER SCORE & 2X BADGE (Bottom turn/waiting ribbon kept clean)
             if (TryGetBounds("Main_game_screnn_elements_5", out Bounds cleverShieldB))
             {
                 _cleverScoreText = CreateWorldLabel(
@@ -1039,17 +1161,264 @@ namespace CleverVsSmart.Presentation.UI
                     "0", 86f, 38f, Color.white, TextAlignmentOptions.Center, leftPivot: false);
                 _cleverCardRect = _cleverScoreText.rectTransform;
 
-                _cleverTurnText = CreateWorldLabel(
-                    worldCanvasGo.transform, "World_CleverTurn",
-                    new Vector3(cleverShieldB.center.x, cleverShieldB.center.y - 0.305f * cleverShieldB.size.y, 0f),
-                    new Vector2(cleverShieldB.size.x * 0.54f, cleverShieldB.size.y * 0.14f),
-                    "WAITING...", 24f, 12f, new Color(1f, 0.86f, 0.86f, 0.78f), TextAlignmentOptions.Midline, leftPivot: false);
-                _cleverTurnBadge = _cleverTurnText.gameObject;
+                _cleverTurnText = null;
+                _cleverTurnBadge = null;
 
                 _cleverMultBadge = CreateWorldMultBadge(
                     worldCanvasGo.transform, "World_CleverMultBadge",
                     new Vector3(cleverShieldB.center.x + cleverShieldB.size.x * 0.25f, cleverShieldB.center.y + cleverShieldB.size.y * 0.12f, 0f));
             }
+
+            // 6. CACHE TURN PILL TRANSFORM FOR ALIVE POP ANIMATION
+            var turnPillGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_3 (2)");
+            if (turnPillGo != null)
+            {
+                _turnPillTr = turnPillGo.transform;
+                _turnPillBaseScale = _turnPillTr.localScale;
+            }
+        }
+
+        private Sprite ExtractSpriteAndHide(GameObject go)
+        {
+            if (go == null) return null;
+            var sr = go.GetComponent<SpriteRenderer>();
+            Sprite sp = sr != null ? sr.sprite : null;
+            if (sr != null) sr.enabled = false;
+            return sp;
+        }
+
+        private void HideLooseSprite(GameObject go)
+        {
+            if (go == null) return;
+            var sr = go.GetComponent<SpriteRenderer>();
+            if (sr != null) sr.enabled = false;
+        }
+
+        private GameObject CreateHudLayoutRow(Transform parent, string name, Vector3 worldCenter, Vector2 sizePx, int padHorizontal, float spacing)
+        {
+            var rowGo = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            rowGo.transform.SetParent(parent, false);
+            var rt = rowGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(worldCenter.x * 100f, worldCenter.y * 100f);
+            rt.sizeDelta = sizePx;
+
+            var hlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(padHorizontal, padHorizontal, 0, 0);
+            hlg.spacing = spacing;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+            return rowGo;
+        }
+
+        private GameObject CreateHudSubGroup(Transform parent, string name, float spacing)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var hlg = go.GetComponent<HorizontalLayoutGroup>();
+            hlg.spacing = spacing;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+            return go;
+        }
+
+        private void CreateHudIconSlot(Transform parent, string name, Sprite sprite, float sizePx, out Transform animTargetTr, out Image imgOut)
+        {
+            // Fixed-size slot managed by HorizontalLayoutGroup
+            var slotGo = new GameObject(name + "_Slot", typeof(RectTransform), typeof(LayoutElement));
+            slotGo.transform.SetParent(parent, false);
+            var slotRt = slotGo.GetComponent<RectTransform>();
+            slotRt.sizeDelta = new Vector2(sizePx, sizePx);
+            var le = slotGo.GetComponent<LayoutElement>();
+            le.preferredWidth = sizePx;
+            le.preferredHeight = sizePx;
+
+            // Inner image animated freely without fighting HorizontalLayoutGroup
+            var imgGo = new GameObject(name, typeof(RectTransform), typeof(Image));
+            imgGo.transform.SetParent(slotGo.transform, false);
+            var imgRt = imgGo.GetComponent<RectTransform>();
+            imgRt.anchorMin = Vector2.zero;
+            imgRt.anchorMax = Vector2.one;
+            imgRt.offsetMin = Vector2.zero;
+            imgRt.offsetMax = Vector2.zero;
+
+            imgOut = imgGo.GetComponent<Image>();
+            imgOut.sprite = sprite;
+            imgOut.preserveAspect = true;
+            imgOut.raycastTarget = false;
+            animTargetTr = imgGo.transform;
+        }
+
+        private void CreateHudStaticLabel(Transform parent, string text, float fontSize, Color color)
+        {
+            var go = new GameObject("Lbl_" + text, typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = text;
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = color;
+            tmp.alignment = TextAlignmentOptions.MidlineRight;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.raycastTarget = false;
+            tmp.outlineWidth = 0.24f;
+            tmp.outlineColor = new Color32(42, 18, 5, 255);
+
+            float prefW = tmp.GetPreferredValues(text).x + 2f;
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(prefW, 40f);
+            var le = go.GetComponent<LayoutElement>();
+            le.preferredWidth = prefW;
+            le.preferredHeight = 40f;
+        }
+
+        private TextMeshProUGUI CreateHudValueLabel(Transform parent, string name, string initialText, float fontSize, float widthPx, Color color)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(widthPx, 40f);
+            var le = go.GetComponent<LayoutElement>();
+            le.preferredWidth = widthPx;
+            le.preferredHeight = 40f;
+
+            var tmp = go.GetComponent<TextMeshProUGUI>();
+            tmp.text = initialText;
+            tmp.fontSize = fontSize;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 14f;
+            tmp.fontSizeMax = fontSize;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = color;
+            tmp.alignment = TextAlignmentOptions.MidlineLeft;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.raycastTarget = false;
+            tmp.outlineWidth = 0.24f;
+            tmp.outlineColor = new Color32(42, 18, 5, 255);
+            return tmp;
+        }
+
+        private TextMeshProUGUI CreateRadarLayoutSlot(Transform parent, string name, Sprite iconSprite, Color textColor, out Transform iconAnimTr, out Image iconImg)
+        {
+            iconAnimTr = null;
+            iconImg = null;
+            var grp = CreateHudSubGroup(parent, name, spacing: 6f);
+            if (iconSprite != null)
+            {
+                CreateHudIconSlot(grp.transform, name + "_Icon", iconSprite, 34f, out iconAnimTr, out iconImg);
+            }
+            return CreateHudValueLabel(grp.transform, name + "_Count", "x0", 23f, 46f, textColor);
+        }
+
+        private void AnimateHudAmbientJuice()
+        {
+            float t = Time.time;
+
+            // Smooth subtle floating bob on the 4 UI radar icons inside their fixed layout slots
+            const float bobAmpPx = 2.0f;
+            if (_coinIconTr != null && _lastCoinCount != 0)
+            {
+                _coinIconTr.localPosition = _coinIconBasePos + new Vector3(0f, Mathf.Sin(t * 3.0f) * bobAmpPx, 0f);
+            }
+            if (_gemIconTr != null && _lastGemCount != 0)
+            {
+                _gemIconTr.localPosition = _gemIconBasePos + new Vector3(0f, Mathf.Sin(t * 3.0f + 1.1f) * bobAmpPx, 0f);
+            }
+            if (_starIconTr != null && _lastStarCount != 0)
+            {
+                _starIconTr.localPosition = _starIconBasePos + new Vector3(0f, Mathf.Sin(t * 3.0f + 2.2f) * bobAmpPx, 0f);
+                _starIconTr.localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(t * 2.6f) * 6.5f);
+            }
+            if (_trapIconTr != null && _lastTrapCount != 0)
+            {
+                _trapIconTr.localPosition = _trapIconBasePos + new Vector3(0f, Mathf.Sin(t * 3.0f + 3.3f) * bobAmpPx, 0f);
+            }
+
+            // Subtle breathing pulse on match timer when <= 30s left
+            var ctx = GameManager.Instance?.Context;
+            if (ctx != null && _matchTimerText != null)
+            {
+                if (ctx.RemainingMatchTime <= 30f && ctx.RemainingMatchTime > 0f)
+                {
+                    float s = 1f + Mathf.Abs(Mathf.Sin(t * 5.0f)) * 0.10f;
+                    _matchTimerText.rectTransform.localScale = new Vector3(s, s, 1f);
+                }
+                else
+                {
+                    _matchTimerText.rectTransform.localScale = Vector3.one;
+                }
+            }
+        }
+
+        private void SetIconDimState(Image img, TextMeshProUGUI label, bool hasRemaining, Color activeColor)
+        {
+            if (img != null)
+            {
+                img.color = hasRemaining ? Color.white : new Color(0.65f, 0.65f, 0.65f, 0.45f);
+            }
+            if (label != null && !hasRemaining)
+            {
+                label.color = new Color(activeColor.r * 0.6f, activeColor.g * 0.6f, activeColor.b * 0.6f, 0.55f);
+            }
+        }
+
+        private IEnumerator PopTurnPillRoutine(float peakMult, float duration)
+        {
+            if (_turnPillTr == null) yield break;
+            _isTurnPillPopping = true;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float bump = Mathf.Sin(t * Mathf.PI);
+                _turnPillTr.localScale = _turnPillBaseScale * Mathf.Lerp(1f, peakMult, bump);
+                yield return null;
+            }
+            if (_turnPillTr != null) _turnPillTr.localScale = _turnPillBaseScale;
+            _isTurnPillPopping = false;
+        }
+
+        private IEnumerator PopWorldIconRoutine(Transform iconTr, Vector3 baseScale, float peakMult, float duration)
+        {
+            if (iconTr == null) yield break;
+            float elapsed = 0f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float bump = Mathf.Sin(t * Mathf.PI);
+                iconTr.localScale = baseScale * Mathf.Lerp(1f, peakMult, bump);
+                yield return null;
+            }
+            if (iconTr != null) iconTr.localScale = baseScale;
+        }
+
+        private IEnumerator FlashTextPopRoutine(TextMeshProUGUI tmp, Color flashColor, Color baseColor, float peakMult)
+        {
+            if (tmp == null) yield break;
+            var rt = tmp.rectTransform;
+            float elapsed = 0f;
+            const float duration = 0.28f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float t = Mathf.Clamp01(elapsed / duration);
+                float bump = Mathf.Sin(t * Mathf.PI);
+                rt.localScale = Vector3.one * Mathf.Lerp(1f, peakMult, bump);
+                tmp.color = Color.Lerp(baseColor, flashColor, bump);
+                yield return null;
+            }
+            if (rt != null) rt.localScale = Vector3.one;
+            if (tmp != null) tmp.color = baseColor;
         }
 
         private TextMeshProUGUI CreateWorldLabel(

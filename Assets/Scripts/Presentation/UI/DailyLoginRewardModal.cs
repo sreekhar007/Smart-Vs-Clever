@@ -184,7 +184,7 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (DailyLoginRewardService.Instance == null) return;
             if (_claimButton != null) _claimButton.interactable = false;
-            if (_claimButtonText != null) _claimButtonText.text = "CREDITING FIREBASE...";
+            if (_claimButtonText != null) _claimButtonText.text = "CLAIMING REWARD...";
 
             var (success, awarded, msg) = await DailyLoginRewardService.Instance.ClaimTodayRewardAsync();
             if (this == null) return;
