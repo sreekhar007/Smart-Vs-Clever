@@ -1220,6 +1220,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &117462806
 SpriteRenderer:
   serializedVersion: 3
@@ -3017,6 +3018,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &284200513
 SpriteRenderer:
   serializedVersion: 3
@@ -3656,6 +3658,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &343900192
 SpriteRenderer:
   serializedVersion: 3
@@ -4071,6 +4074,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 814110529}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -4628,6 +4633,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &427004596
 SpriteRenderer:
   serializedVersion: 3
@@ -5720,6 +5726,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &529699085
 SpriteRenderer:
   serializedVersion: 3
@@ -6140,6 +6147,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -8207,6 +8216,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &778199091
 SpriteRenderer:
   serializedVersion: 3
@@ -9117,6 +9127,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &830378653
 SpriteRenderer:
   serializedVersion: 3
@@ -10967,6 +10978,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &979593614
 SpriteRenderer:
   serializedVersion: 3
@@ -11297,6 +11309,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &994695613
 SpriteRenderer:
   serializedVersion: 3
@@ -11504,6 +11517,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1026583829
 SpriteRenderer:
   serializedVersion: 3
@@ -11672,6 +11686,8 @@ MonoBehaviour:
   actionType: 9
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -11993,6 +12009,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1091072624
 SpriteRenderer:
   serializedVersion: 3
@@ -12791,6 +12808,8 @@ MonoBehaviour:
   starDoubleBonusSprite: {fileID: 21300000, guid: e4294ad8f4bc459da83cbd5c2caddbda, type: 3}
   skullMinusTwoSprite: {fileID: 21300000, guid: c39729c573c24acf8b3a6ef81bf8c850, type: 3}
   usedTrapMinusOneSprite: {fileID: 21300000, guid: 073a860625164f9c987ef4a47b6f3b3e, type: 3}
+  smartSelectionColor: {r: 1, g: 0.94, b: 0.08, a: 1}
+  cleverSelectionColor: {r: 1, g: 0.12, b: 0.4, a: 1}
   selectedLColor: {r: 0, g: 0.79622644, b: 0.033122633, a: 1}
 --- !u!1 &1206064703
 GameObject:
@@ -14738,6 +14757,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1394107469
 SpriteRenderer:
   serializedVersion: 3
@@ -15129,6 +15149,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1450938929
 SpriteRenderer:
   serializedVersion: 3
@@ -16011,6 +16032,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1528035410
 SpriteRenderer:
   serializedVersion: 3
@@ -16450,6 +16472,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1567021269
 SpriteRenderer:
   serializedVersion: 3
@@ -17318,6 +17341,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1622693656
 SpriteRenderer:
   serializedVersion: 3
@@ -17634,6 +17658,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1638305932
 SpriteRenderer:
   serializedVersion: 3
@@ -18179,6 +18204,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1700558709
 SpriteRenderer:
   serializedVersion: 3
@@ -19435,6 +19461,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1774527254
 SpriteRenderer:
   serializedVersion: 3
@@ -19888,6 +19915,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1808651668
 SpriteRenderer:
   serializedVersion: 3
@@ -20095,6 +20123,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &1819826499
 SpriteRenderer:
   serializedVersion: 3
@@ -20864,8 +20893,8 @@ Transform:
   m_GameObject: {fileID: 1860629004}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 8.17, y: 4.42, z: 0}
-  m_LocalScale: {x: 0.84444, y: 0.84444, z: 0.84444}
+  m_LocalPosition: {x: 7.95, y: 4.3, z: 0}
+  m_LocalScale: {x: 1.0534388, y: 1.0534388, z: 1.0534388}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -20885,6 +20914,8 @@ MonoBehaviour:
   actionType: 7
   customPopupTarget: {fileID: 814110529}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -23113,6 +23144,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &2020050506
 SpriteRenderer:
   serializedVersion: 3
@@ -23660,6 +23692,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &2062172674
 SpriteRenderer:
   serializedVersion: 3
@@ -23775,6 +23808,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &2063472754
 SpriteRenderer:
   serializedVersion: 3
@@ -24630,6 +24664,7 @@ MonoBehaviour:
   enableBreathing: 1
   breatheAmplitude: 0.085
   breatheSpeed: 2.4
+  tiltAmplitudeDegrees: 7.5
 --- !u!212 &2144871725
 SpriteRenderer:
   serializedVersion: 3

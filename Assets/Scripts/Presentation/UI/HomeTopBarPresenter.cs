@@ -89,6 +89,10 @@ namespace CleverVsSmart.Presentation.UI
             if (_refreshTimer >= 0.5f)
             {
                 _refreshTimer = 0f;
+                if (_playerNameTmp == null || _coinsTmp == null)
+                {
+                    AttachLabelsToTopBarSprites();
+                }
                 RefreshDisplay();
             }
 
@@ -177,15 +181,16 @@ namespace CleverVsSmart.Presentation.UI
             GameObject nameBox = GameObject.Find("playernamefield") ??
                                  GameObject.Find("PlayerNameField") ??
                                  GameObject.Find("Name_filed") ??
-                                 GameObject.Find("Name_field");
+                                 GameObject.Find("Name_field") ??
+                                 FindTopLeftNameBarByPosition();
             if (nameBox != null)
             {
                 _playerNameTmp = CreateOrGetFittedWorldLabel(
                     nameBox,
                     "AccountNameLabel",
-                    localOffset: new Vector3(0.025f, -0.02f, -0.05f),
-                    widthFraction: 0.56f,
-                    heightFraction: 0.40f,
+                    localOffset: new Vector3(0.02f, 0.005f, -0.05f),
+                    widthFraction: 0.54f,
+                    heightFraction: 0.38f,
                     color: new Color(1f, 0.94f, 0.74f, 1f), // Warm cream-gold matching wood palette
                     maxFontSize: 3.0f,
                     charSpacing: 3.5f
@@ -203,33 +208,68 @@ namespace CleverVsSmart.Presentation.UI
                                  FindTopRightCoinBarByPosition();
             if (coinBox != null)
             {
-                // Centered slightly between the left gold Star icon and right edge / '+' button
+                // HomeSceen coin bar has a green '+' button on the right; Online_Sceen only has a small rivet.
+                string sceneName = SceneManager.GetActiveScene().name;
+                bool isOnlineScene = (sceneName == "Online_Sceen" || sceneName == "OnlineScene");
+                Vector3 coinOffset = isOnlineScene
+                    ? new Vector3(0.085f, 0.015f, -0.05f)
+                    : new Vector3(0.005f, 0.005f, -0.05f);
+
                 _coinsTmp = CreateOrGetFittedWorldLabel(
                     coinBox,
                     "CoinsCountLabel",
-                    localOffset: new Vector3(0.05f, -0.01f, -0.05f),
-                    widthFraction: 0.50f,
-                    heightFraction: 0.54f,
+                    localOffset: coinOffset,
+                    widthFraction: isOnlineScene ? 0.44f : 0.40f,
+                    heightFraction: 0.44f,
                     color: new Color(1f, 0.90f, 0.28f, 1f), // Vibrant Gold
-                    maxFontSize: 5.2f,
+                    maxFontSize: 4.6f,
                     charSpacing: 2.0f
                 );
             }
         }
 
+        private GameObject FindTopLeftNameBarByPosition()
+        {
+            GameObject best = null;
+            float bestScore = float.MinValue;
+            foreach (var sr in FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None))
+            {
+                if (sr == null || sr.sprite == null) continue;
+                var b = sr.bounds;
+                // Wide mobile screens (19.5:9 / 20:9) push edge sprites past x = -8.5, so never cap min X!
+                if (b.center.x <= -2.5f && b.center.y >= 3.2f && b.size.x >= 1.5f && b.size.x <= 6.5f && b.size.y <= 2.2f)
+                {
+                    float score = b.center.y - Mathf.Abs(b.size.x - 3.2f);
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        best = sr.gameObject;
+                    }
+                }
+            }
+            return best;
+        }
+
         private GameObject FindTopRightCoinBarByPosition()
         {
+            GameObject best = null;
+            float bestWidth = 0f;
             foreach (var sr in FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None))
             {
                 if (sr == null || sr.sprite == null) continue;
                 var pos = sr.transform.position;
-                // Top-right coin pill sits around x = 5.0..7.3, y = 3.8..4.6 (left of the settings gear at x ~ 8.0)
-                if (pos.x >= 4.8f && pos.x <= 7.3f && pos.y >= 3.8f && pos.y <= 4.6f && sr.bounds.size.x >= 1.5f)
+                // Top-right coin pill sits at x >= 4.8 (can extend past 7.3 on wide 20:9 phones!) and y = 3.6..4.8.
+                // Pick the widest pill bar (size.x >= 1.5f, skipping the smaller settings gear & leaves).
+                if (pos.x >= 4.8f && pos.y >= 3.6f && pos.y <= 4.9f && sr.bounds.size.x >= 1.5f && sr.bounds.size.x <= 5.0f)
                 {
-                    return sr.gameObject;
+                    if (sr.bounds.size.x > bestWidth)
+                    {
+                        bestWidth = sr.bounds.size.x;
+                        best = sr.gameObject;
+                    }
                 }
             }
-            return null;
+            return best;
         }
 
         private TextMeshPro CreateOrGetFittedWorldLabel(
@@ -243,7 +283,7 @@ namespace CleverVsSmart.Presentation.UI
             float charSpacing = 2.0f)
         {
             var parentSr = parentObj.GetComponent<SpriteRenderer>();
-            int targetSortingOrder = (parentSr != null ? parentSr.sortingOrder : 5) + 5;
+            int targetSortingOrder = (parentSr != null ? parentSr.sortingOrder : 5) + 20;
             string targetSortingLayer = parentSr != null ? parentSr.sortingLayerName : "Default";
 
             // Compute unscaled local sprite bounds so text fits snugly inside the wooden frame
@@ -282,9 +322,9 @@ namespace CleverVsSmart.Presentation.UI
             if (defaultFont != null) tmp.font = defaultFont;
 
             tmp.color = color;
-            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.alignment = TextAlignmentOptions.Midline;
             tmp.characterSpacing = charSpacing;
-            tmp.margin = new Vector4(boxW * 0.04f, boxH * 0.04f, boxW * 0.04f, boxH * 0.04f);
+            tmp.margin = new Vector4(boxW * 0.06f, boxH * 0.08f, boxW * 0.06f, boxH * 0.08f);
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.overflowMode = TextOverflowModes.Ellipsis;
             tmp.enableAutoSizing = true;

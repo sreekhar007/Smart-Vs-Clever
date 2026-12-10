@@ -462,8 +462,8 @@ Transform:
   m_GameObject: {fileID: 67662039}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 6.15, y: 4.18, z: 0}
-  m_LocalScale: {x: 0.87979, y: 0.87979, z: 0.87979}
+  m_LocalPosition: {x: 6.03, y: 4.18, z: 0}
+  m_LocalScale: {x: 1.0558468, y: 1.0558468, z: 1.0558468}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -597,6 +597,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -1377,6 +1379,8 @@ MonoBehaviour:
   actionType: 13
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -1457,6 +1461,8 @@ MonoBehaviour:
   actionType: 18
   customPopupTarget: {fileID: 43491529}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -3041,6 +3047,8 @@ MonoBehaviour:
   actionType: 18
   customPopupTarget: {fileID: 460238620}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -3398,7 +3406,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 8.04, y: 4.26, z: 0}
-  m_LocalScale: {x: 0.95568544, y: 0.95568544, z: 0.95568544}
+  m_LocalScale: {x: 1.0773442, y: 1.0773442, z: 1.0773442}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -3440,6 +3448,8 @@ MonoBehaviour:
   actionType: 7
   customPopupTarget: {fileID: 1016545419}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -3597,6 +3607,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 1749530107}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -3730,6 +3742,8 @@ MonoBehaviour:
   actionType: 15
   customPopupTarget: {fileID: 460238620}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -4195,7 +4209,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: -7.07, y: 4.24, z: 0}
-  m_LocalScale: {x: 0.65352, y: 0.65352, z: 0.65352}
+  m_LocalScale: {x: 0.7881999, y: 0.80950254, z: 0.71009}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -4401,6 +4415,8 @@ MonoBehaviour:
   actionType: 14
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -4503,6 +4519,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 43491529}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -6186,6 +6204,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -6399,6 +6419,8 @@ MonoBehaviour:
   actionType: 16
   customPopupTarget: {fileID: 460238620}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -7081,6 +7103,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 1016545419}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -7422,6 +7446,8 @@ MonoBehaviour:
   actionType: 9
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 8
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -7764,6 +7790,8 @@ MonoBehaviour:
   actionType: 12
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -8217,6 +8245,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -8404,6 +8434,8 @@ MonoBehaviour:
   actionType: 15
   customPopupTarget: {fileID: 43491529}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -8702,6 +8734,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 43491529}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -8835,6 +8869,8 @@ MonoBehaviour:
   actionType: 17
   customPopupTarget: {fileID: 460238620}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -8969,6 +9005,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 0}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 7
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}
@@ -9788,6 +9826,8 @@ MonoBehaviour:
   actionType: 11
   customPopupTarget: {fileID: 460238620}
   animatePopupOpen: 1
+  playClickSound: 1
+  customClickSfx: {fileID: 0}
   transitionStyle: 4
   transitionDuration: 0.32
   transitionBackgroundColor: {r: 0.36, g: 0.2, b: 0.09, a: 1}

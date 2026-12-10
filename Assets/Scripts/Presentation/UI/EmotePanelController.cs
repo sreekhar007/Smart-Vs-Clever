@@ -422,6 +422,9 @@ namespace CleverVsSmart.Presentation.UI
             if (emoteId >= _emotes.Count || _emotes[emoteId].stickerSprite == null) return;
             Sprite sprite = _emotes[emoteId].stickerSprite;
 
+            // Play synced Emote alert SFX on both sender & receiver across Offline, Online, and Random modes!
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayEmoteSfx();
+
             if (sender == PlayerId.Smart)
             {
                 if (_smartBubbleRoutine != null) StopCoroutine(_smartBubbleRoutine);

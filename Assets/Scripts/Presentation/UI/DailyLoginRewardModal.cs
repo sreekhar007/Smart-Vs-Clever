@@ -78,8 +78,22 @@ namespace CleverVsSmart.Presentation.UI
             await System.Threading.Tasks.Task.Delay(550);
             if (this == null || !gameObject.activeInHierarchy) return;
 
+            await TryCheckAndShowDailyRewardAsync();
+        }
+
+        public async System.Threading.Tasks.Task TryCheckAndShowDailyRewardAsync()
+        {
+            // Never show Daily Login Reward popup while offline!
+            if (!OfflineConnectionGuard.IsOnline) return;
+            if (IsOpen || this == null || !gameObject.activeInHierarchy) return;
+
+            if (DailyLoginRewardService.Instance == null)
+            {
+                new GameObject("[DailyLoginRewardService]").AddComponent<DailyLoginRewardService>();
+            }
+
             var status = await DailyLoginRewardService.Instance.CheckDailyStatusFromFirebaseAsync();
-            if (this == null) return;
+            if (this == null || !OfflineConnectionGuard.IsOnline) return;
 
             if (status != null && status.IsLoaded && status.CanClaimToday)
             {

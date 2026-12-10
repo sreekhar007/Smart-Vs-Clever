@@ -238,6 +238,7 @@ namespace CleverVsSmart.Presentation.UI
 
         public void OnRandomMatchClicked()
         {
+            if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Random Match")) return;
             Debug.Log("[OnlineMenuUI] Random Match clicked -> Handing off to MatchmakingCoordinator");
             CleverVsSmart.Presentation.GameManager.SelectedMatchDurationSeconds = 300f;
             if (MatchmakingCoordinator.Instance != null)
@@ -254,6 +255,7 @@ namespace CleverVsSmart.Presentation.UI
 
         public void OnJoinRoomClicked()
         {
+            if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Join Room")) return;
             Debug.Log("[OnlineMenuUI] Join Room clicked!");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
 
@@ -270,6 +272,7 @@ namespace CleverVsSmart.Presentation.UI
 
         public void OnCreateRoomClicked()
         {
+            if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Create Room")) return;
             Debug.Log("[OnlineMenuUI] Create Room clicked -> Opening match duration selector!");
             CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
 

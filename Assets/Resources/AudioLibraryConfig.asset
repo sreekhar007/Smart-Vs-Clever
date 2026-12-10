@@ -26,5 +26,5 @@ MonoBehaviour:
   skullVolume: 0.95
   multiplierSfx: {fileID: 8300000, guid: c233685449c112243a99d81475fab74f, type: 3}
   multiplierVolume: 1
-  bonusMovesSfx: {fileID: 8300000, guid: 62dc084b3ff2ff14993004a26e2d433e, type: 3}
-  bonusMovesVolume: 0.95
+  emoteSfx: {fileID: 8300000, guid: d89797e40bb9f1a4099d9fd91ea0fa3a, type: 3}
+  emoteVolume: 0.95

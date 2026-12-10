@@ -596,3 +596,74 @@ exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
     return res.status(500).json({ verified: false, error: err.message });
   }
 });
+
+// 10. Server-Authoritative Yesterday's Daily Leaderboard Top-10 Prize Distribution (UTC Day)
+const DAILY_LEADERBOARD_PRIZES = [2500, 1500, 1000, 500, 500, 250, 250, 250, 250, 250];
+
+exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res) => {
+  try {
+    const { uid, displayName } = req.body || {};
+    if (!uid) return res.status(400).json({ error: "Missing uid" });
+
+    const safeUid = String(uid);
+    const yesterdayUtc = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const entriesCol = db.collection("daily_leaderboards").doc(yesterdayUtc).collection("entries");
+    const entriesSnap = await entriesCol.get();
+
+    if (entriesSnap.empty) {
+      return res.status(200).json({ eligible: false, alreadyClaimed: false, rank: 0, awarded: 0, dateKey: yesterdayUtc });
+    }
+
+    // Sort all yesterday's players by wins descending (tie-break: earlier updatedAt wins)
+    const ranked = [];
+    entriesSnap.forEach((doc) => {
+      const d = doc.data() || {};
+      const sc = Number(d.score) || 0;
+      if (sc > 0) {
+        ranked.push({
+          uid: doc.id,
+          score: sc,
+          updatedAt: Number(d.updatedAt) || Number.MAX_SAFE_INTEGER,
+        });
+      }
+    });
+    ranked.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.updatedAt - b.updatedAt));
+
+    const idx = ranked.findIndex((r) => r.uid === safeUid);
+    if (idx < 0 || idx >= DAILY_LEADERBOARD_PRIZES.length) {
+      return res.status(200).json({ eligible: false, alreadyClaimed: false, rank: 0, awarded: 0, dateKey: yesterdayUtc });
+    }
+
+    const rank = idx + 1;
+    const rewardCoins = DAILY_LEADERBOARD_PRIZES[idx];
+    const nowUtc = Math.floor(Date.now() / 1000);
+    const userRef = db.collection("users").doc(safeUid);
+
+    const txResult = await db.runTransaction(async (tx) => {
+      const userSnap = await tx.get(userRef);
+      const userData = userSnap.exists ? userSnap.data() : {};
+      const currentCoins = typeof userData.coins === "number" ? userData.coins : DEFAULT_STARTER_COINS;
+
+      if (userData.lastLeaderboardRewardDate === yesterdayUtc) {
+        return { eligible: true, alreadyClaimed: true, rank, awarded: 0, coins: currentCoins, dateKey: yesterdayUtc };
+      }
+
+      const newCoins = currentCoins + rewardCoins;
+      tx.set(userRef, {
+        userId: safeUid,
+        displayName: displayName || userData.displayName || "Player",
+        coins: newCoins,
+        lastLeaderboardRewardDate: yesterdayUtc,
+        lastLeaderboardRewardRank: rank,
+        lastLeaderboardRewardCoins: rewardCoins,
+        lastUpdatedUtc: nowUtc,
+      }, { merge: true });
+
+      return { eligible: true, alreadyClaimed: false, rank, awarded: rewardCoins, coins: newCoins, dateKey: yesterdayUtc };
+    });
+
+    return res.status(200).json(txResult);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});

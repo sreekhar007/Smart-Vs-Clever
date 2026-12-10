@@ -412,70 +412,120 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         #endregion
 
-        #region 24-Hour Daily Reward Distribution
+        #region 24-Hour Daily Reward Distribution (Server-Authoritative Firebase)
+
+        [Serializable]
+        private class LeaderboardRewardResponse
+        {
+            public bool eligible;
+            public bool alreadyClaimed;
+            public int rank;
+            public int awarded;
+            public int coins;
+            public string dateKey;
+        }
+
+        private bool _isClaimingLeaderboardReward = false;
+
+        private void Start()
+        {
+            // Automatically check & credit yesterday's Top-10 leaderboard prize once online on launch
+            _ = CheckAndAutoClaimYesterdayPrizeAsync();
+        }
 
         /// <summary>
-        /// Checks if the current player finished in yesterday's Top 10 and has an unclaimed reward.
+        /// Server-authoritatively checks yesterday's real UTC Top-10 leaderboard rankings in Firebase
+        /// and atomically credits the player's prize (+2500 / +1500 / +1000 / +500 / +250) once per day.
         /// </summary>
-        public async Task<(bool hasReward, int rank, int rewardCoins)> CheckYesterdayRewardAsync()
+        public async Task<(bool hasReward, int rank, int rewardCoins)> CheckAndAutoClaimYesterdayPrizeAsync()
         {
-            string yesterdayKey = GetYesterdayDateKey();
-            string lastClaimed = PlayerPrefs.GetString(PrefsLastClaimedRewardKey, "");
+            if (_isClaimingLeaderboardReward) return (false, 0, 0);
+            if (Application.internetReachability == NetworkReachability.NotReachable) return (false, 0, 0);
 
-            if (lastClaimed == yesterdayKey)
+            string yesterdayKey = GetYesterdayDateKey();
+            if (PlayerPrefs.GetString(PrefsLastClaimedRewardKey, "") == yesterdayKey)
             {
-                return (false, 0, 0); // Already claimed for yesterday
+                return (false, 0, 0);
             }
 
-            string myUserId = GetCurrentUserId();
-            int yesterdayWins = PlayerPrefs.GetInt(PrefsDailyWinsPrefix + yesterdayKey, 0);
-
-            // If player played and won matches yesterday:
-            if (yesterdayWins > 0)
+            _isClaimingLeaderboardReward = true;
+            try
             {
-                // Calculate estimated rank (e.g. top 10 if active)
-                int rank = Mathf.Clamp(11 - yesterdayWins, 1, 10);
-                int rewardCoins = GetRewardCoinsForRank(rank);
+                string uid = FirebaseEconomyService.Instance != null
+                    ? FirebaseEconomyService.Instance.ResolvePlayerUid()
+                    : GetCurrentUserId();
+                string name = FirebaseEconomyService.Instance != null
+                    ? FirebaseEconomyService.Instance.ResolveDisplayName()
+                    : GetCurrentDisplayName();
 
-                if (rewardCoins > 0)
+                string url = $"{cloudFunctionsBaseUrl.TrimEnd('/')}/claimDailyLeaderboardReward";
+                string body = $"{{\"uid\":\"{Escape(uid)}\",\"displayName\":\"{Escape(name)}\"}}";
+
+                using (UnityWebRequest req = new UnityWebRequest(url, "POST"))
                 {
-                    OnYesterdayRewardAvailable?.Invoke(rank, rewardCoins);
-                    return (true, rank, rewardCoins);
+                    req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
+                    req.downloadHandler = new DownloadHandlerBuffer();
+                    req.SetRequestHeader("Content-Type", "application/json");
+                    req.timeout = 8;
+
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await Task.Yield();
+
+                    if (req.result == UnityWebRequest.Result.Success)
+                    {
+                        var res = JsonUtility.FromJson<LeaderboardRewardResponse>(req.downloadHandler.text);
+                        if (res != null)
+                        {
+                            if (res.alreadyClaimed || !res.eligible)
+                            {
+                                // Cache checked/claimed for yesterday so we don't spam the function every open
+                                PlayerPrefs.SetString(PrefsLastClaimedRewardKey, yesterdayKey);
+                                PlayerPrefs.Save();
+                                return (false, res.rank, 0);
+                            }
+
+                            if (res.awarded > 0)
+                            {
+                                PlayerPrefs.SetString(PrefsLastClaimedRewardKey, yesterdayKey);
+                                PlayerPrefs.Save();
+
+                                if (FirebaseEconomyService.Instance != null && res.coins > 0)
+                                {
+                                    FirebaseEconomyService.Instance.ApplyServerCoinsUpdate(res.coins);
+                                }
+
+                                Debug.Log($"<color=#FFD700><b>[DailyLeaderboardManager] SERVER CREDITED Rank #{res.rank} Prize: +{res.awarded:N0} Coins! New Balance: {res.coins:N0}</b></color>");
+                                OnYesterdayRewardAvailable?.Invoke(res.rank, res.awarded);
+                                OnRewardClaimed?.Invoke(res.awarded);
+                                CleverVsSmart.Presentation.UI.OfflineConnectionGuard.EnsureInstance()?.ShowStatusToast(
+                                    $"DAILY LEADERBOARD RANK #{res.rank}! +{res.awarded:N0} COINS CREDITED!");
+                                return (true, res.rank, res.awarded);
+                            }
+                        }
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[DailyLeaderboardManager] Prize check warning: {ex.Message}");
+            }
+            finally
+            {
+                _isClaimingLeaderboardReward = false;
             }
 
             return (false, 0, 0);
         }
 
-        /// <summary>
-        /// Claims yesterday's daily leaderboard reward, directly crediting coins to the player's account in Firebase.
-        /// </summary>
+        public Task<(bool hasReward, int rank, int rewardCoins)> CheckYesterdayRewardAsync()
+        {
+            return CheckAndAutoClaimYesterdayPrizeAsync();
+        }
+
         public async Task<bool> ClaimYesterdayRewardAsync(int rank, int rewardCoins)
         {
-            if (rewardCoins <= 0) return false;
-
-            string yesterdayKey = GetYesterdayDateKey();
-
-            // 1. Mark claimed to prevent double claim
-            PlayerPrefs.SetString(PrefsLastClaimedRewardKey, yesterdayKey);
-            PlayerPrefs.Save();
-
-            // 2. Add coins to PlayerDataModel
-            if (FirebaseCloudSaveManager.Instance != null && FirebaseCloudSaveManager.Instance.CachedData != null)
-            {
-                FirebaseCloudSaveManager.Instance.CachedData.Coins += rewardCoins;
-                await FirebaseCloudSaveManager.Instance.SavePlayerDataAsync(FirebaseCloudSaveManager.Instance.CachedData);
-                Debug.Log($"<color=#00FF88><b>[DailyLeaderboardManager] Awarded {rewardCoins} coins to Player account (Rank #{rank})! New balance: {FirebaseCloudSaveManager.Instance.CachedData.Coins}</b></color>");
-            }
-            else
-            {
-                int currentLocalCoins = PlayerPrefs.GetInt("CVS_LocalCoins", 100);
-                PlayerPrefs.SetInt("CVS_LocalCoins", currentLocalCoins + rewardCoins);
-                PlayerPrefs.Save();
-            }
-
-            OnRewardClaimed?.Invoke(rewardCoins);
-            return true;
+            var res = await CheckAndAutoClaimYesterdayPrizeAsync();
+            return res.hasReward;
         }
 
         #endregion

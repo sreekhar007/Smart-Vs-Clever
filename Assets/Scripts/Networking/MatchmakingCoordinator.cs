@@ -39,6 +39,12 @@ namespace CleverVsSmart.Networking
 
         public void StartRandomMatchmaking()
         {
+            // Strictly block Random Matchmaking (and never fall back to a bot) when offline!
+            if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Random Match"))
+            {
+                return;
+            }
+
             if (_matchmakingCoroutine != null) StopCoroutine(_matchmakingCoroutine);
             _isCancelled = false;
             _matchmakingCoroutine = StartCoroutine(MatchmakingRoutine());
@@ -94,6 +100,17 @@ namespace CleverVsSmart.Networking
             while (true)
             {
                 if (_isCancelled) yield break;
+
+                // If internet drops mid-search, abort immediately — NEVER fall back to a bot while offline!
+                if (!OfflineConnectionGuard.IsOnline)
+                {
+                    if (MultiplayerRoomModals.Instance != null) MultiplayerRoomModals.Instance.HideMatchmakingOverlay();
+                    if (LobbyManager.Instance != null) LobbyManager.Instance.CancelQuickMatch();
+                    if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
+                    OfflineConnectionGuard.ShowOfflinePopup("Random Match");
+                    _matchmakingCoroutine = null;
+                    yield break;
+                }
 
                 float dt = Time.unscaledDeltaTime;
                 dotTimer += dt;

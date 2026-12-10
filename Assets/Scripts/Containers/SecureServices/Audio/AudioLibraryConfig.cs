@@ -44,5 +44,10 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         public AudioClip multiplierSfx;
         [Range(0f, 1f)]
         public float multiplierVolume = 1.0f;
+
+        [Header("Emote Notification SFX (Auto-linked from Assets/GameSounds/)")]
+        public AudioClip emoteSfx;
+        [Range(0f, 1f)]
+        public float emoteVolume = 0.95f;
     }
 }

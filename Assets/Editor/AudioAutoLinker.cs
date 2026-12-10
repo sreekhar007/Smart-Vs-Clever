@@ -47,6 +47,7 @@ namespace CleverVsSmart.Editor
             AudioClip chosenDiamondSfx = null;
             AudioClip chosenSkullSfx = null;
             AudioClip chosenMultiplierSfx = null;
+            AudioClip chosenEmoteSfx = null;
             foreach (string guid in guids)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
@@ -56,6 +57,10 @@ namespace CleverVsSmart.Editor
                 if (lower.Contains("bonous") || lower.Contains("bonus") || lower.Contains("extramove"))
                 {
                     continue; // Unused clip — do not link as BGM or multiplier
+                }
+                else if (lower.Contains("emote"))
+                {
+                    if (chosenEmoteSfx == null) chosenEmoteSfx = clip;
                 }
                 else if (lower.Contains("multipl") || lower.Contains("star") || lower.Contains("2x"))
                 {
@@ -91,7 +96,7 @@ namespace CleverVsSmart.Editor
                 }
             }
 
-            if (chosenBgm == null && chosenButtonSfx == null && chosenRotationSfx == null && chosenCoinSfx == null && chosenDiamondSfx == null && chosenSkullSfx == null && chosenMultiplierSfx == null) return;
+            if (chosenBgm == null && chosenButtonSfx == null && chosenRotationSfx == null && chosenCoinSfx == null && chosenDiamondSfx == null && chosenSkullSfx == null && chosenMultiplierSfx == null && chosenEmoteSfx == null) return;
 
             if (!AssetDatabase.IsValidFolder(ResourcesDir))
             {
@@ -117,11 +122,13 @@ namespace CleverVsSmart.Editor
                 config.skullVolume = 0.95f;
                 config.multiplierSfx = chosenMultiplierSfx;
                 config.multiplierVolume = 1.0f;
+                config.emoteSfx = chosenEmoteSfx;
+                config.emoteVolume = 0.95f;
                 AssetDatabase.CreateAsset(config, AssetPath);
                 AssetDatabase.SaveAssets();
-                Debug.Log($"<color=#33FF99>[AudioAutoLinker] Created {AssetPath} (BGM='{chosenBgm?.name}', ButtonSFX='{chosenButtonSfx?.name}', RotationSFX='{chosenRotationSfx?.name}', CoinSFX='{chosenCoinSfx?.name}', DiamondSFX='{chosenDiamondSfx?.name}', SkullSFX='{chosenSkullSfx?.name}', MultiplierSFX='{chosenMultiplierSfx?.name}')!</color>");
+                Debug.Log($"<color=#33FF99>[AudioAutoLinker] Created {AssetPath} (BGM='{chosenBgm?.name}', ButtonSFX='{chosenButtonSfx?.name}', RotationSFX='{chosenRotationSfx?.name}', CoinSFX='{chosenCoinSfx?.name}', DiamondSFX='{chosenDiamondSfx?.name}', SkullSFX='{chosenSkullSfx?.name}', MultiplierSFX='{chosenMultiplierSfx?.name}', EmoteSFX='{chosenEmoteSfx?.name}')!</color>");
             }
-            else if (config.backgroundMusic != chosenBgm || config.buttonClickSfx != chosenButtonSfx || config.rotationSfx != chosenRotationSfx || config.coinSfx != chosenCoinSfx || config.diamondSfx != chosenDiamondSfx || config.skullSfx != chosenSkullSfx || config.multiplierSfx != chosenMultiplierSfx)
+            else if (config.backgroundMusic != chosenBgm || config.buttonClickSfx != chosenButtonSfx || config.rotationSfx != chosenRotationSfx || config.coinSfx != chosenCoinSfx || config.diamondSfx != chosenDiamondSfx || config.skullSfx != chosenSkullSfx || config.multiplierSfx != chosenMultiplierSfx || config.emoteSfx != chosenEmoteSfx)
             {
                 if (chosenBgm != null) config.backgroundMusic = chosenBgm;
                 if (chosenButtonSfx != null) config.buttonClickSfx = chosenButtonSfx;
@@ -130,9 +137,10 @@ namespace CleverVsSmart.Editor
                 if (chosenDiamondSfx != null) config.diamondSfx = chosenDiamondSfx;
                 if (chosenSkullSfx != null) config.skullSfx = chosenSkullSfx;
                 if (chosenMultiplierSfx != null) config.multiplierSfx = chosenMultiplierSfx;
+                if (chosenEmoteSfx != null) config.emoteSfx = chosenEmoteSfx;
                 EditorUtility.SetDirty(config);
                 AssetDatabase.SaveAssets();
-                Debug.Log($"<color=#33FF99>[AudioAutoLinker] Updated {AssetPath} (BGM='{config.backgroundMusic?.name}', ButtonSFX='{config.buttonClickSfx?.name}', RotationSFX='{config.rotationSfx?.name}', CoinSFX='{config.coinSfx?.name}', DiamondSFX='{config.diamondSfx?.name}', SkullSFX='{config.skullSfx?.name}', MultiplierSFX='{config.multiplierSfx?.name}')!</color>");
+                Debug.Log($"<color=#33FF99>[AudioAutoLinker] Updated {AssetPath} (BGM='{config.backgroundMusic?.name}', ButtonSFX='{config.buttonClickSfx?.name}', RotationSFX='{config.rotationSfx?.name}', CoinSFX='{config.coinSfx?.name}', DiamondSFX='{config.diamondSfx?.name}', SkullSFX='{config.skullSfx?.name}', MultiplierSFX='{config.multiplierSfx?.name}', EmoteSFX='{config.emoteSfx?.name}')!</color>");
             }
             else if (forceLog)
             {

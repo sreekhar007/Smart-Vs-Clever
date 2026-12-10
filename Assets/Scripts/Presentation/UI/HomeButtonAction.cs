@@ -192,8 +192,8 @@ namespace CleverVsSmart.Presentation.UI
                 return false;
             }
 
-            // Block background 2D sprite buttons whenever any custom popup, LeaveMatchConfirmModal, or DailyLoginRewardModal is open
-            if (LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen)
+            // Block background 2D sprite buttons whenever any modal or OfflineConnectionGuard is open
+            if (LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen || OfflineConnectionGuard.IsOpen)
             {
                 return true;
             }
@@ -264,6 +264,7 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.OnlinePlay:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Online Mode")) break;
                     CleverBotEngine.IsBotMatch = false;
                     GameManager.IsOnlineMatch = true;
                     SceneTransitionManager.LoadScene("Online_Sceen", transitionStyle, transitionDuration, transitionBackgroundColor, transitionBorderColor);
@@ -309,6 +310,7 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.OpenShop:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Shop")) break;
                     if (TryOpenCustomPopup()) break;
                     var shop = CoinShopModal.Instance ?? FindFirstObjectByType<CoinShopModal>();
                     if (shop == null) shop = new GameObject("[CoinShopModal]").AddComponent<CoinShopModal>();
@@ -316,6 +318,7 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.OpenFreeAds:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Free Rewards")) break;
                     if (TryOpenCustomPopup()) break;
                     var freeAds = FreeAdsModal.Instance ?? FindFirstObjectByType<FreeAdsModal>();
                     if (freeAds == null) freeAds = new GameObject("[FreeAdsModal]").AddComponent<FreeAdsModal>();
@@ -323,6 +326,7 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.OpenLeaderboard:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Leaderboard")) break;
                     if (TryOpenCustomPopup()) break;
                     var lb = LeaderboardModal.Instance ?? FindFirstObjectByType<LeaderboardModal>();
                     if (lb == null) lb = new GameObject("[LeaderboardModal]").AddComponent<LeaderboardModal>();
@@ -351,14 +355,17 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.OnlineRandomMatch:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Random Match")) break;
                     ExecuteOnlineRandomMatch();
                     break;
 
                 case HomeActionType.OnlineCreateRoom:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Create Room")) break;
                     ExecuteOnlineCreateRoom();
                     break;
 
                 case HomeActionType.OnlineJoinRoom:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Join Room")) break;
                     ExecuteOnlineJoinRoom();
                     break;
 
@@ -375,10 +382,12 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.ConfirmCreateCustomRoom:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Create Room")) break;
                     ExecuteConfirmCreateCustomRoom();
                     break;
 
                 case HomeActionType.ConfirmJoinCustomRoom:
+                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Join Room")) break;
                     ExecuteConfirmJoinCustomRoom();
                     break;
 

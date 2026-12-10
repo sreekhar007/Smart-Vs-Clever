@@ -20,18 +20,21 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private AudioSource _bgmSource;
         private AudioSource _sfxSource;
         private AudioSource _rewardSfxSource;
+        private AudioSource _emoteSfxSource;
         private AudioClip _defaultButtonClickClip;
         private AudioClip _rotationClip;
         private AudioClip _coinClip;
         private AudioClip _diamondClip;
         private AudioClip _skullClip;
         private AudioClip _multiplierClip;
+        private AudioClip _emoteClip;
         private float _buttonClickStartTime = 0f;
         private float _rotationStartTime = 0f;
         private float _coinStartTime = 0f;
         private float _diamondStartTime = 0f;
         private float _skullStartTime = 0f;
         private float _multiplierStartTime = 0f;
+        private float _emoteStartTime = 0f;
         private float _musicVolume = 0.45f;
         private float _sfxVolume = 0.85f;
         private float _rotationVolume = 0.90f;
@@ -39,6 +42,7 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private float _diamondVolume = 1.0f;
         private float _skullVolume = 0.95f;
         private float _multiplierVolume = 1.0f;
+        private float _emoteVolume = 0.95f;
         private const float ButtonClickPitch = 1.40f; // Crisp, snappy UI click speed
         private const float RotationPitchClockwise = 1.25f;
         private const float RotationPitchCounterClockwise = 1.15f;
@@ -150,6 +154,15 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
                     _multiplierVolume = Mathf.Clamp01(config.multiplierVolume);
                     Debug.Log($"<color=#33FF99>[AudioManager] Loaded Multiplier SFX '{config.multiplierSfx.name}' (trimStart={_multiplierStartTime:F3}s).</color>");
                 }
+
+                if (config.emoteSfx != null)
+                {
+                    _emoteClip = config.emoteSfx;
+                    _emoteClip.LoadAudioData();
+                    _emoteStartTime = ComputeTrimmedStartTime(_emoteClip);
+                    _emoteVolume = Mathf.Clamp01(config.emoteVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Emote SFX '{config.emoteSfx.name}' (trimStart={_emoteStartTime:F3}s).</color>");
+                }
             }
             else
             {
@@ -177,6 +190,14 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
             _rewardSfxSource.spatialBlend = 0f;
             _rewardSfxSource.volume = _coinVolume;
             _rewardSfxSource.pitch = 1.0f;
+
+            // Dedicated Emote SFX AudioSource so emotes play cleanly without interrupting rotations or reward chimes
+            _emoteSfxSource = gameObject.AddComponent<AudioSource>();
+            _emoteSfxSource.playOnAwake = false;
+            _emoteSfxSource.loop = false;
+            _emoteSfxSource.spatialBlend = 0f;
+            _emoteSfxSource.volume = _emoteVolume;
+            _emoteSfxSource.pitch = 1.0f;
         }
 
         /// <summary>
@@ -247,6 +268,18 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
             _rewardSfxSource.pitch = 1.0f;
             _rewardSfxSource.time = Mathf.Clamp(_coinStartTime, 0f, Mathf.Max(0f, _coinClip.length - 0.02f));
             _rewardSfxSource.Play();
+        }
+
+        public void PlayEmoteSfx()
+        {
+            if (!_isSfxEnabled || _emoteClip == null || _emoteSfxSource == null) return;
+
+            _emoteSfxSource.Stop();
+            _emoteSfxSource.clip = _emoteClip;
+            _emoteSfxSource.volume = _emoteVolume;
+            _emoteSfxSource.pitch = 1.0f;
+            _emoteSfxSource.time = Mathf.Clamp(_emoteStartTime, 0f, Mathf.Max(0f, _emoteClip.length - 0.02f));
+            _emoteSfxSource.Play();
         }
 
         public void PlayDiamondSfx()

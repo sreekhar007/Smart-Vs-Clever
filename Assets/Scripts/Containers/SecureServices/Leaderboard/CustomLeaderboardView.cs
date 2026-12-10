@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -8,6 +9,7 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
     /// <summary>
     /// Populates your hand-designed Daily Leaderboard ScrollView with Top 10 live players
     /// (plus your own standing) by cloning your reusable LeaderboardRowView template.
+    /// Includes auto-bound live Daily Reset Countdown beside the clock + alive popup & row animations.
     /// </summary>
     public class CustomLeaderboardView : MonoBehaviour
     {
@@ -23,6 +25,12 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
         private readonly List<GameObject> _spawnedRows = new List<GameObject>();
         private ScrollRect _scrollRect;
         private float _timerTick = 0f;
+        private string _lastTimerStr = "";
+        private Coroutine _popupAnimRoutine;
+        private Coroutine _rowsCascadeRoutine;
+        private Coroutine _timerPulseRoutine;
+        private Vector3 _basePopupScale = Vector3.one;
+        private bool _capturedBaseScale = false;
 
         public void SetReferences(LeaderboardRowView template, RectTransform content, TMP_Text timerText = null)
         {
@@ -33,12 +41,19 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         private void Awake()
         {
+            if (!_capturedBaseScale && transform.localScale.sqrMagnitude > 0.0001f)
+            {
+                _basePopupScale = transform.localScale;
+                _capturedBaseScale = true;
+            }
+
             // Keep the template row hidden at runtime so only cloned live rows appear
             if (rowTemplate != null && rowTemplate.gameObject.scene.IsValid())
             {
                 rowTemplate.gameObject.SetActive(false);
             }
             ConfigureSmoothScrollingAndTightLayout();
+            EnsureResetTimerLabel();
         }
 
         private void ConfigureSmoothScrollingAndTightLayout()
@@ -76,6 +91,17 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
         private void OnEnable()
         {
             EnsureLeaderboardManagerExists();
+            EnsureResetTimerLabel();
+
+            if (!_capturedBaseScale && transform.localScale.sqrMagnitude > 0.0001f)
+            {
+                _basePopupScale = transform.localScale;
+                _capturedBaseScale = true;
+            }
+
+            // Elastic pop-in feel whenever the Daily Leaderboard popup opens
+            if (_popupAnimRoutine != null) StopCoroutine(_popupAnimRoutine);
+            _popupAnimRoutine = StartCoroutine(PopupEntranceRoutine());
 
             if (DailyLeaderboardManager.Instance != null)
             {
@@ -89,13 +115,15 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                 }
 
                 _ = DailyLeaderboardManager.Instance.FetchDailyLeaderboardAsync();
+                _ = DailyLeaderboardManager.Instance.CheckAndAutoClaimYesterdayPrizeAsync();
             }
             else
             {
                 RenderFallbackPreview();
             }
 
-            UpdateResetTimerText();
+            _lastTimerStr = "";
+            UpdateResetTimerText(pulseOnChange: false);
         }
 
         private void OnDisable()
@@ -104,23 +132,99 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             {
                 DailyLeaderboardManager.Instance.OnLeaderboardRefreshed -= HandleLeaderboardRefreshed;
             }
+            if (_popupAnimRoutine != null) { StopCoroutine(_popupAnimRoutine); _popupAnimRoutine = null; }
+            if (_rowsCascadeRoutine != null) { StopCoroutine(_rowsCascadeRoutine); _rowsCascadeRoutine = null; }
+            if (_timerPulseRoutine != null) { StopCoroutine(_timerPulseRoutine); _timerPulseRoutine = null; }
+            if (_capturedBaseScale) transform.localScale = _basePopupScale;
         }
 
         private void Update()
         {
             _timerTick += Time.unscaledDeltaTime;
-            if (_timerTick >= 1f)
+            if (_timerTick >= 0.5f)
             {
                 _timerTick = 0f;
-                UpdateResetTimerText();
+                UpdateResetTimerText(pulseOnChange: true);
+            }
+
+            // Subtle alive prestige shimmer on the #1 rank row
+            if (_spawnedRows.Count > 0 && _spawnedRows[0] != null && _rowsCascadeRoutine == null)
+            {
+                float s = 1f + Mathf.Sin(Time.unscaledTime * 3.0f) * 0.012f;
+                _spawnedRows[0].transform.localScale = new Vector3(s, s, 1f);
             }
         }
 
-        private void UpdateResetTimerText()
+        private void EnsureResetTimerLabel()
         {
-            if (resetTimerText != null && DailyLeaderboardManager.Instance != null)
+            if (resetTimerText != null) return;
+
+            // 1. Check if there is already a timer TMP_Text child in the popup
+            foreach (var tmp in GetComponentsInChildren<TMP_Text>(true))
             {
-                resetTimerText.text = $"RESETS IN: {DailyLeaderboardManager.Instance.GetFormattedTimeUntilReset()}";
+                string n = tmp.gameObject.name.ToLowerInvariant();
+                if (n.Contains("timer") || n.Contains("reset") || n.Contains("countdown") || n.Contains("clock"))
+                {
+                    resetTimerText = tmp;
+                    return;
+                }
+            }
+
+            // 2. Auto-create a crisp countdown label on the popup's unscaled root RectTransform
+            //    anchored dead-center inside the cream timer pill right beside the stopwatch icon!
+            RectTransform hostRect = GetComponent<RectTransform>() ?? GetComponentInParent<Canvas>()?.GetComponent<RectTransform>();
+            if (hostRect == null) return;
+
+            var go = new GameObject("Auto_DailyResetCountdown", typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(hostRect, false);
+            var rt = go.GetComponent<RectTransform>();
+
+            // Centered inside the cream pill with equal breathing space from both the clock and right edge
+            rt.anchorMin = new Vector2(0.410f, 0.684f);
+            rt.anchorMax = new Vector2(0.615f, 0.758f);
+            rt.offsetMin = new Vector2(4f, 2f);
+            rt.offsetMax = new Vector2(-4f, -2f);
+
+            var tmpText = go.GetComponent<TextMeshProUGUI>();
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+            if (font != null) tmpText.font = font;
+            tmpText.text = "<color=#3E1804>ENDS IN</color> <color=#0E58B8>00h 00m 00s</color>";
+            tmpText.fontSize = 30f;
+            tmpText.enableAutoSizing = true;
+            tmpText.fontSizeMin = 14f;
+            tmpText.fontSizeMax = 30f;
+            tmpText.fontStyle = FontStyles.Bold;
+            tmpText.alignment = TextAlignmentOptions.Midline;
+            tmpText.characterSpacing = -1.5f;
+            tmpText.wordSpacing = -4f;
+            tmpText.color = Color.white;
+            tmpText.outlineWidth = 0.08f;
+            tmpText.outlineColor = new Color32(40, 14, 2, 160);
+            tmpText.textWrappingMode = TextWrappingModes.NoWrap;
+            tmpText.raycastTarget = false;
+
+            go.transform.SetAsLastSibling();
+
+            resetTimerText = tmpText;
+        }
+
+        private void UpdateResetTimerText(bool pulseOnChange = false)
+        {
+            EnsureResetTimerLabel();
+            if (resetTimerText == null || DailyLeaderboardManager.Instance == null) return;
+
+            string formatted = DailyLeaderboardManager.Instance.GetFormattedTimeUntilReset();
+            string nextText = $"<color=#3E1804>ENDS IN</color> <color=#0E58B8>{formatted}</color>";
+            if (nextText != _lastTimerStr)
+            {
+                _lastTimerStr = nextText;
+                resetTimerText.text = nextText;
+
+                if (pulseOnChange && isActiveAndEnabled)
+                {
+                    if (_timerPulseRoutine != null) StopCoroutine(_timerPulseRoutine);
+                    _timerPulseRoutine = StartCoroutine(TimerTickPulseRoutine(resetTimerText.rectTransform));
+                }
             }
         }
 
@@ -172,6 +276,87 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             {
                 _scrollRect.verticalNormalizedPosition = 1f;
             }
+
+            // Staggered elastic cascade-in animation for each leaderboard row
+            if (isActiveAndEnabled && _spawnedRows.Count > 0)
+            {
+                if (_rowsCascadeRoutine != null) StopCoroutine(_rowsCascadeRoutine);
+                _rowsCascadeRoutine = StartCoroutine(CascadeRowsRoutine());
+            }
+        }
+
+        private IEnumerator PopupEntranceRoutine()
+        {
+            Vector3 target = _capturedBaseScale ? _basePopupScale : Vector3.one;
+            float elapsed = 0f;
+            const float dur = 0.28f;
+            transform.localScale = target * 0.84f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+                transform.localScale = target * Mathf.LerpUnclamped(0.84f, 1f, eased);
+                yield return null;
+            }
+            transform.localScale = target;
+            _popupAnimRoutine = null;
+        }
+
+        private IEnumerator TimerTickPulseRoutine(RectTransform rt)
+        {
+            if (rt == null) yield break;
+            float elapsed = 0f;
+            const float dur = 0.16f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                float s = 1f + Mathf.Sin(t * Mathf.PI) * 0.045f;
+                rt.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+            rt.localScale = Vector3.one;
+            _timerPulseRoutine = null;
+        }
+
+        private IEnumerator CascadeRowsRoutine()
+        {
+            for (int i = 0; i < _spawnedRows.Count; i++)
+            {
+                if (_spawnedRows[i] != null) _spawnedRows[i].transform.localScale = new Vector3(0.86f, 0.86f, 1f);
+            }
+
+            for (int i = 0; i < _spawnedRows.Count; i++)
+            {
+                var row = _spawnedRows[i];
+                if (row == null) continue;
+                StartCoroutine(PopSingleRowRoutine(row.transform));
+                yield return new WaitForSecondsRealtime(0.055f);
+            }
+
+            yield return new WaitForSecondsRealtime(0.24f);
+            _rowsCascadeRoutine = null;
+        }
+
+        private IEnumerator PopSingleRowRoutine(Transform tr)
+        {
+            if (tr == null) yield break;
+            float elapsed = 0f;
+            const float dur = 0.22f;
+            while (elapsed < dur && tr != null)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+                tr.localScale = Vector3.one * Mathf.LerpUnclamped(0.86f, 1f, eased);
+                yield return null;
+            }
+            if (tr != null) tr.localScale = Vector3.one;
         }
 
         private void RenderFallbackPreview()
