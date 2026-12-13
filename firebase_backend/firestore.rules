@@ -42,5 +42,11 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+
+    // Dynamic remote UI config (e.g. app_config/support_banner for live Indie Team & donation messages)
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }

@@ -50,6 +50,7 @@ namespace CleverVsSmart.Presentation.UI
         private Canvas _canvas;
         private CanvasScaler _scaler;
         private Canvas _worldHudCanvas;
+        private Canvas _behindShieldCanvas;
         private bool _usingCustomJungleHUD = false;
 
         // Smart (P1) UI - Anchored Top-Left
@@ -84,6 +85,9 @@ namespace CleverVsSmart.Presentation.UI
         private Transform _starIconTr;
         private Transform _trapIconTr;
         private Transform _tilesIconTr;
+        private Transform _boostIconTr;
+        private Image _boostIconImg;
+        private Image _tilesIconImg;
         private Transform _turnPillTr;
         private Image _coinIconImg;
         private Image _gemIconImg;
@@ -94,8 +98,66 @@ namespace CleverVsSmart.Presentation.UI
         private int _lastCoinCount = -1, _lastGemCount = -1, _lastStarCount = -1, _lastTrapCount = -1;
         private int _lastRevealedTiles = -1, _lastBoostsRemaining = -1;
         private int _lastTurnSec = -1;
+        private int _lastMatchDisplaySec = -1;
         private PlayerId? _lastTurnPlayer = null;
         private bool _isTurnPillPopping = false;
+        private float _lastTurnTotalTime = 20f;
+        private int _lastRingNumSec = -1;
+        private int _lastRingMovesCount = -1;
+
+        // Mobile-First Peripheral Turn Timer Rings & Moves Badges (Right above SMART & CLEVER shields!)
+        private GameObject _smartTimerWidgetGo;
+        private RectTransform _smartTimerRingRt;
+        private Image _smartTimerFillImg;
+        private TextMeshProUGUI _smartTimerNumText;
+        private Image _smartMovesPillBg;
+        private TextMeshProUGUI _smartMovesPillText;
+        private RectTransform _smartMovesPillRt;
+
+        private GameObject _cleverTimerWidgetGo;
+        private RectTransform _cleverTimerRingRt;
+        private Image _cleverTimerFillImg;
+        private TextMeshProUGUI _cleverTimerNumText;
+        private Image _cleverMovesPillBg;
+        private TextMeshProUGUI _cleverMovesPillText;
+        private RectTransform _cleverMovesPillRt;
+
+        // Online & Random Second-Row Flanking Nameplate Pills (Left = SMART, Right = CLEVER, aligned with centered Radar Bar)
+        private GameObject _smartRibbonPillGo;
+        private RectTransform _smartPillRt;
+        private CanvasGroup _smartPillCg;
+        private Image _smartPillRimImg;
+        private RectTransform _smartPillDotRt;
+        private Vector2 _smartPillBasePos;
+        private TextMeshProUGUI _smartRibbonNameText;
+        private TextMeshProUGUI _smartRibbonCcText;
+        private bool _smartPillAnimOverride = false;
+
+        private GameObject _cleverRibbonPillGo;
+        private RectTransform _cleverPillRt;
+        private CanvasGroup _cleverPillCg;
+        private Image _cleverPillRimImg;
+        private RectTransform _cleverPillDotRt;
+        private Vector2 _cleverPillBasePos;
+        private TextMeshProUGUI _cleverRibbonNameText;
+        private TextMeshProUGUI _cleverRibbonCcText;
+        private bool _cleverPillAnimOverride = false;
+
+        // Center-Board Non-Blocking Bonus Move Pop-Up Notification ("+1 BONUS MOVE! / YOU HAVE X MOVES LEFT!")
+        private GameObject _bonusMoveToastGo;
+        private RectTransform _bonusMoveToastRt;
+        private CanvasGroup _bonusMoveToastCg;
+        private TextMeshProUGUI _bonusMoveToastTitle;
+        private TextMeshProUGUI _bonusMoveToastSub;
+        private Coroutine _bonusMoveToastRoutine;
+        private int _lastDisplayedMoves = -1;
+        private float _lastBonusToastTime = -10f;
+        private Vector2 _smartShieldAnchorPx = new Vector2(-620f, 0f);
+        private Vector2 _cleverShieldAnchorPx = new Vector2(620f, 0f);
+
+        private static Sprite _ringSprite;
+        private static Sprite _discSprite;
+        private static Sprite _roundedPillHudSprite;
 
         // Big Center Turn Timer Banner
         private GameObject _centerTurnBannerGo;
@@ -183,6 +245,9 @@ namespace CleverVsSmart.Presentation.UI
                     _centerTurnBannerText.color = new Color(1f, 0.85f, 0.25f);
                 }
                 if (_activeBonusBanner != null && _activeBonusBanner.activeSelf) _activeBonusBanner.SetActive(false);
+                if (_smartTimerWidgetGo != null && _smartTimerWidgetGo.activeSelf) _smartTimerWidgetGo.SetActive(false);
+                if (_cleverTimerWidgetGo != null && _cleverTimerWidgetGo.activeSelf) _cleverTimerWidgetGo.SetActive(false);
+                if (_bonusMoveToastGo != null && _bonusMoveToastGo.activeSelf) _bonusMoveToastGo.SetActive(false);
                 if (_matchTimerText != null) _matchTimerText.text = _usingCustomJungleHUD ? "00:00" : "TIME: 00:00 (OVER)";
                 if (_gameOverPopupGo != null && !_gameOverPopupGo.activeSelf)
                 {
@@ -227,16 +292,14 @@ namespace CleverVsSmart.Presentation.UI
                     }
                 }
 
-                if (_centerTurnBannerText != null)
+                if (_usingCustomJungleHUD)
                 {
-                    if (_usingCustomJungleHUD)
+                    bool urgentTurn = sec <= 5;
+
+                    if (_centerTurnBannerText != null)
                     {
                         string pName = isSmart ? "SMART" : "CLEVER";
-                        _centerTurnBannerText.text = moves > 1
-                            ? $"{pName} • {moves}M ({sec}s)"
-                            : $"{pName}'S TURN • {sec}s";
-
-                        bool urgentTurn = sec <= 5;
+                        _centerTurnBannerText.text = $"{pName}'S TURN";
                         if (urgentTurn)
                         {
                             float urgPulse = (Mathf.Sin(Time.time * 12f) + 1f) * 0.5f;
@@ -251,38 +314,45 @@ namespace CleverVsSmart.Presentation.UI
                                 ? new Color(0.45f, 0.90f, 1f, 1f)
                                 : new Color(1f, 0.72f, 0.30f, 1f);
                         }
+                    }
 
-                        // Thump the turn text on every second tick during final 5 seconds
-                        if (sec != _lastTurnSec)
+                    // Thump the big shield timer ring on every second tick during final 5 seconds
+                    if (sec != _lastTurnSec)
+                    {
+                        _lastTurnSec = sec;
+                        if (urgentTurn)
                         {
-                            _lastTurnSec = sec;
-                            if (urgentTurn)
-                            {
-                                StartCoroutine(PunchRectRoutine(_centerTurnBannerText.rectTransform));
-                                if (_turnPillTr != null && !_isTurnPillPopping)
-                                {
-                                    StartCoroutine(PopTurnPillRoutine(1.06f, 0.16f));
-                                }
-                            }
-                        }
-
-                        // Elastic pop on turn switch
-                        if (!_lastTurnPlayer.HasValue || _lastTurnPlayer.Value != turn.CurrentPlayer)
-                        {
-                            _lastTurnPlayer = turn.CurrentPlayer;
-                            StartCoroutine(PunchRectRoutine(_centerTurnBannerText.rectTransform));
+                            if (_centerTurnBannerText != null) StartCoroutine(PunchRectRoutine(_centerTurnBannerText.rectTransform));
+                            var activeRingRt = isSmart ? _smartTimerRingRt : _cleverTimerRingRt;
+                            if (activeRingRt != null) StartCoroutine(PunchRectRoutine(activeRingRt));
                             if (_turnPillTr != null && !_isTurnPillPopping)
                             {
-                                StartCoroutine(PopTurnPillRoutine(1.10f, 0.24f));
+                                StartCoroutine(PopTurnPillRoutine(1.06f, 0.16f));
                             }
                         }
                     }
-                    else
+
+                    // Elastic pop on turn switch
+                    if (!_lastTurnPlayer.HasValue || _lastTurnPlayer.Value != turn.CurrentPlayer)
                     {
-                        string pName = isSmart ? "SMART (P1)" : "CLEVER (P2)";
-                        string mStr = moves > 1 ? $"  •  {moves} MOVES" : "";
-                        _centerTurnBannerText.text = $"{pName}'S TURN  •  {sec}s{mStr}";
+                        _lastTurnPlayer = turn.CurrentPlayer;
+                        if (_centerTurnBannerText != null) StartCoroutine(PunchRectRoutine(_centerTurnBannerText.rectTransform));
+                        var activeRingRt = isSmart ? _smartTimerRingRt : _cleverTimerRingRt;
+                        if (activeRingRt != null) StartCoroutine(PunchRectRoutine(activeRingRt));
+                        if (_turnPillTr != null && !_isTurnPillPopping)
+                        {
+                            StartCoroutine(PopTurnPillRoutine(1.10f, 0.24f));
+                        }
                     }
+
+                    // Update Mobile-First Shield Countdown Rings & Moves Pills independently of the removed turn banner!
+                    UpdateMobilePeripheralTimers(isSmart, turn.RemainingTurnTime, _lastTurnTotalTime, sec, moves, urgentTurn);
+                }
+                else if (_centerTurnBannerText != null)
+                {
+                    string pName = isSmart ? "SMART (P1)" : "CLEVER (P2)";
+                    string mStr = moves > 1 ? $"  •  {moves} MOVES" : "";
+                    _centerTurnBannerText.text = $"{pName}'S TURN  •  {sec}s{mStr}";
                 }
             }
 
@@ -293,10 +363,11 @@ namespace CleverVsSmart.Presentation.UI
                 HandleMatchTimerUpdated(ctx.RemainingMatchTime);
             }
 
-            // 3. Alive Ambient Micro-Animations on Top Monitoring HUD
+            // 3. Alive Ambient Micro-Animations on Top Monitoring HUD & Flanking Nameplates
             if (_usingCustomJungleHUD)
             {
                 AnimateHudAmbientJuice();
+                UpdateNameplateTurnVisuals();
             }
         }
 
@@ -306,12 +377,18 @@ namespace CleverVsSmart.Presentation.UI
             if (_isSubscribedToNetworkEmotes && CleverVsSmart.Networking.NetworkMatchController.Instance != null)
             {
                 CleverVsSmart.Networking.NetworkMatchController.Instance.OnQuickEmoteReceived -= HandleQuickEmoteReceived;
+                CleverVsSmart.Networking.NetworkMatchController.Instance.OnPlayerProfilesUpdated -= RefreshShieldPlayerNameplates;
                 _isSubscribedToNetworkEmotes = false;
             }
             if (_worldHudCanvas != null)
             {
                 Destroy(_worldHudCanvas.gameObject);
                 _worldHudCanvas = null;
+            }
+            if (_behindShieldCanvas != null)
+            {
+                Destroy(_behindShieldCanvas.gameObject);
+                _behindShieldCanvas = null;
             }
             if (Instance == this) Instance = null;
         }
@@ -396,6 +473,7 @@ namespace CleverVsSmart.Presentation.UI
         public void RefreshAll()
         {
             if (GameManager.Instance == null) return;
+            RefreshShieldPlayerNameplates();
 
             var scoreService = GameManager.Instance.ScoreService;
             if (scoreService != null)
@@ -450,10 +528,12 @@ namespace CleverVsSmart.Presentation.UI
 
                 if (_lastRevealedTiles >= 0 && revealedCount != _lastRevealedTiles)
                 {
-                    StartCoroutine(FlashTextPopRoutine(_boardProgressText, Color.white, new Color(1f, 0.95f, 0.82f, 1f), 1.32f));
+                    StartCoroutine(FlashTextPopRoutine(_boardProgressText, Color.white, new Color(1f, 0.95f, 0.82f, 1f), 1.42f));
                     if (_tilesIconTr != null)
                     {
-                        StartCoroutine(PopWorldIconRoutine(_tilesIconTr, _tilesIconBaseScale, 1.30f, 0.24f));
+                        StartCoroutine(PopWorldIconRoutine(_tilesIconTr, _tilesIconBaseScale, 1.42f, 0.30f));
+                        int delta = revealedCount - _lastRevealedTiles;
+                        SpawnHudConsumeBurst(_tilesIconTr as RectTransform, _tilesIconImg != null ? _tilesIconImg.sprite : null, delta > 0 ? $"+{delta}" : "-1", new Color(1f, 0.90f, 0.42f, 1f), isDepleted: revealedCount >= totalVertices);
                     }
                 }
                 _lastRevealedTiles = revealedCount;
@@ -482,6 +562,7 @@ namespace CleverVsSmart.Presentation.UI
             if (delta != 0)
             {
                 ShowFloatingDelta(player, delta);
+                TriggerNameplateScoreAnimation(player, delta);
             }
 
             RefreshBoardTokens();
@@ -505,6 +586,7 @@ namespace CleverVsSmart.Presentation.UI
             SetTurnIndicator(player);
             UpdateTurnBadges();
             UpdateActiveBonusBanner();
+            TriggerNameplateTurnPop(player);
         }
 
         private void HandleTurnEnded(PlayerId player)
@@ -515,6 +597,7 @@ namespace CleverVsSmart.Presentation.UI
 
         private void HandleTurnTimerUpdated(float remaining, float total)
         {
+            if (total > 0.1f) _lastTurnTotalTime = total;
             UpdateTurnBadges();
             if (_isBonusStreakActive)
             {
@@ -541,6 +624,10 @@ namespace CleverVsSmart.Presentation.UI
             _isBonusStreakActive = true;
             UpdateTurnBadges();
             UpdateActiveBonusBanner(triggerBounce: true);
+
+            int totalLeft = GameManager.Instance?.TurnService != null ? Mathf.Max(2, GameManager.Instance.TurnService.RemainingMoves) : 2;
+            int gained = Mathf.Max(1, newSquaresCount);
+            ShowBonusMovesToast(player, gained, totalLeft);
         }
 
         private void UpdateTurnBadges()
@@ -596,11 +683,16 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (_matchTimerText == null) return;
 
-            int minutes = Mathf.FloorToInt(remainingSec / 60f);
-            int seconds = Mathf.FloorToInt(remainingSec % 60f);
-            _matchTimerText.text = _usingCustomJungleHUD
-                ? $"{minutes:00}:{seconds:00}"
-                : $"TIME: {minutes:00}:{seconds:00}";
+            int wholeSec = Mathf.Max(0, Mathf.FloorToInt(remainingSec));
+            if (wholeSec != _lastMatchDisplaySec)
+            {
+                _lastMatchDisplaySec = wholeSec;
+                int minutes = wholeSec / 60;
+                int seconds = wholeSec % 60;
+                _matchTimerText.text = _usingCustomJungleHUD
+                    ? $"{minutes:00}:{seconds:00}"
+                    : $"TIME: {minutes:00}:{seconds:00}";
+            }
 
             if (remainingSec <= 30f)
             {
@@ -623,7 +715,12 @@ namespace CleverVsSmart.Presentation.UI
 
                 if (_lastBoostsRemaining >= 0 && remaining != _lastBoostsRemaining)
                 {
-                    StartCoroutine(FlashTextPopRoutine(_boostsCountText, Color.white, new Color(0.32f, 0.95f, 1f, 1f), 1.38f));
+                    StartCoroutine(FlashTextPopRoutine(_boostsCountText, Color.white, new Color(0.32f, 0.95f, 1f, 1f), 1.48f));
+                    if (_boostIconTr != null)
+                    {
+                        StartCoroutine(PopWorldIconRoutine(_boostIconTr, Vector3.one, 1.48f, 0.32f));
+                        SpawnHudConsumeBurst(_boostIconTr as RectTransform, _boostIconImg != null ? _boostIconImg.sprite : null, "-1", new Color(0.28f, 0.95f, 1f, 1f), isDepleted: remaining == 0);
+                    }
                 }
                 _lastBoostsRemaining = remaining;
             }
@@ -636,10 +733,19 @@ namespace CleverVsSmart.Presentation.UI
             ShowFloatingBoost(boostAmount, remainingBoosts);
             UpdateTurnBadges();
             UpdateActiveBonusBanner(triggerBounce: true);
+
+            if (GameManager.Instance?.TurnService != null)
+            {
+                var p = GameManager.Instance.TurnService.CurrentPlayer;
+                int totalLeft = Mathf.Max(boostAmount + 1, GameManager.Instance.TurnService.RemainingMoves);
+                ShowBonusMovesToast(p, Mathf.Max(1, boostAmount), totalLeft);
+            }
         }
 
         private void ShowFloatingBoost(int boostAmount, int remainingBoosts)
         {
+            // In custom Jungle HUD, the animated Bonus Moves toast + shield Moves pill handle this cleanly (no top cyan text!)
+            if (_usingCustomJungleHUD) return;
             if (_floatingBoostText == null) return;
             if (_floatingBoostRoutine != null) StopCoroutine(_floatingBoostRoutine);
 
@@ -693,26 +799,30 @@ namespace CleverVsSmart.Presentation.UI
                 if (_starRadarText != null) _starRadarText.text = $"x{stars}";
                 if (_trapRadarText != null) _trapRadarText.text = $"x{traps}";
 
-                // Reactive pop + flash whenever a specific token count drops!
+                // Eye-catching disappearing burst + recoil whenever a specific token count drops!
                 if (_lastCoinCount >= 0 && coins != _lastCoinCount)
                 {
-                    if (_coinRadarText != null) StartCoroutine(FlashTextPopRoutine(_coinRadarText, Color.white, new Color(1f, 0.88f, 0.25f, 1f), 1.40f));
-                    if (_coinIconTr != null) StartCoroutine(PopWorldIconRoutine(_coinIconTr, _coinIconBaseScale, 1.36f, 0.26f));
+                    if (_coinRadarText != null) StartCoroutine(FlashTextPopRoutine(_coinRadarText, Color.white, new Color(1f, 0.88f, 0.25f, 1f), 1.52f));
+                    if (_coinIconTr != null) StartCoroutine(PopWorldIconRoutine(_coinIconTr, _coinIconBaseScale, 1.50f, 0.32f));
+                    SpawnHudConsumeBurst(_coinIconTr as RectTransform, _coinIconImg != null ? _coinIconImg.sprite : null, coins == 0 ? "0 LEFT!" : "-1", new Color(1f, 0.86f, 0.20f, 1f), isDepleted: coins == 0);
                 }
                 if (_lastGemCount >= 0 && gems != _lastGemCount)
                 {
-                    if (_gemRadarText != null) StartCoroutine(FlashTextPopRoutine(_gemRadarText, Color.white, new Color(0.32f, 0.88f, 1f, 1f), 1.40f));
-                    if (_gemIconTr != null) StartCoroutine(PopWorldIconRoutine(_gemIconTr, _gemIconBaseScale, 1.36f, 0.26f));
+                    if (_gemRadarText != null) StartCoroutine(FlashTextPopRoutine(_gemRadarText, Color.white, new Color(0.32f, 0.88f, 1f, 1f), 1.52f));
+                    if (_gemIconTr != null) StartCoroutine(PopWorldIconRoutine(_gemIconTr, _gemIconBaseScale, 1.50f, 0.32f));
+                    SpawnHudConsumeBurst(_gemIconTr as RectTransform, _gemIconImg != null ? _gemIconImg.sprite : null, gems == 0 ? "0 LEFT!" : "-1", new Color(0.24f, 0.90f, 1f, 1f), isDepleted: gems == 0);
                 }
                 if (_lastStarCount >= 0 && stars != _lastStarCount)
                 {
-                    if (_starRadarText != null) StartCoroutine(FlashTextPopRoutine(_starRadarText, Color.white, new Color(0.95f, 0.56f, 1f, 1f), 1.42f));
-                    if (_starIconTr != null) StartCoroutine(PopWorldIconRoutine(_starIconTr, _starIconBaseScale, 1.40f, 0.28f));
+                    if (_starRadarText != null) StartCoroutine(FlashTextPopRoutine(_starRadarText, Color.white, new Color(0.95f, 0.56f, 1f, 1f), 1.55f));
+                    if (_starIconTr != null) StartCoroutine(PopWorldIconRoutine(_starIconTr, _starIconBaseScale, 1.55f, 0.34f));
+                    SpawnHudConsumeBurst(_starIconTr as RectTransform, _starIconImg != null ? _starIconImg.sprite : null, stars == 0 ? "0 LEFT!" : "-1", new Color(0.96f, 0.44f, 1f, 1f), isDepleted: stars == 0);
                 }
                 if (_lastTrapCount >= 0 && traps != _lastTrapCount)
                 {
-                    if (_trapRadarText != null) StartCoroutine(FlashTextPopRoutine(_trapRadarText, Color.white, new Color(1f, 0.42f, 0.38f, 1f), 1.42f));
-                    if (_trapIconTr != null) StartCoroutine(PopWorldIconRoutine(_trapIconTr, _trapIconBaseScale, 1.40f, 0.28f));
+                    if (_trapRadarText != null) StartCoroutine(FlashTextPopRoutine(_trapRadarText, Color.white, new Color(1f, 0.42f, 0.38f, 1f), 1.55f));
+                    if (_trapIconTr != null) StartCoroutine(PopWorldIconRoutine(_trapIconTr, _trapIconBaseScale, 1.55f, 0.34f));
+                    SpawnHudConsumeBurst(_trapIconTr as RectTransform, _trapIconImg != null ? _trapIconImg.sprite : null, traps == 0 ? "CLEAR!" : "-1", new Color(1f, 0.32f, 0.28f, 1f), isDepleted: traps == 0);
                 }
 
                 // Softly dim radar icons that have 0 remaining so players read remaining loot at a glance
@@ -786,6 +896,8 @@ namespace CleverVsSmart.Presentation.UI
 
         private void ShowFloatingDelta(PlayerId player, int delta)
         {
+            // In custom Jungle HUD, the big visual Coin/Gem/Star/Skull animations + shield score punch replace cyan text notifications!
+            if (_usingCustomJungleHUD) return;
             if (_floatingDeltaText == null) return;
             if (_floatingDeltaRoutine != null) StopCoroutine(_floatingDeltaRoutine);
 
@@ -1053,30 +1165,30 @@ namespace CleverVsSmart.Presentation.UI
                     worldCanvasGo.transform, "TopBar_LayoutRow",
                     new Vector3(topBarB.center.x, topVisualY, 0f),
                     new Vector2(topBarB.size.x * 100f, topBarB.size.y * 100f * 0.62f),
-                    padHorizontal: Mathf.RoundToInt(topBarB.size.x * 100f * 0.082f),
-                    spacing: 24f);
+                    padHorizontal: Mathf.RoundToInt(topBarB.size.x * 100f * 0.098f),
+                    spacing: 16f);
 
                 // Group 1: [Stopwatch] TIME: 05:00
-                var g1 = CreateHudSubGroup(topRowGo.transform, "Group_Time", spacing: 8f);
-                if (stopwatchSprite != null) CreateHudIconSlot(g1.transform, "ClockIcon", stopwatchSprite, 38f, out _, out _);
-                CreateHudStaticLabel(g1.transform, "TIME:", 25f, Color.white);
-                _matchTimerText = CreateHudValueLabel(g1.transform, "World_TimeValue", "05:00", 26f, 84f, new Color(1f, 0.90f, 0.32f, 1f));
+                var g1 = CreateHudSubGroup(topRowGo.transform, "Group_Time", spacing: 6f);
+                if (stopwatchSprite != null) CreateHudIconSlot(g1.transform, "ClockIcon", stopwatchSprite, 34f, out _, out _);
+                CreateHudStaticLabel(g1.transform, "TIME:", 23f, Color.white);
+                _matchTimerText = CreateHudValueLabel(g1.transform, "World_TimeValue", "05:00", 24f, 80f, new Color(1f, 0.90f, 0.32f, 1f));
 
                 // Group 2: [Lightning] BOOSTS: 15/15
-                var g2 = CreateHudSubGroup(topRowGo.transform, "Group_Boosts", spacing: 8f);
-                if (boostIconSprite != null) CreateHudIconSlot(g2.transform, "BoostIcon", boostIconSprite, 36f, out _, out _);
-                CreateHudStaticLabel(g2.transform, "BOOSTS:", 25f, Color.white);
-                _boostsCountText = CreateHudValueLabel(g2.transform, "World_BoostsValue", "15/15", 25f, 76f, new Color(0.32f, 0.95f, 1f, 1f));
+                var g2 = CreateHudSubGroup(topRowGo.transform, "Group_Boosts", spacing: 6f);
+                if (boostIconSprite != null) CreateHudIconSlot(g2.transform, "BoostIcon", boostIconSprite, 32f, out _boostIconTr, out _boostIconImg);
+                CreateHudStaticLabel(g2.transform, "BOOSTS:", 23f, Color.white);
+                _boostsCountText = CreateHudValueLabel(g2.transform, "World_BoostsValue", "15/15", 24f, 72f, new Color(0.32f, 0.95f, 1f, 1f));
 
                 // Group 3: [GridIcon] TILES: 0/25
-                var g3 = CreateHudSubGroup(topRowGo.transform, "Group_Tiles", spacing: 8f);
+                var g3 = CreateHudSubGroup(topRowGo.transform, "Group_Tiles", spacing: 6f);
                 if (tilesIconSprite != null)
                 {
-                    CreateHudIconSlot(g3.transform, "TilesIcon", tilesIconSprite, 34f, out _tilesIconTr, out _);
+                    CreateHudIconSlot(g3.transform, "TilesIcon", tilesIconSprite, 30f, out _tilesIconTr, out _tilesIconImg);
                     _tilesIconBaseScale = Vector3.one;
                 }
-                CreateHudStaticLabel(g3.transform, "TILES:", 25f, Color.white);
-                _boardProgressText = CreateHudValueLabel(g3.transform, "World_TilesValue", "0/25", 25f, 68f, new Color(1f, 0.95f, 0.82f, 1f));
+                CreateHudStaticLabel(g3.transform, "TILES:", 23f, Color.white);
+                _boardProgressText = CreateHudValueLabel(g3.transform, "World_TilesValue", "0/25", 24f, 68f, new Color(1f, 0.95f, 0.82f, 1f));
 
                 LayoutRebuilder.ForceRebuildLayoutImmediate(topRowGo.GetComponent<RectTransform>());
             }
@@ -1133,8 +1245,9 @@ namespace CleverVsSmart.Presentation.UI
                 _centerTurnBannerGo = _centerTurnBannerText.gameObject;
             }
 
-            // 4. LEFT SHIELD — SMART SCORE & 2X BADGE (Bottom turn/waiting ribbon kept clean)
-            if (TryGetBounds("Main_game_screnn_elements_4", out Bounds smartShieldB))
+            // 4. LEFT SHIELD — SMART SCORE & 2X BADGE (Bottom ribbon kept clean)
+            bool hasSmartShield = TryGetBounds("Main_game_screnn_elements_4", out Bounds smartShieldB);
+            if (hasSmartShield)
             {
                 _smartScoreText = CreateWorldLabel(
                     worldCanvasGo.transform, "World_SmartScore",
@@ -1149,10 +1262,27 @@ namespace CleverVsSmart.Presentation.UI
                 _smartMultBadge = CreateWorldMultBadge(
                     worldCanvasGo.transform, "World_SmartMultBadge",
                     new Vector3(smartShieldB.center.x + smartShieldB.size.x * 0.25f, smartShieldB.center.y + smartShieldB.size.y * 0.12f, 0f));
+
+                _smartShieldAnchorPx = new Vector2(smartShieldB.center.x * 100f, smartShieldB.center.y * 100f);
+
+                // COMPACT TIMER RING + MOVES BADGE centered right above SMART shield (leaves generous room above for Emotes!)
+                CreateShieldTimerWidget(
+                    worldCanvasGo.transform,
+                    "Smart_PeripheralTimer",
+                    new Vector3(smartShieldB.center.x, smartShieldB.max.y + 0.54f, 0f),
+                    isSmart: true,
+                    out _smartTimerWidgetGo,
+                    out _smartTimerRingRt,
+                    out _smartTimerFillImg,
+                    out _smartTimerNumText,
+                    out _smartMovesPillBg,
+                    out _smartMovesPillText,
+                    out _smartMovesPillRt);
             }
 
-            // 5. RIGHT SHIELD — CLEVER SCORE & 2X BADGE (Bottom turn/waiting ribbon kept clean)
-            if (TryGetBounds("Main_game_screnn_elements_5", out Bounds cleverShieldB))
+            // 5. RIGHT SHIELD — CLEVER SCORE & 2X BADGE (Bottom ribbon kept clean)
+            bool hasCleverShield = TryGetBounds("Main_game_screnn_elements_5", out Bounds cleverShieldB);
+            if (hasCleverShield)
             {
                 _cleverScoreText = CreateWorldLabel(
                     worldCanvasGo.transform, "World_CleverScore",
@@ -1167,15 +1297,1003 @@ namespace CleverVsSmart.Presentation.UI
                 _cleverMultBadge = CreateWorldMultBadge(
                     worldCanvasGo.transform, "World_CleverMultBadge",
                     new Vector3(cleverShieldB.center.x + cleverShieldB.size.x * 0.25f, cleverShieldB.center.y + cleverShieldB.size.y * 0.12f, 0f));
+
+                _cleverShieldAnchorPx = new Vector2(cleverShieldB.center.x * 100f, cleverShieldB.center.y * 100f);
+
+                // COMPACT TIMER RING + MOVES BADGE centered right above CLEVER shield (leaves generous room above for Emotes!)
+                CreateShieldTimerWidget(
+                    worldCanvasGo.transform,
+                    "Clever_PeripheralTimer",
+                    new Vector3(cleverShieldB.center.x, cleverShieldB.max.y + 0.54f, 0f),
+                    isSmart: false,
+                    out _cleverTimerWidgetGo,
+                    out _cleverTimerRingRt,
+                    out _cleverTimerFillImg,
+                    out _cleverTimerNumText,
+                    out _cleverMovesPillBg,
+                    out _cleverMovesPillText,
+                    out _cleverMovesPillRt);
             }
 
-            // 6. CACHE TURN PILL TRANSFORM FOR ALIVE POP ANIMATION
+            // 5b. SECOND-ROW FLANKING PLAYER NAMEPLATE PILLS — seated snug right beside the left & right ends of the centered Radar Bar!
+            float row2Y = hasRadarBar ? (radarBarB.center.y + radarBarB.size.y * 0.04f) : 3.22f;
+            float pillHeightPx = hasRadarBar ? Mathf.Clamp(radarBarB.size.y * 100f * 0.88f, 52f, 68f) : 60f;
+            float pillWidthPx = 300f;
+            float halfPillW = (pillWidthPx * 0.01f) * 0.5f;
+            const float radarSideGap = 0.22f; // Snug breathing gap right beside the centered Radar Bar!
+
+            float smartPillX = hasRadarBar
+                ? (radarBarB.min.x - radarSideGap - halfPillW)
+                : -4.4f;
+
+            float cleverPillX = hasRadarBar
+                ? (radarBarB.max.x + radarSideGap + halfPillW)
+                : 4.4f;
+
+            CreateSecondRowPlayerNameplate(
+                worldCanvasGo.transform, "Row2_SmartNameplate",
+                new Vector3(smartPillX, row2Y, 0f), pillWidthPx, pillHeightPx, isSmart: true,
+                out _smartRibbonPillGo, out _smartPillRt, out _smartPillCg, out _smartPillRimImg, out _smartPillDotRt,
+                out _smartRibbonNameText, out _smartRibbonCcText);
+            _smartPillBasePos = _smartPillRt != null ? _smartPillRt.anchoredPosition : Vector2.zero;
+
+            CreateSecondRowPlayerNameplate(
+                worldCanvasGo.transform, "Row2_CleverNameplate",
+                new Vector3(cleverPillX, row2Y, 0f), pillWidthPx, pillHeightPx, isSmart: false,
+                out _cleverRibbonPillGo, out _cleverPillRt, out _cleverPillCg, out _cleverPillRimImg, out _cleverPillDotRt,
+                out _cleverRibbonNameText, out _cleverRibbonCcText);
+            _cleverPillBasePos = _cleverPillRt != null ? _cleverPillRt.anchoredPosition : Vector2.zero;
+
+            // 6. BEHIND-SHIELD RISING ROUND MOVES BADGE (Rises smoothly out from BEHIND the active SMART/CLEVER shield!)
+            int shieldSortOrder = 5;
+            var smartShieldGo = GameObject.Find("Main_game_screnn_elements_4");
+            if (smartShieldGo != null)
+            {
+                var sr = smartShieldGo.GetComponent<SpriteRenderer>();
+                if (sr != null) shieldSortOrder = sr.sortingOrder;
+            }
+            CreateBonusMovesBehindShieldBadge(shieldSortOrder);
+
+            // 7. CACHE TURN PILL TRANSFORM FOR ALIVE POP ANIMATION
             var turnPillGo = GameObject.Find("Glossy Cartoon Game HUD Sprite Atlas_3 (2)");
             if (turnPillGo != null)
             {
                 _turnPillTr = turnPillGo.transform;
                 _turnPillBaseScale = _turnPillTr.localScale;
             }
+
+            // 8. POPULATE SHIELD RIBBON NAMEPLATES (Online Custom Room & Random Match only)
+            if (CleverVsSmart.Networking.NetworkMatchController.Instance != null)
+            {
+                CleverVsSmart.Networking.NetworkMatchController.Instance.OnPlayerProfilesUpdated -= RefreshShieldPlayerNameplates;
+                CleverVsSmart.Networking.NetworkMatchController.Instance.OnPlayerProfilesUpdated += RefreshShieldPlayerNameplates;
+            }
+            RefreshShieldPlayerNameplates();
+        }
+
+        private void CreateSecondRowPlayerNameplate(
+            Transform parent, string name, Vector3 worldPos, float widthPx, float heightPx, bool isSmart,
+            out GameObject pillGo, out RectTransform pillRt, out CanvasGroup pillCg, out Image rimImg, out RectTransform dotRt,
+            out TextMeshProUGUI nameTxt, out TextMeshProUGUI ccTxt)
+        {
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+
+            // Outer Carved Jungle Wood Pill (matches the exact wooden capsule aesthetic of the top & second row bars!)
+            pillGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            pillGo.transform.SetParent(parent, false);
+            pillRt = pillGo.GetComponent<RectTransform>();
+            pillRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pillRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pillRt.pivot = new Vector2(0.5f, 0.5f);
+            pillRt.anchoredPosition = new Vector2(worldPos.x * 100f, worldPos.y * 100f);
+            pillRt.sizeDelta = new Vector2(widthPx, heightPx);
+
+            pillCg = pillGo.GetComponent<CanvasGroup>();
+            pillCg.blocksRaycasts = false;
+            pillCg.interactable = false;
+
+            rimImg = pillGo.GetComponent<Image>();
+            rimImg.sprite = GetRoundedPillHudSprite();
+            rimImg.type = Image.Type.Sliced;
+            rimImg.color = new Color(0.84f, 0.42f, 0.06f, 1f); // Carved Jungle Orange-Wood
+            rimImg.raycastTarget = false;
+
+            var outerOut = pillGo.AddComponent<Outline>();
+            outerOut.effectColor = new Color(0.20f, 0.08f, 0.02f, 1f);
+            outerOut.effectDistance = new Vector2(2.5f, -2.5f);
+
+            // Inner Dark Mahogany Plaque
+            var innerGo = new GameObject("InnerPlaque", typeof(RectTransform), typeof(Image));
+            innerGo.transform.SetParent(pillGo.transform, false);
+            var inRt = innerGo.GetComponent<RectTransform>();
+            inRt.anchorMin = Vector2.zero;
+            inRt.anchorMax = Vector2.one;
+            inRt.offsetMin = new Vector2(6f, 6f);
+            inRt.offsetMax = new Vector2(-6f, -6f);
+            var inImg = innerGo.GetComponent<Image>();
+            inImg.sprite = GetRoundedPillHudSprite();
+            inImg.type = Image.Type.Sliced;
+            inImg.color = new Color(0.28f, 0.12f, 0.04f, 1f);
+            inImg.raycastTarget = false;
+
+            var hlg = innerGo.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(14, 10, 4, 4);
+            hlg.spacing = 8f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+
+            // Team Accent Dot (Blue = SMART, Red = CLEVER)
+            var dotGo = new GameObject("TeamDot", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            dotGo.transform.SetParent(innerGo.transform, false);
+            dotRt = dotGo.GetComponent<RectTransform>();
+            var dotLe = dotGo.GetComponent<LayoutElement>();
+            dotLe.minWidth = 16f;
+            dotLe.preferredWidth = 16f;
+            dotLe.minHeight = 16f;
+            dotLe.preferredHeight = 16f;
+            var dotImg = dotGo.GetComponent<Image>();
+            dotImg.sprite = GetDiscSprite();
+            dotImg.color = isSmart ? new Color(0.22f, 0.72f, 1f, 1f) : new Color(1f, 0.30f, 0.24f, 1f);
+            dotImg.raycastTarget = false;
+
+            // Player Name (Flexible width, bold white with dark outline)
+            var nameGo = new GameObject("PlayerName", typeof(RectTransform), typeof(TextMeshProUGUI), typeof(LayoutElement));
+            nameGo.transform.SetParent(innerGo.transform, false);
+            var nameLe = nameGo.GetComponent<LayoutElement>();
+            nameLe.flexibleWidth = 1f;
+            nameLe.preferredHeight = heightPx - 14f;
+            nameTxt = nameGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) nameTxt.font = font;
+            nameTxt.text = "";
+            nameTxt.fontSize = 21f;
+            nameTxt.enableAutoSizing = true;
+            nameTxt.fontSizeMin = 13f;
+            nameTxt.fontSizeMax = 21f;
+            nameTxt.fontStyle = FontStyles.Bold;
+            nameTxt.alignment = TextAlignmentOptions.MidlineLeft;
+            nameTxt.overflowMode = TextOverflowModes.Ellipsis;
+            nameTxt.textWrappingMode = TextWrappingModes.NoWrap;
+            nameTxt.color = new Color(1f, 0.96f, 0.86f, 1f);
+            nameTxt.outlineWidth = 0.18f;
+            nameTxt.outlineColor = new Color32(20, 8, 2, 255);
+            nameTxt.raycastTarget = false;
+
+            // Crisp Golden Country Code Pill ([IN] / [US])
+            var ccGo = new GameObject("CountryPill", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            ccGo.transform.SetParent(innerGo.transform, false);
+            var ccLe = ccGo.GetComponent<LayoutElement>();
+            ccLe.minWidth = 54f;
+            ccLe.preferredWidth = 54f;
+            ccLe.preferredHeight = heightPx - 20f;
+            var ccImg = ccGo.GetComponent<Image>();
+            ccImg.sprite = GetRoundedPillHudSprite();
+            ccImg.type = Image.Type.Sliced;
+            ccImg.color = isSmart ? new Color(0.10f, 0.42f, 0.78f, 1f) : new Color(0.76f, 0.20f, 0.14f, 1f);
+            ccImg.raycastTarget = false;
+
+            var ccTxtGo = new GameObject("CountryCode", typeof(RectTransform), typeof(TextMeshProUGUI));
+            ccTxtGo.transform.SetParent(ccGo.transform, false);
+            var ccTxtRt = ccTxtGo.GetComponent<RectTransform>();
+            ccTxtRt.anchorMin = Vector2.zero;
+            ccTxtRt.anchorMax = Vector2.one;
+            ccTxtRt.offsetMin = new Vector2(4f, 0f);
+            ccTxtRt.offsetMax = new Vector2(-4f, 0f);
+            ccTxt = ccTxtGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) ccTxt.font = font;
+            ccTxt.text = "IN";
+            ccTxt.fontSize = 16f;
+            ccTxt.fontStyle = FontStyles.Bold;
+            ccTxt.alignment = TextAlignmentOptions.Center;
+            ccTxt.color = new Color(1f, 0.92f, 0.42f, 1f);
+            ccTxt.outlineWidth = 0.16f;
+            ccTxt.outlineColor = new Color32(24, 10, 2, 255);
+            ccTxt.raycastTarget = false;
+
+            pillGo.SetActive(false);
+        }
+
+        public void RefreshShieldPlayerNameplates()
+        {
+            if (_smartRibbonPillGo == null && _cleverRibbonPillGo == null) return;
+
+            bool isBot = CleverVsSmart.AI.CleverBotEngine.IsBotMatch;
+            bool isOnline = GameManager.IsOnlineMatch;
+
+            // Keep Offline Pass & Play clean (no online nameplates)
+            if (!isBot && !isOnline)
+            {
+                if (_smartRibbonPillGo != null) _smartRibbonPillGo.SetActive(false);
+                if (_cleverRibbonPillGo != null) _cleverRibbonPillGo.SetActive(false);
+                return;
+            }
+
+            string localName = ResolveLocalDisplayName();
+            string localCc = CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.Instance != null
+                ? CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.Instance.Stats.CountryCode
+                : CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.DetectDeviceCountryCode();
+            if (string.IsNullOrEmpty(localCc)) localCc = "IN";
+            localCc = localCc.Trim().ToUpperInvariant();
+
+            string smartName;
+            string smartCc;
+            string cleverName;
+            string cleverCc;
+
+            if (isBot)
+            {
+                smartName = localName;
+                smartCc = localCc;
+                var persona = CleverVsSmart.AI.CleverBotEngine.CurrentPersona;
+                cleverName = persona != null && !string.IsNullOrEmpty(persona.DisplayName) ? persona.DisplayName : "Clever";
+                cleverCc = persona != null && !string.IsNullOrEmpty(persona.CountryCode) ? persona.CountryCode.ToUpperInvariant() : "US";
+            }
+            else
+            {
+                var nmc = CleverVsSmart.Networking.NetworkMatchController.Instance;
+                bool isHost = CleverVsSmart.Networking.ConnectionManager.Instance == null || CleverVsSmart.Networking.ConnectionManager.Instance.IsHost;
+
+                smartName = (nmc != null && !string.IsNullOrEmpty(nmc.SmartPlayerName))
+                    ? nmc.SmartPlayerName
+                    : (isHost ? localName : "Smart");
+                smartCc = (nmc != null && !string.IsNullOrEmpty(nmc.SmartCountryCode))
+                    ? nmc.SmartCountryCode
+                    : (isHost ? localCc : "");
+
+                cleverName = (nmc != null && !string.IsNullOrEmpty(nmc.CleverPlayerName))
+                    ? nmc.CleverPlayerName
+                    : (!isHost ? localName : "Opponent");
+                cleverCc = (nmc != null && !string.IsNullOrEmpty(nmc.CleverCountryCode))
+                    ? nmc.CleverCountryCode
+                    : (!isHost ? localCc : "");
+            }
+
+            if (_smartRibbonPillGo != null)
+            {
+                _smartRibbonPillGo.SetActive(true);
+                if (_smartRibbonNameText != null) _smartRibbonNameText.text = string.IsNullOrEmpty(smartName) ? "Smart" : smartName.Trim();
+                if (_smartRibbonCcText != null)
+                {
+                    bool hasCc = !string.IsNullOrEmpty(smartCc);
+                    _smartRibbonCcText.transform.parent.gameObject.SetActive(hasCc);
+                    if (hasCc) _smartRibbonCcText.text = smartCc;
+                }
+            }
+
+            if (_cleverRibbonPillGo != null)
+            {
+                _cleverRibbonPillGo.SetActive(true);
+                if (_cleverRibbonNameText != null) _cleverRibbonNameText.text = string.IsNullOrEmpty(cleverName) ? "Clever" : cleverName.Trim();
+                if (_cleverRibbonCcText != null)
+                {
+                    bool hasCc = !string.IsNullOrEmpty(cleverCc);
+                    _cleverRibbonCcText.transform.parent.gameObject.SetActive(hasCc);
+                    if (hasCc) _cleverRibbonCcText.text = cleverCc;
+                }
+            }
+        }
+
+        private void UpdateNameplateTurnVisuals()
+        {
+            if (GameManager.Instance == null || GameManager.Instance.TurnService == null) return;
+            bool isSmartTurn = GameManager.Instance.TurnService.CurrentPlayer == PlayerId.Smart;
+            float dt = Time.unscaledDeltaTime;
+            float pulse = (Mathf.Sin(Time.unscaledTime * 4.5f) + 1f) * 0.5f;
+
+            // SMART nameplate: bright, living glow + pulsing dot when active; calm & softly dimmed when turn ends
+            if (_smartRibbonPillGo != null && _smartRibbonPillGo.activeSelf && !_smartPillAnimOverride)
+            {
+                float targetScale = isSmartTurn ? (1.045f + pulse * 0.018f) : 0.92f;
+                float targetAlpha = isSmartTurn ? 1.0f : 0.66f;
+                Color targetRim = isSmartTurn
+                    ? Color.Lerp(new Color(0.24f, 0.78f, 1.00f, 1f), new Color(1.00f, 0.86f, 0.24f, 1f), pulse)
+                    : new Color(0.62f, 0.30f, 0.05f, 1f);
+
+                if (_smartPillRt != null)
+                {
+                    _smartPillRt.localScale = Vector3.Lerp(_smartPillRt.localScale, Vector3.one * targetScale, dt * 10f);
+                    _smartPillRt.anchoredPosition = Vector2.Lerp(_smartPillRt.anchoredPosition, _smartPillBasePos, dt * 12f);
+                }
+                if (_smartPillCg != null) _smartPillCg.alpha = Mathf.Lerp(_smartPillCg.alpha, targetAlpha, dt * 10f);
+                if (_smartPillRimImg != null) _smartPillRimImg.color = Color.Lerp(_smartPillRimImg.color, targetRim, dt * 10f);
+                if (_smartPillDotRt != null)
+                {
+                    float dotSc = isSmartTurn ? Mathf.Lerp(0.88f, 1.28f, pulse) : 0.85f;
+                    _smartPillDotRt.localScale = Vector3.Lerp(_smartPillDotRt.localScale, Vector3.one * dotSc, dt * 12f);
+                }
+            }
+
+            // CLEVER nameplate: bright, living glow + pulsing dot when active; calm & softly dimmed when turn ends
+            if (_cleverRibbonPillGo != null && _cleverRibbonPillGo.activeSelf && !_cleverPillAnimOverride)
+            {
+                bool isCleverTurn = !isSmartTurn;
+                float targetScale = isCleverTurn ? (1.045f + pulse * 0.018f) : 0.92f;
+                float targetAlpha = isCleverTurn ? 1.0f : 0.66f;
+                Color targetRim = isCleverTurn
+                    ? Color.Lerp(new Color(1.00f, 0.34f, 0.22f, 1f), new Color(1.00f, 0.86f, 0.24f, 1f), pulse)
+                    : new Color(0.62f, 0.30f, 0.05f, 1f);
+
+                if (_cleverPillRt != null)
+                {
+                    _cleverPillRt.localScale = Vector3.Lerp(_cleverPillRt.localScale, Vector3.one * targetScale, dt * 10f);
+                    _cleverPillRt.anchoredPosition = Vector2.Lerp(_cleverPillRt.anchoredPosition, _cleverPillBasePos, dt * 12f);
+                }
+                if (_cleverPillCg != null) _cleverPillCg.alpha = Mathf.Lerp(_cleverPillCg.alpha, targetAlpha, dt * 10f);
+                if (_cleverPillRimImg != null) _cleverPillRimImg.color = Color.Lerp(_cleverPillRimImg.color, targetRim, dt * 10f);
+                if (_cleverPillDotRt != null)
+                {
+                    float dotSc = isCleverTurn ? Mathf.Lerp(0.88f, 1.28f, pulse) : 0.85f;
+                    _cleverPillDotRt.localScale = Vector3.Lerp(_cleverPillDotRt.localScale, Vector3.one * dotSc, dt * 12f);
+                }
+            }
+        }
+
+        private void TriggerNameplateTurnPop(PlayerId player)
+        {
+            GameObject pill = player == PlayerId.Smart ? _smartRibbonPillGo : _cleverRibbonPillGo;
+            if (pill == null || !pill.activeInHierarchy) return;
+            StartCoroutine(NameplateTurnPopRoutine(player));
+        }
+
+        private IEnumerator NameplateTurnPopRoutine(PlayerId player)
+        {
+            bool isSmart = player == PlayerId.Smart;
+            var rt = isSmart ? _smartPillRt : _cleverPillRt;
+            var cg = isSmart ? _smartPillCg : _cleverPillCg;
+            var rim = isSmart ? _smartPillRimImg : _cleverPillRimImg;
+            if (rt == null) yield break;
+
+            if (isSmart) _smartPillAnimOverride = true; else _cleverPillAnimOverride = true;
+            if (cg != null) cg.alpha = 1f;
+
+            float dur = 0.30f;
+            float el = 0f;
+            while (el < dur)
+            {
+                el += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(el / dur);
+                // Crisp elastic spring pop when turn arrives!
+                float s = u < 0.45f
+                    ? Mathf.Lerp(0.92f, 1.15f, u / 0.45f)
+                    : Mathf.Lerp(1.15f, 1.05f, (u - 0.45f) / 0.55f);
+                rt.localScale = Vector3.one * s;
+                if (rim != null)
+                {
+                    rim.color = Color.Lerp(Color.white, new Color(1.00f, 0.86f, 0.24f, 1f), u);
+                }
+                yield return null;
+            }
+
+            if (isSmart) _smartPillAnimOverride = false; else _cleverPillAnimOverride = false;
+        }
+
+        private void TriggerNameplateScoreAnimation(PlayerId player, int delta)
+        {
+            GameObject pill = player == PlayerId.Smart ? _smartRibbonPillGo : _cleverRibbonPillGo;
+            if (pill == null || !pill.activeInHierarchy) return;
+            StartCoroutine(NameplateScoreFeedbackRoutine(player, delta));
+        }
+
+        private IEnumerator NameplateScoreFeedbackRoutine(PlayerId player, int delta)
+        {
+            bool isSmart = player == PlayerId.Smart;
+            var rt = isSmart ? _smartPillRt : _cleverPillRt;
+            var rim = isSmart ? _smartPillRimImg : _cleverPillRimImg;
+            Vector2 basePos = isSmart ? _smartPillBasePos : _cleverPillBasePos;
+            if (rt == null) yield break;
+
+            // Spawn a crisp floating "+2" or "-1" badge rising right out of the player's nameplate!
+            StartCoroutine(SpawnNameplateDeltaPopRoutine(rt, delta));
+
+            if (isSmart) _smartPillAnimOverride = true; else _cleverPillAnimOverride = true;
+
+            bool positive = delta > 0;
+            float dur = positive ? 0.38f : 0.34f;
+            float el = 0f;
+            while (el < dur)
+            {
+                el += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(el / dur);
+                if (positive)
+                {
+                    // Joyous celebratory hop + golden-emerald flash
+                    float hop = Mathf.Sin(u * Mathf.PI) * 10f;
+                    float sc = 1.05f + Mathf.Sin(u * Mathf.PI) * 0.14f;
+                    rt.anchoredPosition = basePos + new Vector2(0f, hop);
+                    rt.localScale = Vector3.one * sc;
+                    if (rim != null)
+                        rim.color = Color.Lerp(new Color(0.42f, 1.00f, 0.52f, 1f), new Color(1.00f, 0.86f, 0.24f, 1f), u);
+                }
+                else
+                {
+                    // Snappy horizontal recoil shake + crimson flash on trap hit
+                    float shakeX = Mathf.Sin(el * 65f) * 9f * (1f - u);
+                    rt.anchoredPosition = basePos + new Vector2(shakeX, 0f);
+                    rt.localScale = Vector3.one * Mathf.Lerp(0.95f, 1.0f, u);
+                    if (rim != null)
+                        rim.color = Color.Lerp(new Color(1.00f, 0.22f, 0.18f, 1f), new Color(0.84f, 0.42f, 0.06f, 1f), u);
+                }
+                yield return null;
+            }
+
+            rt.anchoredPosition = basePos;
+            if (isSmart) _smartPillAnimOverride = false; else _cleverPillAnimOverride = false;
+        }
+
+        private IEnumerator SpawnNameplateDeltaPopRoutine(RectTransform parentPill, int delta)
+        {
+            if (parentPill == null || _worldHudCanvas == null) yield break;
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+
+            var popGo = new GameObject("NameplateScorePop", typeof(RectTransform), typeof(TextMeshProUGUI));
+            popGo.transform.SetParent(_worldHudCanvas.transform, false);
+            var popRt = popGo.GetComponent<RectTransform>();
+            popRt.anchorMin = new Vector2(0.5f, 0.5f);
+            popRt.anchorMax = new Vector2(0.5f, 0.5f);
+            popRt.sizeDelta = new Vector2(120f, 44f);
+            Vector2 startPos = parentPill.anchoredPosition + new Vector2(0f, 24f);
+            popRt.anchoredPosition = startPos;
+
+            var tmp = popGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) tmp.font = font;
+            bool pos = delta > 0;
+            tmp.text = pos ? $"+{delta}" : $"{delta}";
+            tmp.fontSize = 30f;
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = pos ? new Color(1.00f, 0.92f, 0.26f, 1f) : new Color(1.00f, 0.32f, 0.26f, 1f);
+            tmp.outlineWidth = 0.24f;
+            tmp.outlineColor = new Color32(28, 10, 2, 255);
+            tmp.raycastTarget = false;
+
+            float dur = 0.78f;
+            float el = 0f;
+            Color baseC = tmp.color;
+            while (el < dur)
+            {
+                el += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(el / dur);
+                popRt.anchoredPosition = startPos + new Vector2(0f, u * 48f);
+                float sc = u < 0.25f ? Mathf.Lerp(0.5f, 1.25f, u / 0.25f) : Mathf.Lerp(1.25f, 0.95f, (u - 0.25f) / 0.75f);
+                popRt.localScale = Vector3.one * sc;
+                tmp.color = new Color(baseC.r, baseC.g, baseC.b, u > 0.55f ? Mathf.Lerp(1f, 0f, (u - 0.55f) / 0.45f) : 1f);
+                yield return null;
+            }
+
+            Destroy(popGo);
+        }
+
+        private static string ResolveLocalDisplayName()
+        {
+            if (CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance != null &&
+                CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance.CurrentUser != null &&
+                !string.IsNullOrEmpty(CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance.CurrentUser.DisplayName))
+            {
+                return CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance.CurrentUser.DisplayName;
+            }
+            string cached = PlayerPrefs.GetString("CVS_GooglePlayAccountName", "");
+            return !string.IsNullOrEmpty(cached) ? cached : "You";
+        }
+
+        private void CreateShieldTimerWidget(
+            Transform parent,
+            string name,
+            Vector3 worldPos,
+            bool isSmart,
+            out GameObject rootGo,
+            out RectTransform ringRt,
+            out Image fillImg,
+            out TextMeshProUGUI numText,
+            out Image movesPillBg,
+            out TextMeshProUGUI movesPillText,
+            out RectTransform movesPillRt)
+        {
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+
+            rootGo = new GameObject(name, typeof(RectTransform));
+            rootGo.transform.SetParent(parent, false);
+            var rootRt = rootGo.GetComponent<RectTransform>();
+            rootRt.anchorMin = new Vector2(0.5f, 0.5f);
+            rootRt.anchorMax = new Vector2(0.5f, 0.5f);
+            rootRt.pivot = new Vector2(0.5f, 0.5f);
+            rootRt.anchoredPosition = new Vector2(worldPos.x * 100f, worldPos.y * 100f);
+            rootRt.sizeDelta = new Vector2(166f, 128f);
+
+            // 1. Sleek Compact Countdown Disc + Radial Progress Ring (88x88 — leaves plenty of room above for Emotes!)
+            var ringGo = new GameObject("TimerRing", typeof(RectTransform), typeof(Image));
+            ringGo.transform.SetParent(rootGo.transform, false);
+            ringRt = ringGo.GetComponent<RectTransform>();
+            ringRt.anchoredPosition = new Vector2(0f, 16f);
+            ringRt.sizeDelta = new Vector2(88f, 88f);
+
+            // Outer Carved Mahogany Rim
+            var rimImg = ringGo.GetComponent<Image>();
+            rimImg.sprite = GetDiscSprite();
+            rimImg.color = new Color(0.32f, 0.14f, 0.03f, 0.98f);
+            rimImg.raycastTarget = false;
+
+            // Golden Inner Trim Ring
+            var goldBorder = new GameObject("GoldRim", typeof(RectTransform), typeof(Image));
+            goldBorder.transform.SetParent(ringGo.transform, false);
+            var gbRt = goldBorder.GetComponent<RectTransform>();
+            gbRt.anchorMin = Vector2.zero;
+            gbRt.anchorMax = Vector2.one;
+            gbRt.offsetMin = new Vector2(3f, 3f);
+            gbRt.offsetMax = new Vector2(-3f, -3f);
+            var gbImg = goldBorder.GetComponent<Image>();
+            gbImg.sprite = GetDiscSprite();
+            gbImg.color = new Color(0.95f, 0.72f, 0.16f, 1f);
+            gbImg.raycastTarget = false;
+
+            // Dark Track Background
+            var trackGo = new GameObject("TrackDisc", typeof(RectTransform), typeof(Image));
+            trackGo.transform.SetParent(ringGo.transform, false);
+            var trkRt = trackGo.GetComponent<RectTransform>();
+            trkRt.anchorMin = Vector2.zero;
+            trkRt.anchorMax = Vector2.one;
+            trkRt.offsetMin = new Vector2(7f, 7f);
+            trkRt.offsetMax = new Vector2(-7f, -7f);
+            var trkImg = trackGo.GetComponent<Image>();
+            trkImg.sprite = GetDiscSprite();
+            trkImg.color = new Color(0.16f, 0.07f, 0.02f, 1f);
+            trkImg.raycastTarget = false;
+
+            // Draining Radial Progress Ring (360° clockwise drain!)
+            var fillGo = new GameObject("RadialFill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(ringGo.transform, false);
+            var fRt = fillGo.GetComponent<RectTransform>();
+            fRt.anchorMin = Vector2.zero;
+            fRt.anchorMax = Vector2.one;
+            fRt.offsetMin = new Vector2(6f, 6f);
+            fRt.offsetMax = new Vector2(-6f, -6f);
+            fillImg = fillGo.GetComponent<Image>();
+            fillImg.sprite = GetRingSprite();
+            fillImg.type = Image.Type.Filled;
+            fillImg.fillMethod = Image.FillMethod.Radial360;
+            fillImg.fillOrigin = (int)Image.Origin360.Top;
+            fillImg.fillClockwise = false;
+            fillImg.fillAmount = 1f;
+            fillImg.color = isSmart ? new Color(0.18f, 0.85f, 1f, 1f) : new Color(1f, 0.36f, 0.22f, 1f);
+            fillImg.raycastTarget = false;
+
+            // Bold Countdown Number in Center
+            var numGo = new GameObject("SecNumber", typeof(RectTransform), typeof(TextMeshProUGUI));
+            numGo.transform.SetParent(ringGo.transform, false);
+            var nRt = numGo.GetComponent<RectTransform>();
+            nRt.anchorMin = Vector2.zero;
+            nRt.anchorMax = Vector2.one;
+            nRt.offsetMin = new Vector2(8f, 18f);
+            nRt.offsetMax = new Vector2(-8f, -6f);
+            numText = numGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) numText.font = font;
+            numText.text = "20";
+            numText.fontSize = 34f;
+            numText.fontStyle = FontStyles.Bold;
+            numText.alignment = TextAlignmentOptions.Center;
+            numText.color = Color.white;
+            numText.outlineWidth = 0.22f;
+            numText.outlineColor = new Color32(28, 10, 2, 255);
+            numText.raycastTarget = false;
+
+            // Crisp "SEC" sub-caption
+            var secLblGo = new GameObject("SecCaption", typeof(RectTransform), typeof(TextMeshProUGUI));
+            secLblGo.transform.SetParent(ringGo.transform, false);
+            var slRt = secLblGo.GetComponent<RectTransform>();
+            slRt.anchorMin = new Vector2(0f, 0f);
+            slRt.anchorMax = new Vector2(1f, 0f);
+            slRt.pivot = new Vector2(0.5f, 0f);
+            slRt.anchoredPosition = new Vector2(0f, 10f);
+            slRt.sizeDelta = new Vector2(0f, 16f);
+            var slTmp = secLblGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) slTmp.font = font;
+            slTmp.text = "SEC";
+            slTmp.fontSize = 10f;
+            slTmp.alignment = TextAlignmentOptions.Center;
+            slTmp.color = new Color(1f, 0.88f, 0.52f, 0.92f);
+            slTmp.raycastTarget = false;
+
+            // 2. Compact Moves / Bonus Moves Pill directly underneath the Countdown Ring!
+            var pillGo = new GameObject("MovesPill", typeof(RectTransform), typeof(Image));
+            pillGo.transform.SetParent(rootGo.transform, false);
+            movesPillRt = pillGo.GetComponent<RectTransform>();
+            movesPillRt.anchoredPosition = new Vector2(0f, -38f);
+            movesPillRt.sizeDelta = new Vector2(160f, 32f);
+            movesPillBg = pillGo.GetComponent<Image>();
+            movesPillBg.sprite = GetRoundedPillHudSprite();
+            movesPillBg.type = Image.Type.Sliced;
+            movesPillBg.color = isSmart ? new Color(0.10f, 0.44f, 0.78f, 0.98f) : new Color(0.76f, 0.20f, 0.12f, 0.98f);
+            movesPillBg.raycastTarget = false;
+
+            var pOut = pillGo.AddComponent<Outline>();
+            pOut.effectColor = new Color(0.98f, 0.80f, 0.22f, 1f);
+            pOut.effectDistance = new Vector2(2f, -2f);
+
+            var pTxtGo = new GameObject("MovesText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            pTxtGo.transform.SetParent(pillGo.transform, false);
+            var ptRt = pTxtGo.GetComponent<RectTransform>();
+            ptRt.anchorMin = Vector2.zero;
+            ptRt.anchorMax = Vector2.one;
+            ptRt.offsetMin = new Vector2(8f, 2f);
+            ptRt.offsetMax = new Vector2(-8f, -2f);
+            movesPillText = pTxtGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) movesPillText.font = font;
+            movesPillText.text = "1 MOVE LEFT";
+            movesPillText.fontSize = 18f;
+            movesPillText.enableAutoSizing = true;
+            movesPillText.fontSizeMin = 13f;
+            movesPillText.fontSizeMax = 18f;
+            movesPillText.fontStyle = FontStyles.Bold;
+            movesPillText.alignment = TextAlignmentOptions.Center;
+            movesPillText.color = Color.white;
+            movesPillText.outlineWidth = 0.18f;
+            movesPillText.outlineColor = new Color32(30, 12, 2, 255);
+            movesPillText.raycastTarget = false;
+
+            rootGo.SetActive(false);
+        }
+
+        private void CreateBonusMovesBehindShieldBadge(int shieldSortingOrder)
+        {
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+
+            // Dedicated World-Space Canvas rendered STRICTLY BEHIND the SMART/CLEVER shields!
+            var behindGo = new GameObject("[JungleHUD_BehindShieldCanvas]");
+            _behindShieldCanvas = behindGo.AddComponent<Canvas>();
+            _behindShieldCanvas.renderMode = RenderMode.WorldSpace;
+            _behindShieldCanvas.worldCamera = Camera.main;
+            _behindShieldCanvas.sortingOrder = shieldSortingOrder - 1;
+
+            var bcRt = behindGo.GetComponent<RectTransform>();
+            bcRt.position = Vector3.zero;
+            bcRt.sizeDelta = new Vector2(2400f, 1400f);
+            bcRt.localScale = new Vector3(0.01f, 0.01f, 1f);
+
+            // Clean ROUND Medallion Disc (only moves count — zero text clutter, never covers shield!)
+            _bonusMoveToastGo = new GameObject("BonusMoves_RoundBadge", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
+            _bonusMoveToastGo.transform.SetParent(behindGo.transform, false);
+            _bonusMoveToastRt = _bonusMoveToastGo.GetComponent<RectTransform>();
+            _bonusMoveToastRt.anchorMin = new Vector2(0.5f, 0.5f);
+            _bonusMoveToastRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _bonusMoveToastRt.pivot = new Vector2(0.5f, 0.5f);
+            _bonusMoveToastRt.anchoredPosition = _smartShieldAnchorPx;
+            _bonusMoveToastRt.sizeDelta = new Vector2(96f, 96f);
+
+            _bonusMoveToastCg = _bonusMoveToastGo.GetComponent<CanvasGroup>();
+            _bonusMoveToastCg.blocksRaycasts = false;
+            _bonusMoveToastCg.interactable = false;
+
+            // Outer Carved Mahogany Rim
+            var rimImg = _bonusMoveToastGo.GetComponent<Image>();
+            rimImg.sprite = GetDiscSprite();
+            rimImg.color = new Color(0.32f, 0.14f, 0.03f, 1f);
+            rimImg.raycastTarget = false;
+
+            // Burnished Gold Ring
+            var goldGo = new GameObject("GoldRim", typeof(RectTransform), typeof(Image));
+            goldGo.transform.SetParent(_bonusMoveToastGo.transform, false);
+            var gRt = goldGo.GetComponent<RectTransform>();
+            gRt.anchorMin = Vector2.zero;
+            gRt.anchorMax = Vector2.one;
+            gRt.offsetMin = new Vector2(4f, 4f);
+            gRt.offsetMax = new Vector2(-4f, -4f);
+            var gImg = goldGo.GetComponent<Image>();
+            gImg.sprite = GetDiscSprite();
+            gImg.color = new Color(0.98f, 0.80f, 0.18f, 1f);
+            gImg.raycastTarget = false;
+
+            // Vibrant Jungle Emerald Inner Disc
+            var innerGo = new GameObject("InnerDisc", typeof(RectTransform), typeof(Image));
+            innerGo.transform.SetParent(_bonusMoveToastGo.transform, false);
+            var inRt = innerGo.GetComponent<RectTransform>();
+            inRt.anchorMin = Vector2.zero;
+            inRt.anchorMax = Vector2.one;
+            inRt.offsetMin = new Vector2(9f, 9f);
+            inRt.offsetMax = new Vector2(-9f, -9f);
+            var inImg = innerGo.GetComponent<Image>();
+            inImg.sprite = GetDiscSprite();
+            inImg.color = new Color(0.14f, 0.66f, 0.24f, 1f);
+            inImg.raycastTarget = false;
+
+            // Big Bold "+1" / "+2" Number
+            var titleGo = new GameObject("MovesNum", typeof(RectTransform), typeof(TextMeshProUGUI));
+            titleGo.transform.SetParent(innerGo.transform, false);
+            var tRt = titleGo.GetComponent<RectTransform>();
+            tRt.anchorMin = new Vector2(0f, 0.28f);
+            tRt.anchorMax = new Vector2(1f, 0.96f);
+            tRt.offsetMin = Vector2.zero;
+            tRt.offsetMax = Vector2.zero;
+            _bonusMoveToastTitle = titleGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) _bonusMoveToastTitle.font = font;
+            _bonusMoveToastTitle.text = "+1";
+            _bonusMoveToastTitle.fontSize = 38f;
+            _bonusMoveToastTitle.fontStyle = FontStyles.Bold;
+            _bonusMoveToastTitle.alignment = TextAlignmentOptions.Center;
+            _bonusMoveToastTitle.color = new Color(1f, 0.96f, 0.42f, 1f);
+            _bonusMoveToastTitle.outlineWidth = 0.22f;
+            _bonusMoveToastTitle.outlineColor = new Color32(28, 12, 2, 255);
+            _bonusMoveToastTitle.raycastTarget = false;
+
+            // Crisp Mini "MOVES" Label
+            var subGo = new GameObject("MovesCap", typeof(RectTransform), typeof(TextMeshProUGUI));
+            subGo.transform.SetParent(innerGo.transform, false);
+            var sRt = subGo.GetComponent<RectTransform>();
+            sRt.anchorMin = new Vector2(0f, 0.08f);
+            sRt.anchorMax = new Vector2(1f, 0.36f);
+            sRt.offsetMin = Vector2.zero;
+            sRt.offsetMax = Vector2.zero;
+            _bonusMoveToastSub = subGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) _bonusMoveToastSub.font = font;
+            _bonusMoveToastSub.text = "MOVE";
+            _bonusMoveToastSub.fontSize = 13f;
+            _bonusMoveToastSub.fontStyle = FontStyles.Bold;
+            _bonusMoveToastSub.alignment = TextAlignmentOptions.Center;
+            _bonusMoveToastSub.color = Color.white;
+            _bonusMoveToastSub.outlineWidth = 0.16f;
+            _bonusMoveToastSub.outlineColor = new Color32(24, 10, 2, 255);
+            _bonusMoveToastSub.raycastTarget = false;
+
+            _bonusMoveToastGo.SetActive(false);
+        }
+
+        private void ShowBonusMovesToast(PlayerId player, int gainedMoves, int totalMovesLeft)
+        {
+            if (_bonusMoveToastGo == null || !isActiveAndEnabled) return;
+            if (PreMatchBiddingModal.IsBiddingActive || BoardGridView.IsShuffleIntroActive) return;
+            // Deduplicate if both event callback & network snapshot sync fire within 0.35s
+            if ((Time.unscaledTime - _lastBonusToastTime) < 0.35f) return;
+            _lastBonusToastTime = Time.unscaledTime;
+
+            if (_bonusMoveToastRoutine != null) StopCoroutine(_bonusMoveToastRoutine);
+
+            if (_bonusMoveToastTitle != null)
+                _bonusMoveToastTitle.text = $"+{gainedMoves}";
+            if (_bonusMoveToastSub != null)
+                _bonusMoveToastSub.text = gainedMoves > 1 ? "MOVES" : "MOVE";
+
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayMultiplierSfx();
+
+            bool isSmart = (player == PlayerId.Smart);
+            Vector2 shieldBase = isSmart ? _smartShieldAnchorPx : _cleverShieldAnchorPx;
+            _bonusMoveToastRoutine = StartCoroutine(BonusMovesToastAnimRoutine(shieldBase, isSmart));
+        }
+
+        private IEnumerator BonusMovesToastAnimRoutine(Vector2 shieldCenterPx, bool isSmart)
+        {
+            _bonusMoveToastGo.SetActive(true);
+            _bonusMoveToastCg.alpha = 1f;
+
+            // Emerges 100% fully clear out from BEHIND the inner-top corner of the SMART/CLEVER shield!
+            float sideDir = isSmart ? 1f : -1f; // Pop cleanly out into the open space between shield & board
+            Vector2 tuckedPos = new Vector2(shieldCenterPx.x + sideDir * 75f, shieldCenterPx.y + 45f);
+            Vector2 peekPos = new Vector2(shieldCenterPx.x + sideDir * 182f, shieldCenterPx.y + 135f);
+            Vector2 riseExitPos = new Vector2(shieldCenterPx.x + sideDir * 188f, shieldCenterPx.y + 215f);
+
+            // 1. Smooth EaseOutBack emergence from behind the shield (0.32s)
+            float t = 0f;
+            const float popDur = 0.32f;
+            while (t < popDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / popDur);
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(u - 1f, 3f) + c1 * Mathf.Pow(u - 1f, 2f);
+                _bonusMoveToastRt.localScale = Vector3.one * Mathf.LerpUnclamped(0.60f, 1.0f, eased);
+                _bonusMoveToastRt.anchoredPosition = Vector2.LerpUnclamped(tuckedPos, peekPos, eased);
+                yield return null;
+            }
+            _bonusMoveToastRt.localScale = Vector3.one;
+            _bonusMoveToastRt.anchoredPosition = peekPos;
+
+            // 2. Alive gentle pulse beside the shield (0.85s)
+            float hold = 0f;
+            const float holdDur = 0.85f;
+            while (hold < holdDur)
+            {
+                hold += Time.unscaledDeltaTime;
+                float s = 1f + Mathf.Sin(hold * 11f) * 0.055f;
+                _bonusMoveToastRt.localScale = new Vector3(s, s, 1f);
+                yield return null;
+            }
+
+            // 3. Rise gently upward & fade out (0.32s)
+            float fade = 0f;
+            const float fadeDur = 0.32f;
+            while (fade < fadeDur)
+            {
+                fade += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(fade / fadeDur);
+                _bonusMoveToastRt.anchoredPosition = Vector2.Lerp(peekPos, riseExitPos, u);
+                _bonusMoveToastRt.localScale = Vector3.one * Mathf.Lerp(1f, 0.85f, u);
+                _bonusMoveToastCg.alpha = 1f - u;
+                yield return null;
+            }
+
+            _bonusMoveToastGo.SetActive(false);
+            _bonusMoveToastRoutine = null;
+        }
+
+        private void UpdateMobilePeripheralTimers(bool isSmart, float remaining, float total, int sec, int moves, bool urgentTurn)
+        {
+            float frac = Mathf.Clamp01(remaining / Mathf.Max(1f, total));
+
+            // Show ONLY the active player's shield timer widget (zero clutter, instant turn clarity!)
+            bool switchedSide = (_smartTimerWidgetGo != null && _smartTimerWidgetGo.activeSelf != isSmart) ||
+                                (_cleverTimerWidgetGo != null && _cleverTimerWidgetGo.activeSelf != !isSmart);
+            if (_smartTimerWidgetGo != null && _smartTimerWidgetGo.activeSelf != isSmart)
+                _smartTimerWidgetGo.SetActive(isSmart);
+            if (_cleverTimerWidgetGo != null && _cleverTimerWidgetGo.activeSelf != !isSmart)
+                _cleverTimerWidgetGo.SetActive(!isSmart);
+            if (switchedSide)
+            {
+                _lastRingNumSec = -1;
+                _lastRingMovesCount = -1;
+            }
+
+            var activeFill = isSmart ? _smartTimerFillImg : _cleverTimerFillImg;
+            var activeNum = isSmart ? _smartTimerNumText : _cleverTimerNumText;
+            var activePillBg = isSmart ? _smartMovesPillBg : _cleverMovesPillBg;
+            var activePillTxt = isSmart ? _smartMovesPillText : _cleverMovesPillText;
+            var activePillRt = isSmart ? _smartMovesPillRt : _cleverMovesPillRt;
+
+            Color themeCol = isSmart
+                ? new Color(0.16f, 0.86f, 1.0f, 1f)   // Vivid Electric Azure (Smart)
+                : new Color(1.0f, 0.34f, 0.20f, 1f);  // Vivid Fiery Red-Orange (Clever)
+
+            Color ringColor = themeCol;
+            if (urgentTurn)
+            {
+                float flash = (Mathf.Sin(Time.time * 14f) + 1f) * 0.5f;
+                ringColor = Color.Lerp(new Color(1f, 0.16f, 0.14f, 1f), new Color(1f, 0.88f, 0.20f, 1f), flash);
+            }
+            else if (frac < 0.45f)
+            {
+                ringColor = Color.Lerp(new Color(1f, 0.68f, 0.12f, 1f), themeCol, (frac - 0.25f) / 0.20f);
+            }
+
+            if (activeFill != null)
+            {
+                activeFill.fillAmount = frac;
+                activeFill.color = ringColor;
+            }
+            if (activeNum != null)
+            {
+                if (sec != _lastRingNumSec)
+                {
+                    _lastRingNumSec = sec;
+                    activeNum.text = sec.ToString();
+                }
+                activeNum.color = urgentTurn ? ringColor : Color.white;
+            }
+
+            // Moves / Bonus Moves Pill (Zero per-frame string allocation: only updates text when moves change!)
+            bool hasBonusMoves = moves > 1;
+            if (activePillTxt != null)
+            {
+                if (moves != _lastRingMovesCount)
+                {
+                    _lastRingMovesCount = moves;
+                    activePillTxt.text = hasBonusMoves ? $"BONUS! {moves} MOVES" : "1 MOVE LEFT";
+                }
+                activePillTxt.color = hasBonusMoves ? new Color(1f, 0.98f, 0.78f, 1f) : Color.white;
+            }
+            if (activePillBg != null)
+            {
+                if (hasBonusMoves)
+                {
+                    float gPulse = (Mathf.Sin(Time.time * 6.5f) + 1f) * 0.5f;
+                    activePillBg.color = Color.Lerp(
+                        new Color(0.14f, 0.68f, 0.24f, 0.98f),
+                        new Color(0.95f, 0.64f, 0.08f, 0.98f),
+                        gPulse);
+                }
+                else
+                {
+                    activePillBg.color = isSmart
+                        ? new Color(0.10f, 0.44f, 0.78f, 0.96f)
+                        : new Color(0.76f, 0.20f, 0.12f, 0.96f);
+                }
+            }
+            if (activePillRt != null)
+            {
+                if (hasBonusMoves)
+                {
+                    float bScale = 1.04f + Mathf.Sin(Time.time * 6.5f) * 0.05f;
+                    activePillRt.localScale = new Vector3(bScale, bScale, 1f);
+                }
+                else
+                {
+                    activePillRt.localScale = Vector3.one;
+                }
+
+                // Punch-pop & trigger Behind-Shield Round Badge whenever bonus moves increase (syncs Online Client too!)
+                if (moves != _lastDisplayedMoves)
+                {
+                    if (_lastDisplayedMoves >= 0 && moves > _lastDisplayedMoves && moves > 1)
+                    {
+                        StartCoroutine(PunchRectRoutine(activePillRt));
+                        int gained = Mathf.Max(1, moves - _lastDisplayedMoves);
+                        ShowBonusMovesToast(isSmart ? PlayerId.Smart : PlayerId.Clever, gained, moves);
+                    }
+                    _lastDisplayedMoves = moves;
+                }
+            }
+        }
+
+        private static Sprite GetDiscSprite()
+        {
+            if (_discSprite != null) return _discSprite;
+            const int sz = 128;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float c = (sz - 1) * 0.5f;
+            float r = c - 1.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
+                    float a = Mathf.Clamp01(r - d + 0.8f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _discSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _discSprite;
+        }
+
+        private static Sprite GetRingSprite()
+        {
+            if (_ringSprite != null) return _ringSprite;
+            const int sz = 128;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float c = (sz - 1) * 0.5f;
+            float outerR = c - 1.5f;
+            float innerR = outerR * 0.72f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
+                    float aOuter = Mathf.Clamp01(outerR - d + 0.8f);
+                    float aInner = Mathf.Clamp01(d - innerR + 0.8f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, aOuter * aInner));
+                }
+            }
+            tex.Apply();
+            _ringSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _ringSprite;
+        }
+
+        private static Sprite GetRoundedPillHudSprite()
+        {
+            if (_roundedPillHudSprite != null) return _roundedPillHudSprite;
+            const int w = 96;
+            const int h = 96;
+            const int radius = 32;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = x < radius ? radius - x : (x > w - 1 - radius ? x - (w - 1 - radius) : 0f);
+                    float dy = y < radius ? radius - y : (y > h - 1 - radius ? y - (h - 1 - radius) : 0f);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(radius - dist + 0.6f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            int b = radius + 2;
+            _roundedPillHudSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+            return _roundedPillHudSprite;
         }
 
         private Sprite ExtractSpriteAndHide(GameObject go)
@@ -1385,6 +2503,161 @@ namespace CleverVsSmart.Presentation.UI
             }
             if (_turnPillTr != null) _turnPillTr.localScale = _turnPillBaseScale;
             _isTurnPillPopping = false;
+        }
+
+        private void SpawnHudConsumeBurst(RectTransform anchorRt, Sprite iconSprite, string deltaLabel, Color accentColor, bool isDepleted)
+        {
+            if (anchorRt == null || _worldHudCanvas == null || !isActiveAndEnabled) return;
+            // Never fire top-bar bursts or sounds while Bid Window or Match-Start Shuffle Intro is active (Online/Random sync safety!)
+            if (PreMatchBiddingModal.IsBiddingActive || BoardGridView.IsShuffleIntroActive) return;
+            StartCoroutine(HudConsumeBurstRoutine(anchorRt, iconSprite, deltaLabel, accentColor, isDepleted));
+        }
+
+        private IEnumerator HudConsumeBurstRoutine(RectTransform anchorRt, Sprite iconSprite, string deltaLabel, Color accentColor, bool isDepleted)
+        {
+            if (anchorRt == null || _worldHudCanvas == null) yield break;
+
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+
+            // Staggered cascade timing so Boosts, Tiles, and Radar Tokens NEVER collide on the same frame!
+            bool isRadarToken = (anchorRt == _coinIconTr as RectTransform || anchorRt == _gemIconTr as RectTransform ||
+                                 anchorRt == _starIconTr as RectTransform || anchorRt == _trapIconTr as RectTransform);
+            bool isTilesTracker = (anchorRt == _tilesIconTr as RectTransform);
+            float launchDelay = isRadarToken ? 0.48f : (isTilesTracker ? 0.24f : 0.08f);
+            yield return new WaitForSecondsRealtime(launchDelay);
+            if (anchorRt == null || _worldHudCanvas == null) yield break;
+
+            Vector3 targetWorldPos = anchorRt.position;
+            Vector3 launchWorldPos = new Vector3(0f, 0.25f, targetWorldPos.z);
+
+            // =================================================================
+            // PHASE 1: EYE-MAGNET FLYING ICON FROM BOARD -> TOP BAR SLOT (0.36s)
+            // Literally pulls the player's eyes from the board straight to the exact top tracker!
+            // =================================================================
+            var flyerGo = new GameObject("HudFlyerIcon", typeof(RectTransform), typeof(Image));
+            flyerGo.transform.SetParent(_worldHudCanvas.transform, false);
+            flyerGo.transform.position = launchWorldPos;
+            flyerGo.transform.SetAsLastSibling();
+            var flyerRt = flyerGo.GetComponent<RectTransform>();
+            flyerRt.sizeDelta = new Vector2(68f, 68f);
+
+            var flyerAura = new GameObject("Aura", typeof(RectTransform), typeof(Image));
+            flyerAura.transform.SetParent(flyerGo.transform, false);
+            var faRt = flyerAura.GetComponent<RectTransform>();
+            faRt.anchorMin = Vector2.zero;
+            faRt.anchorMax = Vector2.one;
+            faRt.offsetMin = new Vector2(-24f, -24f);
+            faRt.offsetMax = new Vector2(24f, 24f);
+            var faImg = flyerAura.GetComponent<Image>();
+            faImg.sprite = GetDiscSprite();
+            faImg.color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.55f);
+            faImg.raycastTarget = false;
+
+            var flyerImg = flyerGo.GetComponent<Image>();
+            flyerImg.sprite = iconSprite != null ? iconSprite : GetDiscSprite();
+            flyerImg.preserveAspect = true;
+            flyerImg.color = iconSprite != null ? Color.white : accentColor;
+            flyerImg.raycastTarget = false;
+
+            Vector3 arcMid = Vector3.Lerp(launchWorldPos, targetWorldPos, 0.5f) + new Vector3(targetWorldPos.x > 0 ? 0.6f : -0.6f, 0.45f, 0f);
+            float flyT = 0f;
+            const float flyDur = 0.36f;
+            while (flyT < flyDur)
+            {
+                flyT += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(flyT / flyDur);
+                float ease = u * u * (3f - 2f * u);
+                // Quadratic Bezier arc straight into the top-bar slot
+                Vector3 p1 = Vector3.Lerp(launchWorldPos, arcMid, ease);
+                Vector3 p2 = Vector3.Lerp(arcMid, targetWorldPos, ease);
+                flyerGo.transform.position = Vector3.Lerp(p1, p2, ease);
+                float sc = Mathf.Lerp(1.35f, 0.72f, ease);
+                flyerRt.localScale = Vector3.one * sc;
+                flyerRt.localEulerAngles = new Vector3(0f, 0f, Mathf.Lerp(0f, 360f, ease));
+                yield return null;
+            }
+            Destroy(flyerGo);
+
+            if (anchorRt == null || _worldHudCanvas == null) yield break;
+
+            // =================================================================
+            // PHASE 2: BIG IMPACT FLASH + SHOCKWAVE RING + DISSOLVING "-1" POP!
+            // =================================================================
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayAnimationSfx();
+            StartCoroutine(PopWorldIconRoutine(anchorRt, Vector3.one, 1.65f, 0.34f));
+
+            var fxRoot = new GameObject("HudConsumeBurstFx", typeof(RectTransform));
+            fxRoot.transform.SetParent(_worldHudCanvas.transform, false);
+            fxRoot.transform.position = targetWorldPos;
+            fxRoot.transform.SetAsLastSibling();
+
+            // 1. Bright Expanding Impact Shockwave Ring (3.2x!)
+            var ringGo = new GameObject("BurstRing", typeof(RectTransform), typeof(Image));
+            ringGo.transform.SetParent(fxRoot.transform, false);
+            var ringRt = ringGo.GetComponent<RectTransform>();
+            ringRt.sizeDelta = new Vector2(64f, 64f);
+            var ringImg = ringGo.GetComponent<Image>();
+            ringImg.sprite = GetRingSprite();
+            ringImg.color = accentColor;
+            ringImg.raycastTarget = false;
+
+            // 2. White-Gold Impact Core Flash
+            var flashGo = new GameObject("ImpactFlash", typeof(RectTransform), typeof(Image));
+            flashGo.transform.SetParent(fxRoot.transform, false);
+            var flRt = flashGo.GetComponent<RectTransform>();
+            flRt.sizeDelta = new Vector2(72f, 72f);
+            var flImg = flashGo.GetComponent<Image>();
+            flImg.sprite = GetDiscSprite();
+            flImg.color = new Color(1f, 0.98f, 0.80f, 0.92f);
+            flImg.raycastTarget = false;
+
+            // 3. Bold Floating "-1" / "CLEAR!" Pop Label
+            var lblGo = new GameObject("DeltaPop", typeof(RectTransform), typeof(TextMeshProUGUI));
+            lblGo.transform.SetParent(fxRoot.transform, false);
+            var lblRt = lblGo.GetComponent<RectTransform>();
+            lblRt.sizeDelta = new Vector2(130f, 40f);
+            lblRt.anchoredPosition = new Vector2(16f, -12f);
+            var lblTmp = lblGo.GetComponent<TextMeshProUGUI>();
+            if (font != null) lblTmp.font = font;
+            lblTmp.text = deltaLabel;
+            lblTmp.fontSize = isDepleted ? 24f : 30f;
+            lblTmp.fontStyle = FontStyles.Bold;
+            lblTmp.alignment = TextAlignmentOptions.Center;
+            lblTmp.color = accentColor;
+            lblTmp.outlineWidth = 0.24f;
+            lblTmp.outlineColor = new Color32(24, 10, 2, 255);
+            lblTmp.raycastTarget = false;
+
+            float elapsed = 0f;
+            float dur = isDepleted ? 0.95f : 0.72f;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(elapsed / dur);
+                float easeOut = 1f - Mathf.Pow(1f - u, 3f);
+
+                // Shockwave expands wide & bright
+                float ringU = Mathf.Clamp01(elapsed / 0.48f);
+                float ringScale = Mathf.Lerp(0.5f, isDepleted ? 3.4f : 2.8f, 1f - Mathf.Pow(1f - ringU, 2f));
+                ringRt.localScale = Vector3.one * ringScale;
+                ringImg.color = new Color(accentColor.r, accentColor.g, accentColor.b, (1f - ringU) * 0.95f);
+
+                // Quick white-gold flash burst on impact (0.24s)
+                float flU = Mathf.Clamp01(elapsed / 0.24f);
+                flRt.localScale = Vector3.one * Mathf.Lerp(0.7f, 1.8f, flU);
+                flImg.color = new Color(1f, 0.98f, 0.80f, (1f - flU) * 0.88f);
+
+                // Bold "-1" drops cleanly below the top bar so it's 100% readable & unclipped
+                lblRt.anchoredPosition = new Vector2(16f, Mathf.Lerp(-12f, -76f, easeOut));
+                float lScale = 1f + Mathf.Sin(Mathf.Clamp01(u * 2.4f) * Mathf.PI) * 0.38f;
+                lblRt.localScale = Vector3.one * lScale;
+                float lAlpha = u < 0.50f ? 1f : Mathf.Lerp(1f, 0f, (u - 0.50f) / 0.50f);
+                lblTmp.color = new Color(accentColor.r, accentColor.g, accentColor.b, lAlpha);
+
+                yield return null;
+            }
+
+            if (fxRoot != null) Destroy(fxRoot);
         }
 
         private IEnumerator PopWorldIconRoutine(Transform iconTr, Vector3 baseScale, float peakMult, float duration)
@@ -2134,6 +3407,13 @@ namespace CleverVsSmart.Presentation.UI
         private void UpdateActiveBonusBanner(bool triggerBounce = false)
         {
             if (_activeBonusBanner == null) return;
+
+            // In custom Jungle HUD, the shield Moves pill + animated center-board toast replace this old strip!
+            if (_usingCustomJungleHUD)
+            {
+                if (_activeBonusBanner.activeSelf) _activeBonusBanner.SetActive(false);
+                return;
+            }
 
             var turn = GameManager.Instance?.TurnService;
             if (turn == null || !_isBonusStreakActive || !turn.IsTurnActive || turn.RemainingMoves <= 0)

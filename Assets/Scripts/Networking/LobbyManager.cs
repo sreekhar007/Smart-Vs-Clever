@@ -33,7 +33,7 @@ namespace CleverVsSmart.Networking
         private float _heartbeatTimer;
         private bool _isHeartbeatInFlight = false;
 
-        private const float LobbyPollInterval = 1.5f;
+        private const float LobbyPollInterval = 1.8f;
         private float _pollTimer;
         private bool _isPollingForOpponent = false;
         private bool _isPollInFlight = false;
@@ -206,7 +206,9 @@ namespace CleverVsSmart.Networking
                     Data = new Dictionary<string, DataObject>
                     {
                         { "RelayCode", new DataObject(DataObject.VisibilityOptions.Member, relayJoinCode) },
-                        { "MatchDurationSeconds", new DataObject(DataObject.VisibilityOptions.Member, matchDurationSeconds.ToString()) }
+                        { "MatchDurationSeconds", new DataObject(DataObject.VisibilityOptions.Member, matchDurationSeconds.ToString()) },
+                        { "MatchMode", new DataObject(DataObject.VisibilityOptions.Public, isPrivate ? "Private" : "QuickMatch", DataObject.IndexOptions.S1) },
+                        { "CreatedAtUtc", new DataObject(DataObject.VisibilityOptions.Public, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString()) }
                     }
                 };
 
@@ -373,28 +375,76 @@ namespace CleverVsSmart.Networking
         {
             try
             {
-                var joined = await LobbyService.Instance.QuickJoinLobbyAsync();
-                if (mySession != _quickMatchSessionId)
+                // Query the newest live, unlocked public QuickMatch lobbies first (avoids dead/stale ghost lobbies!)
+                var queryOpts = new QueryLobbiesOptions
                 {
-                    await SafeRemoveSelfFromLobbyAsync(joined.Id);
-                    return false;
-                }
+                    Count = 10,
+                    Filters = new List<QueryFilter>
+                    {
+                        new QueryFilter(QueryFilter.FieldOptions.AvailableSlots, "0", QueryFilter.OpOptions.GT),
+                        new QueryFilter(QueryFilter.FieldOptions.IsLocked, "0", QueryFilter.OpOptions.EQ)
+                    },
+                    Order = new List<QueryOrder>
+                    {
+                        new QueryOrder(asc: false, field: QueryOrder.FieldOptions.Created)
+                    }
+                };
 
-                return await ConnectToJoinedLobbyAsync(joined, mySession);
+                var queryRes = await LobbyService.Instance.QueryLobbiesAsync(queryOpts);
+                if (mySession != _quickMatchSessionId) return false;
+
+                long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                if (queryRes?.Results != null && queryRes.Results.Count > 0)
+                {
+                    foreach (var candidate in queryRes.Results)
+                    {
+                        if (mySession != _quickMatchSessionId) return false;
+                        if (candidate == null || candidate.IsLocked || candidate.AvailableSlots <= 0) continue;
+
+                        // Skip stale/ghost lobbies older than 30 seconds (e.g. from a crashed app)
+                        if (candidate.Data != null &&
+                            candidate.Data.TryGetValue("CreatedAtUtc", out var tsObj) &&
+                            long.TryParse(tsObj.Value, out long createdUtc) &&
+                            (nowUtc - createdUtc) > 30)
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            var joined = await LobbyService.Instance.JoinLobbyByIdAsync(candidate.Id);
+                            if (mySession != _quickMatchSessionId)
+                            {
+                                await SafeRemoveSelfFromLobbyAsync(joined.Id);
+                                return false;
+                            }
+
+                            if (await ConnectToJoinedLobbyAsync(joined, mySession))
+                            {
+                                return true;
+                            }
+                        }
+                        catch (Exception joinEx)
+                        {
+                            Debug.Log($"[LobbyManager] Skipped candidate lobby {candidate.Id}: {joinEx.Message}");
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {
-                Debug.Log($"[LobbyManager] QuickJoin found no open lobbies yet ({ex.Message}).");
-                return false;
+                Debug.Log($"[LobbyManager] QueryLobbies fallback note ({ex.Message}).");
             }
+
+            return false;
         }
 
         private async Task SimultaneousHostMergeLoopAsync(int mySession)
         {
-            // Check twice while waiting (at ~1.6s and ~3.6s after hosting)
-            for (int attempt = 0; attempt < 2; attempt++)
+            // Continuously check every 2.0s throughout the live search window (rate-limit safe for UGS Lobby!)
+            for (int attempt = 0; attempt < 5; attempt++)
             {
-                await Task.Delay(1600);
+                await Task.Delay(2000);
                 if (mySession != _quickMatchSessionId) return;
                 if (CurrentLobby == null || !IsLobbyHost) return;
                 if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected) return;
@@ -407,14 +457,21 @@ namespace CleverVsSmart.Networking
                         Count = 10,
                         Filters = new List<QueryFilter>
                         {
-                            new QueryFilter(QueryFilter.FieldOptions.AvailableSlots, "0", QueryFilter.OpOptions.GT)
+                            new QueryFilter(QueryFilter.FieldOptions.AvailableSlots, "0", QueryFilter.OpOptions.GT),
+                            new QueryFilter(QueryFilter.FieldOptions.IsLocked, "0", QueryFilter.OpOptions.EQ)
+                        },
+                        Order = new List<QueryOrder>
+                        {
+                            new QueryOrder(asc: false, field: QueryOrder.FieldOptions.Created)
                         }
                     };
                     var response = await LobbyService.Instance.QueryLobbiesAsync(queryOpts);
                     if (mySession != _quickMatchSessionId || CurrentLobby == null) return;
                     if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsConnected) return;
+                    if (CurrentLobby.Players != null && CurrentLobby.Players.Count >= 2) return;
 
                     string myLobbyId = CurrentLobby.Id;
+                    long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                     Lobby bestTarget = null;
 
                     if (response?.Results != null)
@@ -423,6 +480,15 @@ namespace CleverVsSmart.Networking
                         {
                             if (candidate == null || candidate.Id == myLobbyId || candidate.IsLocked || candidate.AvailableSlots <= 0)
                                 continue;
+
+                            // Skip stale/ghost lobbies older than 30s
+                            if (candidate.Data != null &&
+                                candidate.Data.TryGetValue("CreatedAtUtc", out var tsObj) &&
+                                long.TryParse(tsObj.Value, out long createdUtc) &&
+                                (nowUtc - createdUtc) > 30)
+                            {
+                                continue;
+                            }
 
                             // Deterministic tie-breaker: only merge INTO a lobby whose ID is smaller than ours
                             // (guarantees the smaller-ID Host stays put while the larger-ID Host joins it!)
@@ -457,8 +523,8 @@ namespace CleverVsSmart.Networking
                             return;
                         }
 
-                        await ConnectToJoinedLobbyAsync(joined, mySession);
-                        return;
+                        bool connected = await ConnectToJoinedLobbyAsync(joined, mySession);
+                        if (connected) return;
                     }
                 }
                 catch (Exception ex)
@@ -470,29 +536,39 @@ namespace CleverVsSmart.Networking
 
         private async Task<bool> ConnectToJoinedLobbyAsync(Lobby joined, int mySession)
         {
-            CurrentLobby = joined;
-            Debug.Log($"[LobbyManager] Found match! Joined: {CurrentLobby.Name}");
+            if (joined == null) return false;
+            Debug.Log($"[LobbyManager] Found match! Joined: {joined.Name}");
 
-            if (CurrentLobby.Data != null && CurrentLobby.Data.ContainsKey("RelayCode"))
+            if (joined.Data != null && joined.Data.ContainsKey("RelayCode"))
             {
-                string relayCode = CurrentLobby.Data["RelayCode"].Value;
+                string relayCode = joined.Data["RelayCode"].Value;
                 OnLobbyStatus?.Invoke("Connecting to opponent...");
                 bool success = await ConnectionManager.Instance.StartClientWithRelay(relayCode);
                 if (mySession != _quickMatchSessionId)
                 {
                     ConnectionManager.Instance?.Disconnect();
-                    LeaveOrDeleteLobby();
+                    await SafeRemoveSelfFromLobbyAsync(joined.Id);
+                    CurrentLobby = null;
                     return false;
                 }
                 if (success)
                 {
+                    CurrentLobby = joined;
                     CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                     OnLobbyJoined?.Invoke(CurrentLobby);
+                    return true;
                 }
-                return success;
+
+                // Relay connection failed (stale/dead host) -> clean up immediately so we NEVER get stuck on a dead lobby!
+                Debug.LogWarning($"[LobbyManager] Relay join failed for lobby {joined.Id}. Leaving stale lobby...");
+                await SafeRemoveSelfFromLobbyAsync(joined.Id);
+                CurrentLobby = null;
+                return false;
             }
 
-            Debug.LogWarning("[LobbyManager] Joined lobby missing RelayCode.");
+            Debug.LogWarning("[LobbyManager] Joined lobby missing RelayCode. Leaving...");
+            await SafeRemoveSelfFromLobbyAsync(joined.Id);
+            CurrentLobby = null;
             return false;
         }
 

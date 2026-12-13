@@ -353,8 +353,8 @@ namespace CleverVsSmart.Presentation.UI
             rect.anchorMin = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
             rect.anchorMax = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(210, 210);
-            rect.anchoredPosition = isSmart ? new Vector2(250, -210) : new Vector2(-250, -210);
+            rect.sizeDelta = new Vector2(168, 168);
+            rect.anchoredPosition = isSmart ? new Vector2(215, -138) : new Vector2(-215, -138);
 
             stickerImg = go.GetComponent<Image>();
             stickerImg.preserveAspect = true;

@@ -853,7 +853,7 @@ namespace CleverVsSmart.Presentation.UI
             }
             if (_matchmakingOpponentText != null)
             {
-                _matchmakingOpponentText.text = $"Opponent: <b>{opponentName}</b> {flag}  |  Lv.{level}  |  <color=#147A32>{pingMs}ms</color>";
+                _matchmakingOpponentText.text = $"Opponent: <b>{opponentName}</b> {flag}  |  <color=#147A32>{pingMs}ms</color>";
             }
         }
 
@@ -873,6 +873,12 @@ namespace CleverVsSmart.Presentation.UI
         public void ShowToast(string message)
         {
             if (string.IsNullOrEmpty(message) || _toastBannerGo == null || _toastText == null) return;
+            // Never flash "Disconnected." toast while Random Matchmaking overlay is actively launching a match!
+            if (_matchmakingOverlayGo != null && _matchmakingOverlayGo.activeSelf &&
+                message.IndexOf("Disconnected", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return;
+            }
 
             if (_toastCoroutine != null) StopCoroutine(_toastCoroutine);
             _toastCoroutine = StartCoroutine(ToastRoutine(message));

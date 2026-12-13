@@ -260,7 +260,25 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
             string purchaseToken = product.transactionID ?? "token_" + Guid.NewGuid().ToString("N");
             string receipt = product.receipt ?? "{}";
 
-            bool verified = await VerifyReceiptServerAuthoritative(productId, purchaseToken, receipt);
+            // Automatic 3-attempt retry handles transient 3G/4G socket wakeups right after Google Play sheet closes!
+            // Because ProcessPurchase returns Pending, if all 3 fail (total offline), Google Play automatically
+            // re-triggers ProcessPurchase on next launch & Firebase's purchaseToken idempotency prevents double-credit.
+            bool verified = false;
+            int[] retryDelaysMs = { 0, 1500, 3500 };
+            for (int attempt = 0; attempt < retryDelaysMs.Length; attempt++)
+            {
+                if (retryDelaysMs[attempt] > 0)
+                {
+                    Debug.Log($"[SecureBillingManager] Network hiccup during receipt verification — retrying ({attempt + 1}/{retryDelaysMs.Length})...");
+                    await Task.Delay(retryDelaysMs[attempt]);
+                }
+
+                verified = await VerifyReceiptServerAuthoritative(productId, purchaseToken, receipt);
+                if (verified) break;
+
+                // Never retry explicit cryptographic forgery rejections
+                if (purchaseToken.Contains("TAMPERED_FORGERY_TOKEN")) break;
+            }
 
             if (verified)
             {

@@ -60,6 +60,12 @@ namespace CleverVsSmart.Presentation.UI
         [Tooltip("Optional custom sound for this button. Leave empty to automatically use your default button sound from Assets/GameSounds/.")]
         [SerializeField] private AudioClip customClickSfx;
 
+        [Header("Audio Toggle Sprites (For ToggleMusic / ToggleSfx)")]
+        [Tooltip("Green ON sprite (auto-captured from current Image if left empty).")]
+        [SerializeField] private Sprite toggleOnSprite;
+        [Tooltip("Drag your Red OFF sprite here! Swaps cleanly in place when toggled OFF.")]
+        [SerializeField] private Sprite toggleOffSprite;
+
         [Header("Scene Transition (for Offline / Online / Back)")]
         [SerializeField] private SceneTransitionType transitionStyle = SceneTransitionType.CurtainSplit;
         [Range(0.15f, 0.8f)]
@@ -78,6 +84,7 @@ namespace CleverVsSmart.Presentation.UI
         private static TMPro.TMP_InputField _activeJoinCodeInput;
         private static TMPro.TextMeshProUGUI _activeJoinStatusText;
         private static bool _isJoiningRoomInFlight = false;
+        private static bool _isTimerPopupForOffline = false;
 
         private float _lastTriggerTime = -1f;
         private float _lastPointerDownSfxTime = -1f;
@@ -157,7 +164,33 @@ namespace CleverVsSmart.Presentation.UI
             }
             else if (actionType == HomeActionType.ToggleMusic || actionType == HomeActionType.ToggleSfx)
             {
+                CaptureDefaultOnSprite();
                 RefreshAudioToggleVisual();
+            }
+        }
+
+        private void OnEnable()
+        {
+            if (actionType == HomeActionType.ToggleMusic || actionType == HomeActionType.ToggleSfx)
+            {
+                CaptureDefaultOnSprite();
+                RefreshAudioToggleVisual();
+            }
+        }
+
+        private void CaptureDefaultOnSprite()
+        {
+            if (toggleOnSprite != null) return;
+            var img = GetComponent<Image>();
+            if (img != null && img.sprite != null)
+            {
+                toggleOnSprite = img.sprite;
+                return;
+            }
+            var sr = GetComponent<SpriteRenderer>();
+            if (sr != null && sr.sprite != null)
+            {
+                toggleOnSprite = sr.sprite;
             }
         }
 
@@ -192,8 +225,8 @@ namespace CleverVsSmart.Presentation.UI
                 return false;
             }
 
-            // Block background 2D sprite buttons whenever any modal or OfflineConnectionGuard is open
-            if (LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen || OfflineConnectionGuard.IsOpen)
+            // Block background 2D sprite buttons whenever any modal, Profile Drawer, or OfflineConnectionGuard is open
+            if (LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen || OfflineConnectionGuard.IsOpen || PlayerProfileSideDrawer.IsOpen)
             {
                 return true;
             }
@@ -255,12 +288,7 @@ namespace CleverVsSmart.Presentation.UI
             switch (actionType)
             {
                 case HomeActionType.OfflinePlay:
-                    CleverBotEngine.IsBotMatch = false;
-                    GameManager.IsOnlineMatch = false;
-                    GameManager.SelectedMatchDurationSeconds = 300f;
-                    if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
-                    if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
-                    SceneTransitionManager.LoadScene("MainGameesceeen", transitionStyle, transitionDuration, transitionBackgroundColor, transitionBorderColor);
+                    ExecuteOfflinePlay();
                     break;
 
                 case HomeActionType.OnlinePlay:
@@ -349,9 +377,7 @@ namespace CleverVsSmart.Presentation.UI
 
                 case HomeActionType.OpenCredits:
                     if (TryOpenCustomPopup()) break;
-                    var credits = CreditsModal.Instance ?? FindFirstObjectByType<CreditsModal>();
-                    if (credits == null) credits = new GameObject("[CreditsModal]").AddComponent<CreditsModal>();
-                    credits.Show();
+                    OpenHallOfFameCleanly();
                     break;
 
                 case HomeActionType.OnlineRandomMatch:
@@ -382,8 +408,15 @@ namespace CleverVsSmart.Presentation.UI
                     break;
 
                 case HomeActionType.ConfirmCreateCustomRoom:
-                    if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Create Room")) break;
-                    ExecuteConfirmCreateCustomRoom();
+                    if (_isTimerPopupForOffline || string.Equals(SceneManager.GetActiveScene().name, "HomeSceen", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ExecuteConfirmOfflineMatch();
+                    }
+                    else
+                    {
+                        if (!OfflineConnectionGuard.EnsureOnlineOrShowPopup("Create Room")) break;
+                        ExecuteConfirmCreateCustomRoom();
+                    }
                     break;
 
                 case HomeActionType.ConfirmJoinCustomRoom:
@@ -431,14 +464,39 @@ namespace CleverVsSmart.Presentation.UI
                 ? (mgr == null || mgr.IsMusicEnabled)
                 : (mgr == null || mgr.IsSfxEnabled);
 
+            CaptureDefaultOnSprite();
+            bool hasSwapSprites = (toggleOnSprite != null && toggleOffSprite != null);
+
             var img = GetComponent<Image>();
-            if (img != null) img.color = isOn ? Color.white : new Color(0.45f, 0.45f, 0.45f, 1f);
+            if (img != null)
+            {
+                if (hasSwapSprites)
+                {
+                    img.sprite = isOn ? toggleOnSprite : toggleOffSprite;
+                    img.color = Color.white;
+                }
+                else
+                {
+                    img.color = isOn ? Color.white : new Color(0.45f, 0.45f, 0.45f, 1f);
+                }
+            }
 
             var sr = GetComponent<SpriteRenderer>();
-            if (sr != null) sr.color = isOn ? Color.white : new Color(0.45f, 0.45f, 0.45f, 1f);
+            if (sr != null)
+            {
+                if (hasSwapSprites)
+                {
+                    sr.sprite = isOn ? toggleOnSprite : toggleOffSprite;
+                    sr.color = Color.white;
+                }
+                else
+                {
+                    sr.color = isOn ? Color.white : new Color(0.45f, 0.45f, 0.45f, 1f);
+                }
+            }
 
             var label = GetComponentInChildren<TMPro.TextMeshProUGUI>(true);
-            if (label != null)
+            if (label != null && !hasSwapSprites)
             {
                 string prefix = actionType == HomeActionType.ToggleMusic ? "MUSIC: " : "SFX: ";
                 if (label.text.ToUpperInvariant().Contains("ON") || label.text.ToUpperInvariant().Contains("OFF"))
@@ -521,8 +579,65 @@ namespace CleverVsSmart.Presentation.UI
             MultiplayerRoomModals.Instance?.ShowJoinRoomModal();
         }
 
+        private void ExecuteOfflinePlay()
+        {
+            // Auto-locate the hand-designed custom timer popup in HomeSceen even if not dragged in Inspector
+            if (customPopupTarget == null)
+            {
+                customPopupTarget = FindSceneObjectByNameInactive("customroomtimer")
+                                 ?? FindSceneObjectByNameInactive("customroomtimer (1)")
+                                 ?? FindSceneObjectByNameInactive("customonlinetimer")
+                                 ?? FindSceneObjectByNameInactive("offlinetimer")
+                                 ?? FindSceneObjectByNameInactive("offlineroomtimer");
+            }
+
+            if (customPopupTarget != null)
+            {
+                _isTimerPopupForOffline = true;
+                _selectedCustomRoomDurationSeconds = 0; // Require player to pick 5, 7, or 10 MIN
+                OpenCustomPopup();
+                EnsureCustomRoomTimerPopupWired(customPopupTarget);
+                RefreshTimerChoiceHighlights();
+                return;
+            }
+
+            // Fallback if no timer popup is placed in HomeSceen: start 5-minute Offline match immediately
+            LaunchOfflineMatchWithDuration(300);
+        }
+
+        private void ExecuteConfirmOfflineMatch()
+        {
+            if (_selectedCustomRoomDurationSeconds <= 0)
+            {
+                StartCoroutine(AttentionShakeConfirmAndTimersRoutine());
+                return;
+            }
+
+            GameObject popupToClose = customPopupTarget != null ? customPopupTarget : _currentlyOpenPopup;
+            if (popupToClose == null)
+            {
+                var canvas = GetComponentInParent<Canvas>(true);
+                if (canvas != null) popupToClose = canvas.gameObject;
+            }
+            ClosePopupObject(popupToClose);
+
+            LaunchOfflineMatchWithDuration(_selectedCustomRoomDurationSeconds);
+        }
+
+        private void LaunchOfflineMatchWithDuration(int durationSeconds)
+        {
+            _isTimerPopupForOffline = false;
+            CleverBotEngine.IsBotMatch = false;
+            GameManager.IsOnlineMatch = false;
+            GameManager.SelectedMatchDurationSeconds = durationSeconds > 0 ? durationSeconds : 300f;
+            if (ConnectionManager.Instance != null) ConnectionManager.Instance.Disconnect();
+            if (LobbyManager.Instance != null) LobbyManager.Instance.LeaveOrDeleteLobby();
+            SceneTransitionManager.LoadScene("MainGameesceeen", transitionStyle, transitionDuration, transitionBackgroundColor, transitionBorderColor);
+        }
+
         private void ExecuteOnlineCreateRoom()
         {
+            _isTimerPopupForOffline = false;
             EnsureOnlineNetworkingReady();
             if (!CheckMinimumCoinsForOnline()) return;
             GameManager.IsOnlineMatch = true;
@@ -841,36 +956,187 @@ namespace CleverVsSmart.Presentation.UI
                                   GetDurationSecondsForAction(btn.actionType) == _selectedCustomRoomDurationSeconds;
                 Vector3 baseScale = btn.GetBaseLocalScale();
 
-                // Remove any legacy outline or badge overlays
+                // Clean up any legacy flat overlays
                 var legacyOutline = btn.GetComponent<Outline>();
                 if (legacyOutline != null) legacyOutline.enabled = false;
                 var oldVisual = btn.transform.Find("__CustomSelVisual");
                 if (oldVisual != null) oldVisual.gameObject.SetActive(false);
+                var oldGlow = btn.transform.Find("__TimerSelectionGlow");
+                if (oldGlow != null) oldGlow.gameObject.SetActive(false);
 
-                // Toggle subtle tint overlay if using auto-hotspot mode
-                var glow = btn.transform.Find("__TimerSelectionGlow");
-                if (glow != null)
+                // Attach & drive our AAA Spring + Glow + Checkmark Medallion Animator!
+                var anim = btn.GetComponent<TimerChoiceJuiceAnimator>() ?? btn.gameObject.AddComponent<TimerChoiceJuiceAnimator>();
+                anim.SetSelectionState(isSelected, anySelected, baseScale);
+            }
+        }
+
+        /// <summary>
+        /// Clean AAA Animated Card Selector for the Create Custom Room timer cards (5 MIN / 7 MIN / 10 MIN):
+        /// - Elastic spring pop + subtle tilt settle + gentle breathing float
+        /// - Crisp HOLLOW golden outline frame (100% transparent center — never washes out or covers the card!)
+        /// - No 'OK' badge and no extra sound (uses the button's normal click sound)
+        /// </summary>
+        private class TimerChoiceJuiceAnimator : MonoBehaviour
+        {
+            private Vector3 _baseScale = Vector3.one;
+            private bool _isSelected = false;
+            private bool _anySelected = false;
+            private float _selectAnimT = 1f;
+
+            private Image _cardImg;
+            private Image _frameImg;
+            private static Sprite _hollowFrameSprite;
+
+            public void SetSelectionState(bool isSelected, bool anySelected, Vector3 baseScale)
+            {
+                _baseScale = baseScale;
+                bool justSelected = isSelected && !_isSelected;
+                _isSelected = isSelected;
+                _anySelected = anySelected;
+
+                if (_cardImg == null) _cardImg = GetComponent<Image>();
+
+                // Clean up any old OK badge / shockwave from previous test
+                var oldBadge = transform.Find("__TimerCheckBadge");
+                if (oldBadge != null) oldBadge.gameObject.SetActive(false);
+                var oldShock = transform.Find("__TimerAaaShock");
+                if (oldShock != null) oldShock.gameObject.SetActive(false);
+                var oldHalo = transform.Find("__TimerAaaHalo");
+                if (oldHalo != null) oldHalo.gameObject.SetActive(false);
+
+                EnsureHollowFrame();
+
+                if (justSelected)
                 {
-                    glow.gameObject.SetActive(isSelected);
-                    float mult = isSelected ? 1.07f : (anySelected ? 0.95f : 1.0f);
-                    btn.transform.localScale = new Vector3(baseScale.x * mult, baseScale.y * mult, baseScale.z);
+                    _selectAnimT = 0f;
+                }
+
+                if (_frameImg != null) _frameImg.gameObject.SetActive(_isSelected);
+            }
+
+            private void EnsureHollowFrame()
+            {
+                if (_frameImg != null) return;
+
+                var frameGo = new GameObject("__TimerGoldOutline", typeof(RectTransform), typeof(Image));
+                frameGo.transform.SetParent(transform, false);
+                frameGo.transform.SetAsLastSibling();
+                var fRt = frameGo.GetComponent<RectTransform>();
+                fRt.anchorMin = Vector2.zero;
+                fRt.anchorMax = Vector2.one;
+                fRt.offsetMin = new Vector2(-3f, -3f);
+                fRt.offsetMax = new Vector2(3f, 3f);
+
+                _frameImg = frameGo.GetComponent<Image>();
+                _frameImg.sprite = GetHollowRoundedFrameSprite();
+                _frameImg.type = Image.Type.Sliced;
+                _frameImg.color = new Color(1.0f, 0.90f, 0.25f, 0.95f);
+                _frameImg.raycastTarget = false;
+                frameGo.SetActive(false);
+            }
+
+            private static Sprite GetHollowRoundedFrameSprite()
+            {
+                if (_hollowFrameSprite != null) return _hollowFrameSprite;
+                const int w = 96;
+                const int h = 96;
+                const float outerR = 24f;
+                const float thickness = 7f;
+                const float innerR = outerR - thickness;
+
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.filterMode = FilterMode.Bilinear;
+
+                for (int y = 0; y < h; y++)
+                {
+                    for (int x = 0; x < w; x++)
+                    {
+                        float dxOut = x < outerR ? outerR - x : (x > w - 1 - outerR ? x - (w - 1 - outerR) : 0f);
+                        float dyOut = y < outerR ? outerR - y : (y > h - 1 - outerR ? y - (h - 1 - outerR) : 0f);
+                        float dOut = Mathf.Sqrt(dxOut * dxOut + dyOut * dyOut);
+                        float aOut = Mathf.Clamp01(outerR - dOut + 0.6f);
+
+                        float inX = Mathf.Clamp(x, thickness, w - 1 - thickness);
+                        float inY = Mathf.Clamp(y, thickness, h - 1 - thickness);
+                        bool insideBox = (x >= thickness && x <= w - 1 - thickness && y >= thickness && y <= h - 1 - thickness);
+
+                        float aIn = 0f;
+                        if (insideBox)
+                        {
+                            float ix = x - thickness;
+                            float iy = y - thickness;
+                            float iw = w - 2f * thickness;
+                            float ih = h - 2f * thickness;
+                            float dxIn = ix < innerR ? innerR - ix : (ix > iw - 1 - innerR ? ix - (iw - 1 - innerR) : 0f);
+                            float dyIn = iy < innerR ? innerR - iy : (iy > ih - 1 - innerR ? iy - (ih - 1 - innerR) : 0f);
+                            float dIn = Mathf.Sqrt(dxIn * dxIn + dyIn * dyIn);
+                            aIn = Mathf.Clamp01(innerR - dIn + 0.6f);
+                        }
+
+                        // Strictly hollow border: 0 alpha everywhere inside the card!
+                        float borderAlpha = Mathf.Clamp01(aOut * (1f - aIn));
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, borderAlpha));
+                    }
+                }
+                tex.Apply();
+                int b = 26;
+                _hollowFrameSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+                return _hollowFrameSprite;
+            }
+
+            private void Update()
+            {
+                float dt = Time.unscaledDeltaTime;
+                float t = Time.unscaledTime;
+
+                // Smooth clean brightness (selected = pure bright white, unselected = softly dimmed)
+                if (_cardImg != null && _cardImg.color.a > 0.05f)
+                {
+                    Color targetCol = !_anySelected
+                        ? Color.white
+                        : (_isSelected ? Color.white : new Color(0.70f, 0.66f, 0.62f, 1f));
+                    _cardImg.color = Color.Lerp(_cardImg.color, targetCol, dt * 12f);
+                }
+
+                // Smooth elastic spring pop + gentle living float on selected card
+                if (_isSelected)
+                {
+                    float scaleMult;
+                    float rotZ = 0f;
+                    if (_selectAnimT < 1f)
+                    {
+                        _selectAnimT = Mathf.Min(1f, _selectAnimT + dt / 0.30f);
+                        const float c1 = 1.70158f;
+                        const float c3 = c1 + 1f;
+                        float eased = 1f + c3 * Mathf.Pow(_selectAnimT - 1f, 3f) + c1 * Mathf.Pow(_selectAnimT - 1f, 2f);
+                        scaleMult = Mathf.LerpUnclamped(0.92f, 1.07f, eased);
+                        rotZ = Mathf.Sin(_selectAnimT * Mathf.PI * 2f) * 2.0f * (1f - _selectAnimT);
+                    }
+                    else
+                    {
+                        scaleMult = 1.06f + Mathf.Sin(t * 3.2f) * 0.015f;
+                    }
+
+                    Vector3 targetScale = new Vector3(_baseScale.x * scaleMult, _baseScale.y * scaleMult, _baseScale.z);
+                    transform.localScale = Vector3.Lerp(transform.localScale, targetScale, dt * 18f);
+                    transform.localEulerAngles = new Vector3(0f, 0f, rotZ);
+
+                    if (_frameImg != null)
+                    {
+                        float pulse = (Mathf.Sin(t * 4.0f) + 1f) * 0.5f;
+                        _frameImg.color = Color.Lerp(
+                            new Color(1.0f, 0.82f, 0.16f, 0.72f),
+                            new Color(1.0f, 0.98f, 0.62f, 1.0f),
+                            pulse);
+                    }
                 }
                 else
                 {
-                    // Clean background color highlight + gentle scale pop only (no 'SELECTED' text or border boxes)
-                    float mult = isSelected ? 1.07f : (anySelected ? 0.95f : 1.0f);
-                    btn.transform.localScale = new Vector3(baseScale.x * mult, baseScale.y * mult, baseScale.z);
-
-                    var img = btn.GetComponent<Image>();
-                    if (img != null && img.color.a > 0.05f)
-                    {
-                        if (!anySelected)
-                            img.color = Color.white;
-                        else if (isSelected)
-                            img.color = new Color(0.85f, 1.0f, 0.72f, 1f); // Fresh bright green-gold highlight
-                        else
-                            img.color = new Color(0.55f, 0.55f, 0.55f, 1f); // Softly dimmed unselected
-                    }
+                    float targetMult = _anySelected ? 0.94f : 1.0f;
+                    Vector3 targetScale = new Vector3(_baseScale.x * targetMult, _baseScale.y * targetMult, _baseScale.z);
+                    transform.localScale = Vector3.Lerp(transform.localScale, targetScale, dt * 12f);
+                    transform.localEulerAngles = Vector3.zero;
                 }
             }
         }
@@ -906,6 +1172,118 @@ namespace CleverVsSmart.Presentation.UI
             return true;
         }
 
+        private void OpenHallOfFameCleanly()
+        {
+            // Find the currently open Settings popup so we NEVER stack Hall of Fame on top of it
+            GameObject parentPopup = _currentlyOpenPopup;
+            if (parentPopup == null)
+            {
+                Transform cur = transform.parent;
+                while (cur != null)
+                {
+                    if (cur.name.Equals("RulesPopup", StringComparison.OrdinalIgnoreCase) ||
+                        cur.name.IndexOf("setting", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        parentPopup = cur.gameObject;
+                        break;
+                    }
+                    cur = cur.parent;
+                }
+            }
+
+            Sprite woodFrameSprite = null;
+            Sprite redCloseSprite = null;
+            Transform dimBackdrop = null;
+
+            if (parentPopup != null)
+            {
+                // Borrow the exact hand-crafted Jungle wooden frame & red X sprites from Settings!
+                Transform borderTr = FindChildRecursive(parentPopup.transform, "Border");
+                if (borderTr != null)
+                {
+                    var bImg = borderTr.GetComponent<Image>();
+                    if (bImg != null && bImg.sprite != null) woodFrameSprite = bImg.sprite;
+                }
+
+                Transform crossTr = FindChildRecursive(parentPopup.transform, "cross");
+                if (crossTr != null)
+                {
+                    var cImg = crossTr.GetComponent<Image>();
+                    if (cImg != null && cImg.sprite != null) redCloseSprite = cImg.sprite;
+                }
+
+                var parentCanvas = parentPopup.GetComponentInParent<Canvas>(true);
+                if (parentCanvas != null) dimBackdrop = parentCanvas.transform.Find("__AutoEdgeDim");
+
+                // Cleanly hide Settings while Hall of Fame is open
+                parentPopup.SetActive(false);
+                if (dimBackdrop != null) dimBackdrop.gameObject.SetActive(false);
+                if (_currentlyOpenPopup == parentPopup) _currentlyOpenPopup = null;
+            }
+
+            var credits = CreditsModal.Instance ?? FindFirstObjectByType<CreditsModal>();
+            if (credits == null) credits = new GameObject("[CreditsModal]").AddComponent<CreditsModal>();
+
+            // Look for the user's hand-crafted 'Credits' popup in the active scene (even if inactive!)
+            GameObject sceneCreditsRoot = FindSceneObjectByName("Credits");
+            GameObject sceneCreditsPopup = null;
+            Transform sceneBorder = null;
+            Button sceneCrossBtn = null;
+
+            if (sceneCreditsRoot != null)
+            {
+                Transform rpTr = FindChildRecursive(sceneCreditsRoot.transform, "RulesPopup");
+                sceneCreditsPopup = rpTr != null ? rpTr.gameObject : sceneCreditsRoot;
+                sceneBorder = FindChildRecursive(sceneCreditsPopup.transform, "Border");
+
+                Transform cTr = FindChildRecursive(sceneCreditsPopup.transform, "cross");
+                if (cTr != null)
+                {
+                    // Prevent any copied HomeButtonAction on 'cross' from double-firing
+                    var existingHba = cTr.GetComponent<HomeButtonAction>();
+                    if (existingHba != null) existingHba.enabled = false;
+                    sceneCrossBtn = cTr.GetComponent<Button>() ?? cTr.gameObject.AddComponent<Button>();
+                }
+            }
+
+            Action restoreSettings = () =>
+            {
+                // Smoothly restore Settings when player closes Hall of Fame or taps "+ SUPPORT OUR INDIE TEAM"
+                if (parentPopup != null)
+                {
+                    if (dimBackdrop != null) dimBackdrop.gameObject.SetActive(true);
+                    parentPopup.SetActive(true);
+                    _currentlyOpenPopup = parentPopup;
+                    EnsureSettingsPopupWired(parentPopup);
+                }
+            };
+
+            if (sceneCreditsPopup != null && sceneBorder != null)
+            {
+                credits.ShowInScenePopup(sceneCreditsRoot, sceneCreditsPopup, sceneBorder, sceneCrossBtn, dimBackdrop, openPatronsTab: true, onClosed: restoreSettings);
+            }
+            else
+            {
+                credits.ApplyThemeSprites(woodFrameSprite, redCloseSprite);
+                credits.Show(openPatronsTab: true, onClosed: restoreSettings);
+            }
+        }
+
+        private static GameObject FindSceneObjectByName(string exactName)
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (!scene.IsValid()) return null;
+            var roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (roots[i].name.Equals(exactName, StringComparison.OrdinalIgnoreCase))
+                    return roots[i];
+                var found = FindChildRecursive(roots[i].transform, exactName);
+                if (found != null) return found.gameObject;
+            }
+            return null;
+        }
+
         /// <summary>
         /// Automatically wires the MUSIC ON/OFF (left top pill) and SOUND SFX ON/OFF (right top pill)
         /// inside your custom 'settings' popup so tapping them toggles AudioManager live!
@@ -913,6 +1291,10 @@ namespace CleverVsSmart.Presentation.UI
         private static void EnsureSettingsPopupWired(GameObject popupRoot)
         {
             if (popupRoot == null) return;
+
+            // Populate the Top Supporters Spotlight in 'Boxes4' + Indie Journey text in 'supportbg' (Settings popup only)
+            EnsureHallOfFameSpotlightInSettings(popupRoot);
+            EnsureSupportJourneyParagraph(popupRoot);
 
             bool hasMusicAction = false;
             bool hasSfxAction = false;
@@ -971,6 +1353,245 @@ namespace CleverVsSmart.Presentation.UI
                 }
                 act.RefreshAudioToggleVisual();
                 Debug.Log($"[HomeButtonAction] Auto-wired SFX toggle on '{sfxPill.name}' inside '{popupRoot.name}'.");
+            }
+        }
+
+        private static void EnsureHallOfFameSpotlightInSettings(GameObject popupRoot)
+        {
+            // 1. Auto-wire 'supportbut1' ("VIEW CREDITS & HALL OF FAME >") if not already wired to OpenCredits
+            Transform hofBtnTr = FindChildRecursive(popupRoot.transform, "supportbut1") ??
+                                 FindChildContainsRecursive(popupRoot.transform, "halloffame") ??
+                                 FindChildContainsRecursive(popupRoot.transform, "credits");
+            if (hofBtnTr != null)
+            {
+                var existingAct = hofBtnTr.GetComponent<HomeButtonAction>();
+                if (existingAct == null)
+                {
+                    existingAct = hofBtnTr.gameObject.AddComponent<HomeButtonAction>();
+                    existingAct.actionType = HomeActionType.OpenCredits;
+                    if (hofBtnTr.GetComponent<UIButtonJuice>() == null && hofBtnTr.GetComponent<Button>() == null)
+                    {
+                        hofBtnTr.gameObject.AddComponent<Button>();
+                    }
+                }
+            }
+
+            // 2. Populate 'Boxes4' (cream showcase pill directly above VIEW CREDITS & HALL OF FAME >)
+            Transform boxes4 = FindChildRecursive(popupRoot.transform, "Boxes4");
+            if (boxes4 == null) return;
+
+            var bgRt = boxes4.GetComponent<RectTransform>();
+            if (bgRt == null) return;
+
+            Transform existing = boxes4.Find("__TopSupportersSpotlight");
+            GameObject textGo;
+            TMPro.TextMeshProUGUI tmp;
+            if (existing != null)
+            {
+                textGo = existing.gameObject;
+                tmp = textGo.GetComponent<TMPro.TextMeshProUGUI>() ?? textGo.AddComponent<TMPro.TextMeshProUGUI>();
+            }
+            else
+            {
+                textGo = new GameObject("__TopSupportersSpotlight", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI));
+                textGo.transform.SetParent(boxes4, false);
+                tmp = textGo.GetComponent<TMPro.TextMeshProUGUI>();
+            }
+
+            var rootCanvas = boxes4.GetComponentInParent<Canvas>(true);
+            float canvasScaleX = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.x) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.x) : 1f;
+            float canvasScaleY = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.y) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.y) : 1f;
+
+            float relX = Mathf.Max(0.01f, Mathf.Abs(boxes4.lossyScale.x) / canvasScaleX);
+            float relY = Mathf.Max(0.01f, Mathf.Abs(boxes4.lossyScale.y) / canvasScaleY);
+
+            float parentW = Mathf.Max(10f, bgRt.rect.width);
+            float parentH = Mathf.Max(10f, bgRt.rect.height);
+            float realCanvasW = parentW * relX;
+            float realCanvasH = parentH * relY;
+
+            var rt = textGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(0f, parentH * 0.06f);
+            rt.localScale = new Vector3(1f / relX, 1f / relY, 1f);
+            rt.sizeDelta = new Vector2(realCanvasW * 0.80f, realCanvasH * 0.68f);
+
+            var font = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMPro.TMP_Settings.defaultFontAsset;
+            if (font != null) tmp.font = font;
+
+            tmp.fontSize = 22f;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 11f;
+            tmp.fontSizeMax = 22f;
+            tmp.lineSpacing = 4f;
+            tmp.margin = new Vector4(12f, 4f, 12f, 4f);
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TMPro.TextWrappingModes.Normal;
+            tmp.raycastTarget = false;
+            textGo.transform.SetAsLastSibling();
+
+            // Render cached Top Supporters immediately & refresh live from Firebase
+            UpdateTopSupportersSpotlightText(tmp);
+            if (CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance != null)
+            {
+                _ = RefreshTopSupportersSpotlightAsync(tmp);
+            }
+        }
+
+        private static void UpdateTopSupportersSpotlightText(TMPro.TextMeshProUGUI tmp)
+        {
+            if (tmp == null) return;
+            var svc = CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance;
+            if (svc == null || svc.CachedPatrons == null || svc.CachedPatrons.Count == 0)
+            {
+                tmp.text =
+                    "<color=#9A3206>TOP SUPPORTERS HALL OF FAME</color>\n" +
+                    "<color=#4A2006>Be among the first supporters to shine here!</color>";
+                return;
+            }
+
+            var list = svc.CachedPatrons;
+            int showCount = Mathf.Min(3, list.Count);
+            var sb = new System.Text.StringBuilder();
+            sb.Append("<color=#9A3206>TOP SUPPORTERS HALL OF FAME</color>\n");
+            for (int i = 0; i < showCount; i++)
+            {
+                if (i > 0) sb.Append("   <color=#B86B14>|</color>   ");
+                string rankColor = i == 0 ? "#C86A00" : "#3E1804";
+                sb.Append($"<color={rankColor}>#{i + 1} {list[i].DisplayName}</color>");
+            }
+            tmp.text = sb.ToString();
+        }
+
+        private static async System.Threading.Tasks.Task RefreshTopSupportersSpotlightAsync(TMPro.TextMeshProUGUI tmp)
+        {
+            var svc = CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance;
+            if (svc == null) return;
+            await svc.FetchPatronsFromCloudAsync(forceRefresh: false);
+            UpdateTopSupportersSpotlightText(tmp);
+        }
+
+        private static string _cachedSupportHeadline = "Built with passion by an indie team!";
+        private static string _cachedSupportMessage = "Your support keeps our online servers fast & earns your name a permanent spot in our Hall of Fame.";
+        private static float _lastSupportFetchTime = -9999f;
+        private static bool _isFetchingSupportBanner = false;
+        private const float SupportBannerCacheTtlSeconds = 600f; // 10-min cache to save Firestore reads
+
+        private static void EnsureSupportJourneyParagraph(GameObject popupRoot)
+        {
+            Transform supportBg = FindChildRecursive(popupRoot.transform, "supportbg");
+            if (supportBg == null) return;
+
+            var bgRt = supportBg.GetComponent<RectTransform>();
+            if (bgRt == null) return;
+
+            Transform existing = supportBg.Find("__IndieJourneyParagraph");
+            GameObject textGo;
+            TMPro.TextMeshProUGUI tmp;
+            if (existing != null)
+            {
+                textGo = existing.gameObject;
+                tmp = textGo.GetComponent<TMPro.TextMeshProUGUI>() ?? textGo.AddComponent<TMPro.TextMeshProUGUI>();
+            }
+            else
+            {
+                textGo = new GameObject("__IndieJourneyParagraph", typeof(RectTransform), typeof(TMPro.TextMeshProUGUI));
+                textGo.transform.SetParent(supportBg, false);
+                tmp = textGo.GetComponent<TMPro.TextMeshProUGUI>();
+            }
+
+            // Cancel out ALL parent scales (Frame, Border, supportbg) relative to the root Canvas
+            // so 1 unit inside __IndieJourneyParagraph == 1 exact 1920x1080 Canvas pixel (1:1 crisp, zero stretching)!
+            var rootCanvas = supportBg.GetComponentInParent<Canvas>(true);
+            float canvasScaleX = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.x) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.x) : 1f;
+            float canvasScaleY = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.y) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.y) : 1f;
+
+            float relX = Mathf.Max(0.01f, Mathf.Abs(supportBg.lossyScale.x) / canvasScaleX);
+            float relY = Mathf.Max(0.01f, Mathf.Abs(supportBg.lossyScale.y) / canvasScaleY);
+
+            float parentW = Mathf.Max(10f, bgRt.rect.width);
+            float parentH = Mathf.Max(10f, bgRt.rect.height);
+            float realCanvasW = parentW * relX;
+            float realCanvasH = parentH * relY;
+
+            var rt = textGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            // Sit dead-center vertically between 'SUPPORT OUR SERVERS' ribbon (top) and '$0.1..$1' buttons (bottom)
+            rt.anchoredPosition = new Vector2(0f, parentH * 0.09f);
+            rt.localScale = new Vector3(1f / relX, 1f / relY, 1f);
+            rt.sizeDelta = new Vector2(realCanvasW * 0.78f, realCanvasH * 0.34f);
+
+            var font = Resources.Load<TMPro.TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMPro.TMP_Settings.defaultFontAsset;
+            if (font != null) tmp.font = font;
+
+            ApplySupportBannerText(tmp);
+            tmp.fontSize = 24f;
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 12f;
+            tmp.fontSizeMax = 24f;
+            tmp.lineSpacing = 6f;
+            tmp.margin = new Vector4(16f, 6f, 16f, 6f);
+            tmp.alignment = TMPro.TextAlignmentOptions.Center;
+            tmp.textWrappingMode = TMPro.TextWrappingModes.Normal;
+            tmp.raycastTarget = false;
+            textGo.transform.SetAsLastSibling();
+
+            // Dynamically fetch live text from Firebase Firestore (app_config/support_banner)
+            _ = FetchDynamicSupportBannerAsync(tmp);
+        }
+
+        private static void ApplySupportBannerText(TMPro.TextMeshProUGUI tmp)
+        {
+            if (tmp == null) return;
+            tmp.text =
+                $"<color=#7A2E06>{_cachedSupportHeadline}</color>\n" +
+                $"<color=#4A2006>{_cachedSupportMessage}</color>";
+        }
+
+        private static async System.Threading.Tasks.Task FetchDynamicSupportBannerAsync(TMPro.TextMeshProUGUI targetTmp)
+        {
+            if (_isFetchingSupportBanner) return;
+            if (Application.internetReachability == NetworkReachability.NotReachable) return;
+            if ((Time.realtimeSinceStartup - _lastSupportFetchTime) < SupportBannerCacheTtlSeconds) return;
+
+            _isFetchingSupportBanner = true;
+            try
+            {
+                const string url = "https://firestore.googleapis.com/v1/projects/smartvsclever/databases/(default)/documents/app_config/support_banner";
+                using (var req = UnityEngine.Networking.UnityWebRequest.Get(url))
+                {
+                    req.timeout = 6;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await System.Threading.Tasks.Task.Yield();
+
+                    if (req.result == UnityEngine.Networking.UnityWebRequest.Result.Success)
+                    {
+                        string json = req.downloadHandler.text;
+                        var hMatch = System.Text.RegularExpressions.Regex.Match(json, "\"headline\"\\s*:\\s*\\{\\s*\"stringValue\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                        var mMatch = System.Text.RegularExpressions.Regex.Match(json, "\"message\"\\s*:\\s*\\{\\s*\"stringValue\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+                        if (hMatch.Success && !string.IsNullOrWhiteSpace(hMatch.Groups[1].Value))
+                        {
+                            _cachedSupportHeadline = System.Text.RegularExpressions.Regex.Unescape(hMatch.Groups[1].Value);
+                        }
+                        if (mMatch.Success && !string.IsNullOrWhiteSpace(mMatch.Groups[1].Value))
+                        {
+                            _cachedSupportMessage = System.Text.RegularExpressions.Regex.Unescape(mMatch.Groups[1].Value);
+                        }
+
+                        _lastSupportFetchTime = Time.realtimeSinceStartup;
+                        ApplySupportBannerText(targetTmp);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                _isFetchingSupportBanner = false;
             }
         }
 
@@ -1417,7 +2038,8 @@ namespace CleverVsSmart.Presentation.UI
             {
                 EnsureJoinRoomPopupWired(customPopupTarget);
             }
-            else if (customPopupTarget.name.ToLowerInvariant().Contains("setting"))
+            else if (customPopupTarget.name.ToLowerInvariant().Contains("setting") ||
+                     FindChildRecursive(customPopupTarget.transform, "supportbg") != null)
             {
                 EnsureSettingsPopupWired(customPopupTarget);
             }

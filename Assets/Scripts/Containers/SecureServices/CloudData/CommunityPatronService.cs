@@ -22,6 +22,21 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
         private List<CommunityPatronModel> _cachedPatrons = new List<CommunityPatronModel>();
         public IReadOnlyList<CommunityPatronModel> CachedPatrons => _cachedPatrons;
 
+        public bool IsPatron(string userId, string displayName = null)
+        {
+            if (_cachedPatrons == null || _cachedPatrons.Count == 0) return false;
+            for (int i = 0; i < _cachedPatrons.Count; i++)
+            {
+                var p = _cachedPatrons[i];
+                if (p == null) continue;
+                if (!string.IsNullOrEmpty(userId) && string.Equals(p.UserId, userId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (!string.IsNullOrEmpty(displayName) && string.Equals(p.DisplayName, displayName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         public event Action<List<CommunityPatronModel>> OnPatronsUpdated;
 
         private const string PrefsCacheKey = "CVS_CommunityPatrons_Cache_v1";
@@ -71,7 +86,7 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             Debug.Log("[CommunityPatronService] Fetching dynamic community patrons from Firebase Firestore...");
             try
             {
-                string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/community_patrons?pageSize=50";
+                string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/community_patrons?pageSize=200";
                 using (UnityWebRequest req = UnityWebRequest.Get(url))
                 {
                     req.timeout = 7;
@@ -107,9 +122,9 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
                 _isFetching = false;
             }
 
-            if (_cachedPatrons == null || _cachedPatrons.Count == 0)
+            if (_cachedPatrons == null)
             {
-                SeedFoundingPatrons();
+                _cachedPatrons = new List<CommunityPatronModel>();
             }
 
             OnPatronsUpdated?.Invoke(_cachedPatrons);
@@ -119,13 +134,14 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
         public async Task<bool> RegisterPatronAsync(string userId, string displayName, string tierTitle, string priceFormatted)
         {
             if (string.IsNullOrEmpty(userId)) userId = "guest_" + UnityEngine.Random.Range(1000, 9999);
-            if (string.IsNullOrEmpty(displayName)) displayName = "Generous Player";
+            if (string.IsNullOrEmpty(displayName)) displayName = "Supporter";
 
+            // Every supporter is treated 100% equally regardless of contribution amount
             var patron = new CommunityPatronModel
             {
                 UserId = userId,
                 DisplayName = displayName,
-                Tier = tierTitle,
+                Tier = "Official Supporter",
                 Amount = priceFormatted,
                 Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
@@ -135,7 +151,7 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             SaveLocalCache();
             OnPatronsUpdated?.Invoke(_cachedPatrons);
 
-            Debug.Log($"<color=#FFD700><b>[CommunityPatronService] Registering new Patron '{displayName}' ({tierTitle}) to Firebase...</b></color>");
+            Debug.Log($"<color=#FFD700><b>[CommunityPatronService] Registering new Official Supporter '{displayName}' to Firebase...</b></color>");
 
             try
             {
@@ -190,8 +206,8 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             for (int i = 0; i < _cachedPatrons.Count; i++)
             {
                 var p = _cachedPatrons[i];
-                if (p.DisplayName.ToLowerInvariant().Contains(cleanQuery) ||
-                    p.Tier.ToLowerInvariant().Contains(cleanQuery))
+                if (!string.IsNullOrEmpty(p.DisplayName) &&
+                    p.DisplayName.ToLowerInvariant().Contains(cleanQuery))
                 {
                     filtered.Add(p);
                 }
@@ -206,22 +222,33 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
 
         private void LoadLocalCache()
         {
+            _cachedPatrons = new List<CommunityPatronModel>();
             string json = PlayerPrefs.GetString(PrefsCacheKey, "");
             if (!string.IsNullOrEmpty(json))
             {
                 try
                 {
                     var wrapper = JsonUtility.FromJson<PatronListWrapper>(json);
-                    if (wrapper != null && wrapper.Items != null && wrapper.Items.Count > 0)
+                    if (wrapper != null && wrapper.Items != null)
                     {
-                        _cachedPatrons = wrapper.Items;
-                        return;
+                        bool removedSeeds = false;
+                        foreach (var item in wrapper.Items)
+                        {
+                            if (item == null) continue;
+                            // Purge any legacy mock/seeded entries so only real supporters appear
+                            if (!string.IsNullOrEmpty(item.UserId) && item.UserId.StartsWith("seed_"))
+                            {
+                                removedSeeds = true;
+                                continue;
+                            }
+                            item.Tier = "Official Supporter";
+                            _cachedPatrons.Add(item);
+                        }
+                        if (removedSeeds) SaveLocalCache();
                     }
                 }
                 catch { }
             }
-
-            SeedFoundingPatrons();
         }
 
         private void SaveLocalCache()
@@ -236,27 +263,13 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             catch { }
         }
 
-        private void SeedFoundingPatrons()
-        {
-            _cachedPatrons = new List<CommunityPatronModel>
-            {
-                new CommunityPatronModel { UserId = "seed_1", DisplayName = "Aarav_Sharma", Tier = "PATRON", Amount = "$9.99 / ₹799", Timestamp = 1795230000 },
-                new CommunityPatronModel { UserId = "seed_2", DisplayName = "Priya_Nair", Tier = "BENEFACTOR", Amount = "$4.99 / ₹399", Timestamp = 1795220000 },
-                new CommunityPatronModel { UserId = "seed_3", DisplayName = "Rohan_Verma", Tier = "SERVER FUEL", Amount = "$2.99 / ₹249", Timestamp = 1795210000 },
-                new CommunityPatronModel { UserId = "seed_4", DisplayName = "Aditi_Patel", Tier = "SERVER FUEL", Amount = "$2.99 / ₹249", Timestamp = 1795200000 },
-                new CommunityPatronModel { UserId = "seed_5", DisplayName = "Vikram_Raj", Tier = "CHAI TIP", Amount = "$0.99 / ₹79", Timestamp = 1795190000 },
-                new CommunityPatronModel { UserId = "seed_6", DisplayName = "Karthik_M", Tier = "CHAI TIP", Amount = "$0.99 / ₹79", Timestamp = 1795180000 }
-            };
-            SaveLocalCache();
-        }
-
         private List<CommunityPatronModel> ParseFirestoreCollection(string json)
         {
             var list = new List<CommunityPatronModel>();
             if (string.IsNullOrEmpty(json)) return list;
 
-            var docMatches = Regex.Matches(json, "\"name\"\\s*:\\s*\"projects/[^\"]+/documents/community_patrons/([^\"]+)\"");
-            var fieldMatches = Regex.Matches(json, "\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\}");
+            // Firestore REST API pretty-prints JSON with newlines/spaces between closing braces (}\n      })!
+            var fieldMatches = Regex.Matches(json, "\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*\\}");
 
             for (int i = 0; i < fieldMatches.Count; i++)
             {
@@ -264,31 +277,34 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
 
                 string ExtractString(string fieldName)
                 {
-                    var m = Regex.Match(block, $"\"{fieldName}\"\\s*:\\s*{{\\s*\"stringValue\"\\s*:\\s*\"([^\"]*)\"");
-                    return m.Success ? m.Groups[1].Value : "";
+                    var m = Regex.Match(block, $"\"{fieldName}\"\\s*:\\s*{{\\s*\"stringValue\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                    return m.Success ? m.Groups[1].Value.Replace("\\\"", "\"").Replace("\\\\", "\\") : "";
                 }
 
                 long ExtractInteger(string fieldName)
                 {
-                    var m = Regex.Match(block, $"\"{fieldName}\"\\s*:\\s*{{\\s*\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
+                    var m = Regex.Match(block, $"\"{fieldName}\"\\s*:\\s*{{\\s*\"(?:integerValue|doubleValue)\"\\s*:\\s*\"?(\\d+)(?:\\.\\d+)?\"?");
                     return m.Success && long.TryParse(m.Groups[1].Value, out long val) ? val : 0;
                 }
 
+                string uid = !string.IsNullOrEmpty(ExtractString("UserId")) ? ExtractString("UserId") : ExtractString("userId");
+                string displayName = !string.IsNullOrEmpty(ExtractString("DisplayName")) ? ExtractString("DisplayName") : ExtractString("displayName");
+                if (string.IsNullOrEmpty(displayName)) continue;
+
                 var patron = new CommunityPatronModel
                 {
-                    UserId = ExtractString("UserId"),
-                    DisplayName = ExtractString("DisplayName"),
-                    Tier = ExtractString("Tier"),
-                    Amount = ExtractString("Amount"),
-                    Timestamp = ExtractInteger("Timestamp")
+                    UserId = uid,
+                    DisplayName = displayName,
+                    Tier = "Official Supporter",
+                    Amount = !string.IsNullOrEmpty(ExtractString("Amount")) ? ExtractString("Amount") : ExtractString("amount"),
+                    Timestamp = ExtractInteger("Timestamp") > 0 ? ExtractInteger("Timestamp") : ExtractInteger("timestamp")
                 };
-
-                if (string.IsNullOrEmpty(patron.DisplayName)) patron.DisplayName = "Anonymous Supporter";
-                if (string.IsNullOrEmpty(patron.Tier)) patron.Tier = "CHAI TIP";
 
                 list.Add(patron);
             }
 
+            // Sort newest contributors first so the latest supporters always shine at the top!
+            list.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
             return list;
         }
 

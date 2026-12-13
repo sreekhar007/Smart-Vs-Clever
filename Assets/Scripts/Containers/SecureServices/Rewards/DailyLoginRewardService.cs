@@ -100,6 +100,7 @@ namespace CleverVsSmart.Containers.SecureServices.Rewards
 
                 int savedStreak = 0;
                 string lastClaimDate = "";
+                bool serverConfirmed = false;
 
                 using (var req = UnityWebRequest.Get(docUrl))
                 {
@@ -116,17 +117,45 @@ namespace CleverVsSmart.Containers.SecureServices.Rewards
 
                     if (req.result == UnityWebRequest.Result.Success)
                     {
+                        serverConfirmed = true;
                         string json = req.downloadHandler.text;
                         TryParseFirestoreInt(json, "dailyStreakDay", out savedStreak);
                         TryParseFirestoreString(json, "lastDailyClaimDateKey", out lastClaimDate);
                     }
+                    else if (req.responseCode == 404)
+                    {
+                        // Genuine brand-new account (no Firestore doc yet)
+                        serverConfirmed = true;
+                    }
+                    else
+                    {
+                        // Network/server error -> NEVER assume unclaimed or pop up the modal!
+                        Debug.LogWarning($"[DailyLoginReward] Firebase check failed ({req.responseCode}: {req.error}). Skipping popup.");
+                        Status = new DailyLoginStatus { IsLoaded = false, CanClaimToday = false };
+                        return Status;
+                    }
+                }
+
+                if (!serverConfirmed)
+                {
+                    Status = new DailyLoginStatus { IsLoaded = false, CanClaimToday = false };
+                    return Status;
                 }
 
                 DateTime localNow = GetTrustedLocalNow();
                 string todayKey = localNow.ToString("yyyy-MM-dd");
                 string yesterdayKey = localNow.AddDays(-1).ToString("yyyy-MM-dd");
 
-                bool alreadyClaimedToday = string.Equals(lastClaimDate, todayKey, StringComparison.Ordinal);
+                // Also guard against race between Cloud Function write & immediate scene reload
+                string localClaimKey = $"CVS_DailyClaimed_{uid}";
+                string localSavedDate = PlayerPrefs.GetString(localClaimKey, "");
+                bool alreadyClaimedToday = string.Equals(lastClaimDate, todayKey, StringComparison.Ordinal) ||
+                                           string.Equals(localSavedDate, todayKey, StringComparison.Ordinal);
+                if (string.Equals(lastClaimDate, todayKey, StringComparison.Ordinal) && localSavedDate != todayKey)
+                {
+                    PlayerPrefs.SetString(localClaimKey, todayKey);
+                    PlayerPrefs.Save();
+                }
 
                 int nextDayToClaim;
                 if (alreadyClaimedToday)
@@ -206,12 +235,20 @@ namespace CleverVsSmart.Containers.SecureServices.Rewards
                             {
                                 FirebaseEconomyService.Instance.ApplyServerCoinsUpdate(serverCoins);
                             }
+                            bool serverAlreadyClaimed = resp.IndexOf("\"alreadyClaimed\":true", StringComparison.OrdinalIgnoreCase) >= 0;
                             if (TryParseJsonInt(resp, "awarded", out int awarded) && awarded > 0)
                             {
                                 rewardCoins = awarded;
                             }
                             Status.CanClaimToday = false;
                             Status.LastClaimDateKey = todayKey;
+                            PlayerPrefs.SetString($"CVS_DailyClaimed_{uid}", todayKey);
+                            PlayerPrefs.Save();
+
+                            if (serverAlreadyClaimed)
+                            {
+                                return (false, 0, "ALREADY CLAIMED TODAY!");
+                            }
                             OnDailyRewardClaimed?.Invoke(dayToClaim, rewardCoins);
                             return (true, rewardCoins, $"+{rewardCoins} COINS CREDITED TO YOUR ACCOUNT!");
                         }

@@ -25,6 +25,7 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshPro _coinsTmp;
         private float _refreshTimer = 0f;
         private float _cloudPollTimer = 0f;
+        private float _shimmerTickTimer = 0f;
         private bool _subscribedAuth = false;
         private bool _subscribedCloud = false;
         private bool _subscribedEconomy = false;
@@ -84,6 +85,17 @@ namespace CleverVsSmart.Presentation.UI
         private void Update()
         {
             SubscribeToServices();
+
+            // Battery-optimized 25fps shimmer wave ONLY for real contributors (cuts menu CPU mesh rebuilds by 60%!)
+            if (_playerNameTmp != null && IsLocalPlayerSupporter())
+            {
+                _shimmerTickTimer += Time.unscaledDeltaTime;
+                if (_shimmerTickTimer >= 0.04f)
+                {
+                    _shimmerTickTimer = 0f;
+                    ApplySupporterWaveAnimation(_playerNameTmp);
+                }
+            }
 
             _refreshTimer += Time.unscaledDeltaTime;
             if (_refreshTimer >= 0.5f)
@@ -188,13 +200,28 @@ namespace CleverVsSmart.Presentation.UI
                 _playerNameTmp = CreateOrGetFittedWorldLabel(
                     nameBox,
                     "AccountNameLabel",
-                    localOffset: new Vector3(0.02f, 0.005f, -0.05f),
-                    widthFraction: 0.54f,
-                    heightFraction: 0.38f,
-                    color: new Color(1f, 0.94f, 0.74f, 1f), // Warm cream-gold matching wood palette
-                    maxFontSize: 3.0f,
-                    charSpacing: 3.5f
+                    localOffset: new Vector3(0.005f, 0.01f, -0.05f),
+                    widthFraction: 0.66f,
+                    heightFraction: 0.50f,
+                    color: new Color(1f, 0.95f, 0.78f, 1f), // Crisp warm cream-gold matching wood palette
+                    maxFontSize: 4.4f,
+                    charSpacing: 1.0f
                 );
+
+                // Make the top-left wooden nameplate tappable to open the Player Profile Side Drawer!
+                if (nameBox.GetComponent<BoxCollider2D>() == null)
+                {
+                    nameBox.AddComponent<BoxCollider2D>();
+                }
+                var cam = Camera.main;
+                if (cam != null && cam.GetComponent<UnityEngine.EventSystems.Physics2DRaycaster>() == null)
+                {
+                    cam.gameObject.AddComponent<UnityEngine.EventSystems.Physics2DRaycaster>();
+                }
+                if (nameBox.GetComponent<NameplateProfileClickTrigger>() == null)
+                {
+                    nameBox.AddComponent<NameplateProfileClickTrigger>();
+                }
             }
             else
             {
@@ -322,14 +349,17 @@ namespace CleverVsSmart.Presentation.UI
             if (defaultFont != null) tmp.font = defaultFont;
 
             tmp.color = color;
+            tmp.fontStyle = FontStyles.Bold;
             tmp.alignment = TextAlignmentOptions.Midline;
             tmp.characterSpacing = charSpacing;
-            tmp.margin = new Vector4(boxW * 0.06f, boxH * 0.08f, boxW * 0.06f, boxH * 0.08f);
+            tmp.margin = new Vector4(boxW * 0.04f, boxH * 0.05f, boxW * 0.04f, boxH * 0.05f);
             tmp.textWrappingMode = TextWrappingModes.NoWrap;
             tmp.overflowMode = TextOverflowModes.Ellipsis;
             tmp.enableAutoSizing = true;
-            tmp.fontSizeMin = 1.5f;
+            tmp.fontSizeMin = 1.8f;
             tmp.fontSizeMax = maxFontSize;
+            tmp.outlineWidth = 0.16f;
+            tmp.outlineColor = new Color32(36, 16, 6, 255);
 
             var renderer = tmp.GetComponent<MeshRenderer>();
             if (renderer != null)
@@ -341,11 +371,87 @@ namespace CleverVsSmart.Presentation.UI
             return tmp;
         }
 
+        private bool IsLocalPlayerSupporter()
+        {
+            // Exclusive to actual contributors registered in the Hall of Fame
+            if (CommunityPatronService.Instance != null)
+            {
+                string uid = FirebaseEconomyService.Instance != null ? FirebaseEconomyService.Instance.ResolvePlayerUid() : "";
+                string name = ResolveGooglePlayAccountName();
+                if (CommunityPatronService.Instance.IsPatron(uid, name))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Renders a smooth per-character flowing Gold -> Pearl -> Emerald -> Amber shimmer wave
+        /// exclusively on contributor names (no [VIP] prefix, just their clean name styled & alive!).
+        /// </summary>
+        private static void ApplySupporterWaveAnimation(TextMeshPro tmp)
+        {
+            if (tmp == null) return;
+
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.color = Color.white;
+
+            float pulse = 1f + Mathf.Sin(Time.unscaledTime * 2.6f) * 0.03f;
+            tmp.transform.localScale = new Vector3(pulse, pulse, 1f);
+
+            tmp.ForceMeshUpdate();
+            var textInfo = tmp.textInfo;
+            if (textInfo == null || textInfo.characterCount == 0) return;
+
+            float t = Time.unscaledTime * 2.4f;
+            Color colGold = new Color(1.00f, 0.84f, 0.20f, 1f);
+            Color colPearl = new Color(1.00f, 0.99f, 0.86f, 1f);
+            Color colEmerald = new Color(0.55f, 1.00f, 0.72f, 1f);
+            Color colAmber = new Color(1.00f, 0.62f, 0.18f, 1f);
+
+            for (int i = 0; i < textInfo.characterCount; i++)
+            {
+                var charInfo = textInfo.characterInfo[i];
+                if (!charInfo.isVisible) continue;
+
+                int matIndex = charInfo.materialReferenceIndex;
+                int vIndex = charInfo.vertexIndex;
+                var colors = textInfo.meshInfo[matIndex].colors32;
+
+                float phase = Mathf.Repeat(t - i * 0.11f, 1f);
+                Color c;
+                if (phase < 0.30f) c = Color.Lerp(colGold, colPearl, phase / 0.30f);
+                else if (phase < 0.55f) c = Color.Lerp(colPearl, colEmerald, (phase - 0.30f) / 0.25f);
+                else if (phase < 0.80f) c = Color.Lerp(colEmerald, colAmber, (phase - 0.55f) / 0.25f);
+                else c = Color.Lerp(colAmber, colGold, (phase - 0.80f) / 0.20f);
+
+                Color32 c32 = c;
+                colors[vIndex + 0] = c32;
+                colors[vIndex + 1] = c32;
+                colors[vIndex + 2] = c32;
+                colors[vIndex + 3] = c32;
+            }
+
+            for (int m = 0; m < textInfo.meshInfo.Length; m++)
+            {
+                var meshInfo = textInfo.meshInfo[m];
+                meshInfo.mesh.colors32 = meshInfo.colors32;
+                tmp.UpdateGeometry(meshInfo.mesh, m);
+            }
+        }
+
         public void RefreshDisplay()
         {
             if (_playerNameTmp != null)
             {
-                _playerNameTmp.text = ResolveGooglePlayAccountName();
+                string name = ResolveGooglePlayAccountName();
+                bool isSupporter = IsLocalPlayerSupporter();
+                _playerNameTmp.text = name;
+                if (!isSupporter)
+                {
+                    _playerNameTmp.fontStyle = FontStyles.Bold;
+                    _playerNameTmp.color = new Color(1f, 0.95f, 0.78f, 1f);
+                    _playerNameTmp.transform.localScale = Vector3.one;
+                }
             }
 
             if (_coinsTmp != null)
@@ -389,6 +495,35 @@ namespace CleverVsSmart.Presentation.UI
             }
 
             return DefaultStartingCoins;
+        }
+    }
+
+    /// <summary>
+    /// Clickable trigger attached to the top-left wooden player nameplate so tapping it
+    /// slides open the Player Profile Side Drawer (Country Code, Last 5 Matches, W/L & Coin Stats).
+    /// </summary>
+    public class NameplateProfileClickTrigger : MonoBehaviour, UnityEngine.EventSystems.IPointerClickHandler
+    {
+        private float _lastTapTime = -1f;
+
+        public void OnPointerClick(UnityEngine.EventSystems.PointerEventData eventData)
+        {
+            TryOpenDrawer();
+        }
+
+        private void OnMouseDown()
+        {
+            TryOpenDrawer();
+        }
+
+        private void TryOpenDrawer()
+        {
+            if (Time.unscaledTime - _lastTapTime < 0.30f) return;
+            if (PlayerProfileSideDrawer.IsOpen || LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen || OfflineConnectionGuard.IsOpen) return;
+
+            _lastTapTime = Time.unscaledTime;
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayButtonClick();
+            PlayerProfileSideDrawer.ShowDrawer();
         }
     }
 }

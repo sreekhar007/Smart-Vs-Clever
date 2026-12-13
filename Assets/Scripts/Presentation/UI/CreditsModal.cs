@@ -1,19 +1,22 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using CleverVsSmart.Containers.SecureServices.Audio;
+using CleverVsSmart.Containers.SecureServices.CloudData;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.UI;
-using CleverVsSmart.Containers.SecureServices.CloudData;
 
 namespace CleverVsSmart.Presentation.UI
 {
     /// <summary>
-    /// Master Credits and Hall of Fame Modal.
-    /// Features:
-    /// 1. Core Development Team credits.
-    /// 2. Dynamic Community Patrons fetched live from Firebase Firestore.
-    /// 3. Instant Search Bar to filter through hundreds or thousands of supporters in real time.
-    /// 4. Direct entry point to become a supporter.
+    /// Native Jungle-Themed Hall of Fame & Indie Team Modal.
+    /// - Reuses the game's real hand-crafted wooden frame & close button artwork when available,
+    ///   paired with crisp procedural rounded 9-slice panels so nothing ever looks flat or boxy.
+    /// - Treats every single supporter 100% equally (no money tiers or hierarchy).
+    /// - Cleanly hides the parent Settings popup while open and restores it on close.
     /// </summary>
     public class CreditsModal : MonoBehaviour
     {
@@ -21,26 +24,86 @@ namespace CleverVsSmart.Presentation.UI
 
         private Canvas _canvas;
         private GameObject _modalRoot;
+        private RectTransform _windowRt;
+        private Image _outerFrameImg;
+        private Image _closeBtnImg;
+        private GameObject _closeXFallbackText;
+        private RectTransform _innerContentRoot;
+
+        // Scene-mounted Credits popup support (mounts directly inside HomeSceen -> Credits -> RulesPopup -> Frame -> Border!)
+        private GameObject _sceneCreditsRoot;
+        private GameObject _sceneCreditsPopup;
+        private Transform _sceneCreditsDim;
+        private bool _usingSceneCreditsPopup = false;
+        private Button _wiredSceneCrossBtn;
+        private RectTransform _sceneFrameRt;
+        private Vector3 _sceneFrameBaseScale = Vector3.zero;
+
+        // Warm Jungle Wood & Soft Cream-Parchment Palette (matches Settings & Leaderboard artwork!)
+        private static readonly Color ColWarmWoodBorder = new Color(0.76f, 0.36f, 0.08f, 1f);
+        private static readonly Color ColDarkWoodOutline = new Color(0.36f, 0.16f, 0.04f, 1f);
+        private static readonly Color ColCardOutline = new Color(0.74f, 0.42f, 0.12f, 0.85f);
+        private static readonly Color ColParchmentBg = new Color(0.96f, 0.85f, 0.61f, 1f);
+        private static readonly Color ColParchmentWell = new Color(0.99f, 0.94f, 0.78f, 0.96f);
+        private static readonly Color ColCreamCard = new Color(0.99f, 0.92f, 0.72f, 0.94f);
+        private static readonly Color ColCreamCardAlt = new Color(0.97f, 0.88f, 0.64f, 0.94f);
+        private static readonly Color ColActiveTab = new Color(0.84f, 0.34f, 0.05f, 1f);
+        private static readonly Color ColInactiveTab = new Color(0.76f, 0.48f, 0.18f, 0.95f);
+        private static readonly Color ColGold = new Color(0.98f, 0.74f, 0.14f, 1f);
+        private static readonly Color ColEmerald = new Color(0.16f, 0.68f, 0.24f, 1f);
+        private static readonly Color ColCrimson = new Color(0.84f, 0.18f, 0.14f, 1f);
+        private static readonly Color ColInkDark = new Color(0.28f, 0.12f, 0.03f, 1f);
+        private static readonly Color ColInkAccent = new Color(0.68f, 0.24f, 0.03f, 1f);
+        private static readonly Color ColInkSubtle = new Color(0.45f, 0.23f, 0.07f, 1f);
+
+        // Shared crisp procedural rounded-corner 9-slice sprites
+        private static Sprite _roundedPanelSprite;
+        private static Sprite _roundedPillSprite;
+        private static Sprite _circleSprite;
+
+        // Optional hand-crafted sprites borrowed from Settings popup at runtime
+        private Sprite _customFrameSprite;
+        private Sprite _customCloseSprite;
 
         // Tabs
-        private GameObject _teamTabBtn;
-        private GameObject _patronsTabBtn;
+        private Image _hallTabImg;
         private Image _teamTabImg;
-        private Image _patronsTabImg;
+        private TextMeshProUGUI _hallTabLabel;
         private TextMeshProUGUI _teamTabLabel;
-        private TextMeshProUGUI _patronsTabLabel;
 
         // Views
+        private GameObject _hallViewRoot;
         private GameObject _teamViewRoot;
-        private GameObject _patronsViewRoot;
 
-        // Patrons Dynamic UI
+        // Hall of Fame Dynamic UI
         private TMP_InputField _searchInput;
-        private Transform _patronsScrollContent;
-        private List<GameObject> _spawnedPatronCards = new List<GameObject>();
-        private TextMeshProUGUI _patronsCountText;
+        private Transform _supportersScrollContent;
+        private readonly List<GameObject> _spawnedRows = new List<GameObject>();
+        private TextMeshProUGUI _countText;
+        private TMP_FontAsset _font;
 
-        private bool _isPatronsTabActive = false;
+        private bool _isHallTabActive = true;
+        private Action _onClosedCallback;
+
+        // Dynamic Firebase Indie Team Credits (fetched from Firestore app_config/indie_team)
+        private struct TeamCreditEntry
+        {
+            public string Role;
+            public string Name;
+            public string Subtitle;
+        }
+
+        private readonly List<TeamCreditEntry> _teamCredits = new List<TeamCreditEntry>
+        {
+            new TeamCreditEntry { Role = "PROGRAMMING, GAME DESIGN & SFX", Name = "Sreekhar", Subtitle = "Gameplay Architecture, Strategy Mechanics & Audio Design" },
+            new TeamCreditEntry { Role = "ART & UI DESIGN", Name = "Vasishta", Subtitle = "Handcrafted Jungle Visuals, Boards & UI Elements" },
+            new TeamCreditEntry { Role = "GAME PRODUCER & MARKETING", Name = "Jaswanth", Subtitle = "Game Production, Growth Strategy & Community Outreach" },
+            new TeamCreditEntry { Role = "SPECIAL THANKS", Name = "Our Families, Testers & Every Supporter", Subtitle = "Every supporter — big or small — keeps our indie journey alive!" }
+        };
+        private readonly List<GameObject> _spawnedTeamCards = new List<GameObject>();
+        private float _lastTeamFetchTime = -9999f;
+        private bool _isFetchingTeamCredits = false;
+        private const float TeamCreditsCacheTtlSeconds = 600f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBootstrap()
@@ -49,412 +112,979 @@ namespace CleverVsSmart.Presentation.UI
             {
                 var go = new GameObject("[CreditsModal]");
                 go.AddComponent<CreditsModal>();
-                Debug.Log("[CreditsModal] Auto-bootstrapped.");
             }
         }
 
         private void Awake()
         {
-            if (Instance == null)
-            {
-                Instance = this;
-                DontDestroyOnLoad(gameObject);
-                BuildUI();
-            }
-            else
+            if (Instance != null && Instance != this)
             {
                 Destroy(gameObject);
+                return;
             }
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+            BuildUI();
         }
 
-        public void Show(bool openPatronsTab = false)
+        private void OnDestroy()
         {
-            if (_modalRoot == null)
+            if (Instance == this) Instance = null;
+        }
+
+        /// <summary>
+        /// Supplies the game's real hand-crafted wooden frame & red X button sprites
+        /// from the Settings popup so Hall of Fame looks 100% native to the art style.
+        /// </summary>
+        public void ApplyThemeSprites(Sprite woodFrameSprite, Sprite redCloseSprite)
+        {
+            if (woodFrameSprite != null) _customFrameSprite = woodFrameSprite;
+            if (redCloseSprite != null) _customCloseSprite = redCloseSprite;
+            RefreshFrameSprites();
+        }
+
+        /// <summary>
+        /// Mounts the Hall of Fame & Indie Team UI directly inside the scene's hand-crafted
+        /// 'Credits -> RulesPopup -> Frame -> Border' popup (zero procedural outer box!).
+        /// </summary>
+        public void ShowInScenePopup(GameObject creditsRoot, GameObject creditsPopup, Transform borderTransform, Button crossButton, Transform dimBackdrop, bool openPatronsTab = true, Action onClosed = null)
+        {
+            if (_modalRoot == null) BuildUI();
+
+            _onClosedCallback = onClosed;
+            _sceneCreditsRoot = creditsRoot;
+            _sceneCreditsPopup = creditsPopup;
+            _sceneCreditsDim = dimBackdrop;
+            _usingSceneCreditsPopup = (creditsPopup != null && borderTransform != null);
+
+            if (!_usingSceneCreditsPopup)
             {
-                BuildUI();
+                Show(openPatronsTab, onClosed);
+                return;
             }
+
+            // Ensure fallback overlay stays hidden
+            if (_modalRoot != null) _modalRoot.SetActive(false);
+
+            // Activate the hand-crafted Credits popup
+            if (_sceneCreditsRoot != null && !_sceneCreditsRoot.activeSelf) _sceneCreditsRoot.SetActive(true);
+            if (_sceneCreditsDim != null) _sceneCreditsDim.gameObject.SetActive(true);
+            _sceneCreditsPopup.SetActive(true);
+
+            // Wire the scene's own red X ('cross') button cleanly to Hide()
+            if (crossButton != null && _wiredSceneCrossBtn != crossButton)
+            {
+                _wiredSceneCrossBtn = crossButton;
+                crossButton.onClick.RemoveAllListeners();
+                crossButton.onClick.AddListener(() =>
+                {
+                    AudioManager.Instance?.PlayButtonClick();
+                    Hide(invokeOnClosed: true);
+                });
+            }
+
+            // Reparent our inner content container directly into Border with exact 1:1 unstretched canvas sizing!
+            if (_innerContentRoot != null)
+            {
+                _innerContentRoot.SetParent(borderTransform, false);
+
+                var borderRt = borderTransform.GetComponent<RectTransform>();
+                var rootCanvas = borderTransform.GetComponentInParent<Canvas>(true);
+                float canvasScaleX = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.x) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.x) : 1f;
+                float canvasScaleY = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.y) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.y) : 1f;
+
+                float relX = Mathf.Max(0.01f, Mathf.Abs(borderTransform.lossyScale.x) / canvasScaleX);
+                float relY = Mathf.Max(0.01f, Mathf.Abs(borderTransform.lossyScale.y) / canvasScaleY);
+
+                float parentW = borderRt != null ? Mathf.Max(10f, borderRt.rect.width) : 100f;
+                float parentH = borderRt != null ? Mathf.Max(10f, borderRt.rect.height) : 100f;
+                float realW = parentW * relX;
+                float realH = parentH * relY;
+
+                _innerContentRoot.anchorMin = new Vector2(0.5f, 0.5f);
+                _innerContentRoot.anchorMax = new Vector2(0.5f, 0.5f);
+                _innerContentRoot.pivot = new Vector2(0.5f, 0.5f);
+                // Center dead-middle inside the parchment opening (equal margins on top, bottom, left, right!)
+                _innerContentRoot.anchoredPosition = new Vector2(parentW * 0.006f, parentH * 0.028f);
+                _innerContentRoot.localScale = new Vector3(1f / relX, 1f / relY, 1f);
+                _innerContentRoot.sizeDelta = new Vector2(realW * 0.71f, realH * 0.66f);
+
+                // Make InnerParchment transparent so the artist's real textured parchment shows natively!
+                var ipImg = _innerContentRoot.GetComponent<Image>();
+                if (ipImg != null) ipImg.color = new Color(1f, 1f, 1f, 0f);
+
+                // Keep the scene's red 'cross' button on top of our content!
+                if (crossButton != null) crossButton.transform.SetAsLastSibling();
+            }
+
+            // Add a sleek matching wooden Header Ribbon on the top beam if not already present
+            EnsureSceneHeaderRibbon(borderTransform);
+
+            // Pop-in animation preserving Frame's exact original localScale (never force Vector3.one!)
+            var frameRt = borderTransform.parent != null ? borderTransform.parent.GetComponent<RectTransform>() : borderTransform.GetComponent<RectTransform>();
+            if (frameRt != null)
+            {
+                if (_sceneFrameRt != frameRt || _sceneFrameBaseScale == Vector3.zero)
+                {
+                    _sceneFrameRt = frameRt;
+                    _sceneFrameBaseScale = frameRt.localScale;
+                }
+                StartCoroutine(PopInRoutine(frameRt, _sceneFrameBaseScale));
+            }
+
+            SwitchTab(openPatronsTab);
+            RefreshSupporterList(_searchInput != null ? _searchInput.text : "");
+
+            if (CommunityPatronService.Instance != null)
+            {
+                _ = RefreshFromCloudLiveAsync();
+            }
+            _ = FetchDynamicTeamCreditsAsync();
+        }
+
+        private void EnsureSceneHeaderRibbon(Transform borderTransform)
+        {
+            if (borderTransform == null) return;
+            Transform existing = borderTransform.Find("__CreditsHeaderRibbon");
+            if (existing != null)
+            {
+                existing.SetAsLastSibling();
+                if (_wiredSceneCrossBtn != null) _wiredSceneCrossBtn.transform.SetAsLastSibling();
+                return;
+            }
+
+            var borderRt = borderTransform.GetComponent<RectTransform>();
+            var rootCanvas = borderTransform.GetComponentInParent<Canvas>(true);
+            float canvasScaleX = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.x) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.x) : 1f;
+            float canvasScaleY = (rootCanvas != null && Mathf.Abs(rootCanvas.transform.lossyScale.y) > 0.0001f) ? Mathf.Abs(rootCanvas.transform.lossyScale.y) : 1f;
+
+            float relX = Mathf.Max(0.01f, Mathf.Abs(borderTransform.lossyScale.x) / canvasScaleX);
+            float relY = Mathf.Max(0.01f, Mathf.Abs(borderTransform.lossyScale.y) / canvasScaleY);
+            float parentH = borderRt != null ? Mathf.Max(10f, borderRt.rect.height) : 100f;
+
+            var hdr = new GameObject("__CreditsHeaderRibbon", typeof(RectTransform), typeof(Image));
+            hdr.transform.SetParent(borderTransform, false);
+            var hRt = hdr.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 0.5f);
+            hRt.anchorMax = new Vector2(0.5f, 0.5f);
+            hRt.pivot = new Vector2(0.5f, 0.5f);
+            hRt.anchoredPosition = new Vector2(0f, parentH * 0.44f);
+            hRt.localScale = new Vector3(1f / relX, 1f / relY, 1f);
+            hRt.sizeDelta = new Vector2(500f, 62f);
+
+            var hImg = hdr.GetComponent<Image>();
+            hImg.sprite = GetRoundedPillSprite();
+            hImg.type = Image.Type.Sliced;
+            hImg.color = ColActiveTab;
+            var hOut = hdr.AddComponent<Outline>();
+            hOut.effectColor = ColDarkWoodOutline;
+            hOut.effectDistance = new Vector2(3f, -3f);
+
+            var hTxt = CreateText(hdr.transform, "HALL OF FAME & TEAM", 28f, Color.white, TextAlignmentOptions.Center);
+            hTxt.outlineWidth = 0.18f;
+            hTxt.outlineColor = new Color32(48, 18, 4, 255);
+
+            if (_wiredSceneCrossBtn != null) _wiredSceneCrossBtn.transform.SetAsLastSibling();
+        }
+
+        public void Show(bool openPatronsTab = true, Action onClosed = null)
+        {
+            if (_modalRoot == null) BuildUI();
+
+            _usingSceneCreditsPopup = false;
+            _onClosedCallback = onClosed;
+
+            // Restore _innerContentRoot back to our fallback Window if it was previously mounted in a scene popup
+            if (_innerContentRoot != null && _windowRt != null && _innerContentRoot.parent != _windowRt)
+            {
+                _innerContentRoot.SetParent(_windowRt, false);
+                _innerContentRoot.anchorMin = Vector2.zero;
+                _innerContentRoot.anchorMax = Vector2.one;
+                _innerContentRoot.pivot = new Vector2(0.5f, 0.5f);
+                _innerContentRoot.localScale = Vector3.one;
+                _innerContentRoot.offsetMin = new Vector2(126f, 94f);
+                _innerContentRoot.offsetMax = new Vector2(-126f, -96f);
+                var ipImg = _innerContentRoot.GetComponent<Image>();
+                if (ipImg != null) ipImg.color = new Color(ColParchmentBg.r, ColParchmentBg.g, ColParchmentBg.b, 0.92f);
+            }
+
+            RefreshFrameSprites();
 
             _modalRoot.SetActive(true);
+            if (_windowRt != null) StartCoroutine(PopInRoutine(_windowRt, Vector3.one));
+
             SwitchTab(openPatronsTab);
-            RefreshPatronList("");
+            RefreshSupporterList(_searchInput != null ? _searchInput.text : "");
+
+            if (CommunityPatronService.Instance != null)
+            {
+                _ = RefreshFromCloudLiveAsync();
+            }
+            _ = FetchDynamicTeamCreditsAsync();
         }
 
-        public void Hide()
+        public void Hide(bool invokeOnClosed = true)
         {
-            if (_modalRoot != null)
+            if (_usingSceneCreditsPopup)
             {
-                _modalRoot.SetActive(false);
+                if (_sceneCreditsPopup != null) _sceneCreditsPopup.SetActive(false);
+                if (_sceneCreditsDim != null) _sceneCreditsDim.gameObject.SetActive(false);
+                _usingSceneCreditsPopup = false;
             }
+
+            if (_modalRoot != null) _modalRoot.SetActive(false);
+
+            var cb = _onClosedCallback;
+            _onClosedCallback = null;
+            if (invokeOnClosed) cb?.Invoke();
+        }
+
+        private async System.Threading.Tasks.Task RefreshFromCloudLiveAsync()
+        {
+            await CommunityPatronService.Instance.FetchPatronsFromCloudAsync(forceRefresh: true);
+            bool isOpen = (_modalRoot != null && _modalRoot.activeSelf) ||
+                          (_usingSceneCreditsPopup && _sceneCreditsPopup != null && _sceneCreditsPopup.activeInHierarchy);
+            if (isOpen)
+            {
+                UpdateTabLabels();
+                if (_isHallTabActive)
+                {
+                    RefreshSupporterList(_searchInput != null ? _searchInput.text : "");
+                }
+            }
+        }
+
+        private void RefreshFrameSprites()
+        {
+            if (_outerFrameImg != null)
+            {
+                if (_customFrameSprite != null)
+                {
+                    _outerFrameImg.sprite = _customFrameSprite;
+                    _outerFrameImg.type = Image.Type.Simple;
+                    _outerFrameImg.preserveAspect = false;
+                    _outerFrameImg.color = Color.white;
+                }
+                else
+                {
+                    _outerFrameImg.sprite = GetRoundedPanelSprite();
+                    _outerFrameImg.type = Image.Type.Sliced;
+                    _outerFrameImg.color = ColWarmWoodBorder;
+                }
+            }
+
+            if (_closeBtnImg != null)
+            {
+                if (_customCloseSprite != null)
+                {
+                    _closeBtnImg.sprite = _customCloseSprite;
+                    _closeBtnImg.type = Image.Type.Simple;
+                    _closeBtnImg.preserveAspect = true;
+                    _closeBtnImg.color = Color.white;
+                    if (_closeXFallbackText != null) _closeXFallbackText.SetActive(false);
+                }
+                else
+                {
+                    _closeBtnImg.sprite = GetCircleSprite();
+                    _closeBtnImg.type = Image.Type.Simple;
+                    _closeBtnImg.color = ColCrimson;
+                    if (_closeXFallbackText != null) _closeXFallbackText.SetActive(true);
+                }
+            }
+        }
+
+        private IEnumerator PopInRoutine(RectTransform rt, Vector3 targetScale)
+        {
+            float elapsed = 0f;
+            const float dur = 0.24f;
+            Vector3 startScale = targetScale * 0.84f;
+            rt.localScale = startScale;
+            while (elapsed < dur)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / dur);
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
+                rt.localScale = Vector3.LerpUnclamped(startScale, targetScale, eased);
+                yield return null;
+            }
+            rt.localScale = targetScale;
         }
 
         #region Tab Switching
 
-        private void SwitchTab(bool toPatrons)
+        private void SwitchTab(bool toHallOfFame)
         {
-            _isPatronsTabActive = toPatrons;
+            _isHallTabActive = toHallOfFame;
 
-            if (_teamViewRoot != null) _teamViewRoot.SetActive(!toPatrons);
-            if (_patronsViewRoot != null) _patronsViewRoot.SetActive(toPatrons);
+            if (_hallViewRoot != null) _hallViewRoot.SetActive(toHallOfFame);
+            if (_teamViewRoot != null) _teamViewRoot.SetActive(!toHallOfFame);
 
-            if (_teamTabImg != null)
+            if (_hallTabImg != null) _hallTabImg.color = toHallOfFame ? ColActiveTab : ColInactiveTab;
+            if (_teamTabImg != null) _teamTabImg.color = !toHallOfFame ? ColActiveTab : ColInactiveTab;
+
+            UpdateTabLabels();
+
+            if (toHallOfFame)
             {
-                _teamTabImg.color = !toPatrons ? new Color(0.25f, 0.16f, 0.08f, 1f) : new Color(0.12f, 0.08f, 0.05f, 0.9f);
+                RefreshSupporterList(_searchInput != null ? _searchInput.text : "");
+            }
+        }
+
+        private void UpdateTabLabels()
+        {
+            int count = CommunityPatronService.Instance != null ? CommunityPatronService.Instance.CachedPatrons.Count : 0;
+            string hallLabel = count > 0 ? $"HALL OF FAME ({count})" : "HALL OF FAME";
+
+            if (_hallTabLabel != null)
+            {
+                _hallTabLabel.text = _isHallTabActive
+                    ? $"<color=#FFFFFF>{hallLabel}</color>"
+                    : $"<color=#FFF3D6>{hallLabel}</color>";
             }
             if (_teamTabLabel != null)
             {
-                _teamTabLabel.text = !toPatrons ? "<color=#FFD700><b>CORE DEV TEAM</b></color>" : "<color=#888888>CORE DEV TEAM</color>";
-            }
-
-            if (_patronsTabImg != null)
-            {
-                _patronsTabImg.color = toPatrons ? new Color(0.25f, 0.16f, 0.08f, 1f) : new Color(0.12f, 0.08f, 0.05f, 0.9f);
-            }
-            if (_patronsTabLabel != null)
-            {
-                int count = CommunityPatronService.Instance != null ? CommunityPatronService.Instance.CachedPatrons.Count : 0;
-                string label = $"COMMUNITY PATRONS ({count})";
-                _patronsTabLabel.text = toPatrons ? $"<color=#FFD700><b>{label}</b></color>" : $"<color=#888888>{label}</color>";
-            }
-
-            if (toPatrons)
-            {
-                RefreshPatronList(_searchInput != null ? _searchInput.text : "");
+                _teamTabLabel.text = !_isHallTabActive
+                    ? "<color=#FFFFFF>INDIE TEAM</color>"
+                    : "<color=#FFF3D6>INDIE TEAM</color>";
             }
         }
 
         #endregion
 
-        #region Patron List & Search Filtering
+        #region Hall of Fame List (100% Equal Supporters)
 
-        public void RefreshPatronList(string searchQuery)
+        public void RefreshSupporterList(string searchQuery)
         {
-            foreach (var go in _spawnedPatronCards)
+            foreach (var go in _spawnedRows)
             {
                 if (go != null) Destroy(go);
             }
-            _spawnedPatronCards.Clear();
+            _spawnedRows.Clear();
 
-            if (_patronsScrollContent == null || CommunityPatronService.Instance == null) return;
+            if (_supportersScrollContent == null) return;
 
-            var patrons = CommunityPatronService.Instance.SearchPatrons(searchQuery);
+            var supporters = CommunityPatronService.Instance != null
+                ? CommunityPatronService.Instance.SearchPatrons(searchQuery)
+                : new List<CommunityPatronModel>();
 
-            if (_patronsCountText != null)
+            if (_countText != null)
             {
-                _patronsCountText.text = $"Showing <b>{patrons.Count}</b> incredible community supporters:";
+                if (supporters.Count == 0 && string.IsNullOrWhiteSpace(searchQuery))
+                    _countText.text = "Every supporter is equal — be the first to shine here!";
+                else if (supporters.Count == 0)
+                    _countText.text = $"No supporters matching \"{searchQuery}\"";
+                else if (supporters.Count == 1)
+                    _countText.text = "1 proud supporter helping keep our servers alive:";
+                else
+                    _countText.text = $"{supporters.Count} proud supporters — all honored equally:";
             }
 
-            for (int i = 0; i < patrons.Count; i++)
+            if (supporters.Count == 0)
             {
-                var card = CreatePatronRow(_patronsScrollContent, patrons[i], i + 1);
-                _spawnedPatronCards.Add(card);
+                _spawnedRows.Add(CreateEmptyStateCard(_supportersScrollContent, string.IsNullOrWhiteSpace(searchQuery)));
+                return;
+            }
+
+            for (int i = 0; i < supporters.Count; i++)
+            {
+                _spawnedRows.Add(CreateSupporterRow(_supportersScrollContent, supporters[i], i + 1));
             }
         }
 
-        private GameObject CreatePatronRow(Transform parent, CommunityPatronModel p, int index)
+        private GameObject CreateEmptyStateCard(Transform parent, bool isListEmpty)
         {
-            var rowGo = new GameObject("PatronRow_" + p.DisplayName, typeof(RectTransform), typeof(Image));
+            var card = new GameObject("EmptyStateCard", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            card.transform.SetParent(parent, false);
+            card.GetComponent<LayoutElement>().preferredHeight = 140f;
+
+            var img = card.GetComponent<Image>();
+            img.sprite = GetRoundedPanelSprite();
+            img.type = Image.Type.Sliced;
+            img.color = new Color(0.95f, 0.85f, 0.62f, 0.9f);
+
+            string msg = isListEmpty
+                ? "OUR HALL OF FAME IS READY FOR YOU!\n<size=18><color=#5B2B08>Every contribution — big or small — earns the exact same\nOfficial Supporter golden badge & permanent Hall of Fame spot.</color></size>"
+                : "NO MATCHING NAME FOUND\n<size=18><color=#5B2B08>Try searching a different player name.</color></size>";
+
+            var tmp = CreateText(card.transform, msg, 22f, new Color(0.55f, 0.20f, 0.03f, 1f), TextAlignmentOptions.Center);
+            tmp.textWrappingMode = TextWrappingModes.Normal;
+            return card;
+        }
+
+        private GameObject CreateSupporterRow(Transform parent, CommunityPatronModel p, int index)
+        {
+            var rowGo = new GameObject("SupporterRow_" + p.DisplayName, typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             rowGo.transform.SetParent(parent, false);
-            var rt = rowGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(800, 64);
 
-            rowGo.GetComponent<Image>().color = (index % 2 == 0)
-                ? new Color(0.14f, 0.09f, 0.06f, 0.95f)
-                : new Color(0.10f, 0.07f, 0.05f, 0.95f);
+            var le = rowGo.GetComponent<LayoutElement>();
+            le.preferredHeight = 62f;
+            le.minHeight = 62f;
 
-            var outline = rowGo.AddComponent<Outline>();
-            outline.effectColor = new Color(0.35f, 0.25f, 0.15f, 0.6f);
-            outline.effectDistance = new Vector2(1f, -1f);
+            var img = rowGo.GetComponent<Image>();
+            img.sprite = GetRoundedPillSprite();
+            img.type = Image.Type.Sliced;
+            img.color = (index % 2 == 0) ? ColCreamCardAlt : ColCreamCard;
 
-            // Display Name
-            CreateText(rowGo.transform, $"<b>{index}. {p.DisplayName}</b>", 20, new Vector2(-150, 0), TextAlignmentOptions.Left, 400);
+            var rowOut = rowGo.AddComponent<Outline>();
+            rowOut.effectColor = ColCardOutline;
+            rowOut.effectDistance = new Vector2(1.5f, -1.5f);
 
-            // Badge Color based on Tier
-            Color badgeCol = new Color(0.2f, 1f, 0.5f); // Green for Chai Tip
-            if (p.Tier.Contains("PATRON")) badgeCol = new Color(1f, 0.85f, 0.2f); // Gold
-            else if (p.Tier.Contains("BENEFACTOR")) badgeCol = new Color(1f, 0.35f, 0.85f); // Magenta
-            else if (p.Tier.Contains("FUEL")) badgeCol = new Color(0.2f, 0.85f, 1f); // Cyan
+            var hlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(22, 16, 8, 8);
+            hlg.spacing = 14f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
 
-            string badgeHex = ColorUtility.ToHtmlStringRGB(badgeCol);
-            CreateText(rowGo.transform, $"<color=#{badgeHex}><b>[{p.Tier}]</b></color>", 16, new Vector2(160, 0), TextAlignmentOptions.Center, 200);
+            // Left: Rank + Equal Supporter Name (high-contrast warm wood ink on cream parchment!)
+            var nameBox = new GameObject("NameSlot", typeof(RectTransform), typeof(LayoutElement));
+            nameBox.transform.SetParent(rowGo.transform, false);
+            var nameLe = nameBox.GetComponent<LayoutElement>();
+            nameLe.flexibleWidth = 1f;
+            nameLe.minWidth = 220f;
 
-            // Date
-            CreateText(rowGo.transform, $"<color=#888888>{p.FormattedDate}</color>", 14, new Vector2(320, 0), TextAlignmentOptions.Right, 130);
+            var nameTmp = CreateText(nameBox.transform, $"<color=#B84405>#{index}</color>   <color=#3A1704>{p.DisplayName}</color>", 22f, ColInkDark, TextAlignmentOptions.Left);
+            nameTmp.enableAutoSizing = true;
+            nameTmp.fontSizeMin = 15f;
+            nameTmp.fontSizeMax = 22f;
+
+            // Middle: Uniform Equal Supporter Pill (warm caramel-amber — 100% equal for everyone!)
+            var tagGo = new GameObject("EqualSupporterPill", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            tagGo.transform.SetParent(rowGo.transform, false);
+            var tagLe = tagGo.GetComponent<LayoutElement>();
+            tagLe.preferredWidth = 205f;
+            tagLe.minWidth = 190f;
+
+            var tagImg = tagGo.GetComponent<Image>();
+            tagImg.sprite = GetRoundedPillSprite();
+            tagImg.type = Image.Type.Sliced;
+            tagImg.color = new Color(0.80f, 0.46f, 0.10f, 1f);
+
+            var tagTxt = CreateText(tagGo.transform, "OFFICIAL SUPPORTER", 14f, new Color(1f, 0.97f, 0.88f, 1f), TextAlignmentOptions.Center);
+            tagTxt.enableAutoSizing = true;
+            tagTxt.fontSizeMin = 11f;
+            tagTxt.fontSizeMax = 14f;
+
+            // Right: Glossy Rounded BADGE Button (Download & Share Certificate)
+            var badgeBtnGo = new GameObject("GetBadgeBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            badgeBtnGo.transform.SetParent(rowGo.transform, false);
+            var bbLe = badgeBtnGo.GetComponent<LayoutElement>();
+            bbLe.preferredWidth = 118f;
+            bbLe.minWidth = 112f;
+
+            var bbImg = badgeBtnGo.GetComponent<Image>();
+            bbImg.sprite = GetRoundedPillSprite();
+            bbImg.type = Image.Type.Sliced;
+            bbImg.color = ColGold;
+
+            var capturedSupporter = p;
+            int capturedRank = index;
+            badgeBtnGo.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                SupporterBadgeCardModal.ShowForPatron(capturedSupporter, capturedRank);
+            });
+
+            var btnLbl = CreateText(badgeBtnGo.transform, "BADGE", 16f, ColInkDark, TextAlignmentOptions.Center);
+            btnLbl.raycastTarget = false;
 
             return rowGo;
         }
 
         #endregion
 
-        #region UI Construction Pipeline
+        #region UI Construction (Native Jungle Wood & Parchment)
 
         private void BuildUI()
         {
+            _font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+
             var canvasGo = new GameObject("CreditsCanvas", typeof(RectTransform));
             canvasGo.transform.SetParent(transform, false);
 
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 98;
+            _canvas.sortingOrder = 140;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 1.0f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            // Dark Backdrop
-            _modalRoot = new GameObject("Backdrop", typeof(RectTransform), typeof(Image));
+            // Warm Dark Jungle Backdrop (tap outside to close cleanly)
+            _modalRoot = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
             _modalRoot.transform.SetParent(canvasGo.transform, false);
-            var bgRect = _modalRoot.GetComponent<RectTransform>();
-            bgRect.anchorMin = Vector2.zero;
-            bgRect.anchorMax = Vector2.one;
-            bgRect.sizeDelta = Vector2.zero;
-            _modalRoot.GetComponent<Image>().color = new Color(0.02f, 0.02f, 0.04f, 0.90f);
+            var bgRt = _modalRoot.GetComponent<RectTransform>();
+            bgRt.anchorMin = Vector2.zero;
+            bgRt.anchorMax = Vector2.one;
+            bgRt.offsetMin = Vector2.zero;
+            bgRt.offsetMax = Vector2.zero;
+            _modalRoot.GetComponent<Image>().color = new Color(0.05f, 0.025f, 0.01f, 0.78f);
+            _modalRoot.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                Hide();
+            });
 
-            // Main Wood Window (940x860)
+            // Main Jungle Wooden Frame (Balanced footprint matching Settings popup: 1120 x 760)
             var winGo = new GameObject("Window", typeof(RectTransform), typeof(Image));
             winGo.transform.SetParent(_modalRoot.transform, false);
-            var winRect = winGo.GetComponent<RectTransform>();
-            winRect.sizeDelta = new Vector2(940, 860);
-            winRect.anchoredPosition = Vector2.zero;
-            winGo.GetComponent<Image>().color = new Color(0.14f, 0.09f, 0.05f, 0.98f);
+            _windowRt = winGo.GetComponent<RectTransform>();
+            _windowRt.sizeDelta = new Vector2(1120f, 760f);
+            _windowRt.anchoredPosition = new Vector2(0f, -8f);
+            _outerFrameImg = winGo.GetComponent<Image>();
+            _outerFrameImg.sprite = GetRoundedPanelSprite();
+            _outerFrameImg.type = Image.Type.Sliced;
+            _outerFrameImg.color = ColWarmWoodBorder;
 
-            var outline = winGo.AddComponent<Outline>();
-            outline.effectColor = new Color(0.85f, 0.65f, 0.25f, 1f);
-            outline.effectDistance = new Vector2(5f, -5f);
+            // Inner Content Area (tucked strictly INSIDE the wooden beams & corner bolts!)
+            var innerParchment = new GameObject("InnerParchment", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            innerParchment.transform.SetParent(winGo.transform, false);
+            var ipRt = innerParchment.GetComponent<RectTransform>();
+            _innerContentRoot = ipRt;
+            ipRt.anchorMin = Vector2.zero;
+            ipRt.anchorMax = Vector2.one;
+            ipRt.offsetMin = new Vector2(126f, 94f);
+            ipRt.offsetMax = new Vector2(-126f, -96f);
 
-            // Header Ribbon
+            var ipImg = innerParchment.GetComponent<Image>();
+            ipImg.sprite = GetRoundedPanelSprite();
+            ipImg.type = Image.Type.Sliced;
+            ipImg.color = new Color(ColParchmentBg.r, ColParchmentBg.g, ColParchmentBg.b, 0.92f);
+
+            var mainVlg = innerParchment.GetComponent<VerticalLayoutGroup>();
+            mainVlg.padding = new RectOffset(20, 20, 14, 14);
+            mainVlg.spacing = 12f;
+            mainVlg.childAlignment = TextAnchor.MiddleCenter;
+            mainVlg.childControlWidth = true;
+            mainVlg.childControlHeight = true;
+            mainVlg.childForceExpandWidth = true;
+            mainVlg.childForceExpandHeight = false;
+
+            // Overlapping Glossy Wooden Header Ribbon (sits cleanly on the top wood beam)
             var headerGo = new GameObject("HeaderRibbon", typeof(RectTransform), typeof(Image));
             headerGo.transform.SetParent(winGo.transform, false);
-            var hRect = headerGo.GetComponent<RectTransform>();
-            hRect.anchorMin = new Vector2(0f, 1f);
-            hRect.anchorMax = new Vector2(1f, 1f);
-            hRect.pivot = new Vector2(0.5f, 1f);
-            hRect.sizeDelta = new Vector2(0, 80);
-            headerGo.GetComponent<Image>().color = new Color(0.25f, 0.14f, 0.07f, 1f);
+            var hRt = headerGo.GetComponent<RectTransform>();
+            hRt.anchorMin = new Vector2(0.5f, 1f);
+            hRt.anchorMax = new Vector2(0.5f, 1f);
+            hRt.pivot = new Vector2(0.5f, 0.5f);
+            hRt.sizeDelta = new Vector2(560f, 68f);
+            hRt.anchoredPosition = new Vector2(0f, -44f);
+            var hImg = headerGo.GetComponent<Image>();
+            hImg.sprite = GetRoundedPillSprite();
+            hImg.type = Image.Type.Sliced;
+            hImg.color = ColActiveTab;
+            var hdrOut = headerGo.AddComponent<Outline>();
+            hdrOut.effectColor = ColDarkWoodOutline;
+            hdrOut.effectDistance = new Vector2(3f, -3f);
 
-            CreateText(headerGo.transform, "<color=#FFD700><b>GAME CREDITS & HALL OF FAME</b></color>", 32, new Vector2(0, -22), TextAlignmentOptions.Center, 800);
+            var hdrTxt = CreateText(headerGo.transform, "HALL OF FAME & TEAM", 30f, Color.white, TextAlignmentOptions.Center);
+            hdrTxt.outlineWidth = 0.18f;
+            hdrTxt.outlineColor = new Color32(48, 18, 4, 255);
 
-            // Close Button (Top-Right X)
+            // Top-Right Round Red X Close Button (sits right on the top-right wooden corner!)
             var closeBtnGo = new GameObject("CloseBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            closeBtnGo.transform.SetParent(headerGo.transform, false);
-            var clbRect = closeBtnGo.GetComponent<RectTransform>();
-            clbRect.anchorMin = new Vector2(1f, 0.5f);
-            clbRect.anchorMax = new Vector2(1f, 0.5f);
-            clbRect.sizeDelta = new Vector2(50, 50);
-            clbRect.anchoredPosition = new Vector2(-35, 0);
-            closeBtnGo.GetComponent<Image>().color = new Color(0.75f, 0.15f, 0.15f, 1f);
-            closeBtnGo.GetComponent<Button>().onClick.AddListener(Hide);
-            CreateText(closeBtnGo.transform, "<b>X</b>", 24, Vector2.zero, TextAlignmentOptions.Center, 50);
+            closeBtnGo.transform.SetParent(winGo.transform, false);
+            var clbRt = closeBtnGo.GetComponent<RectTransform>();
+            clbRt.anchorMin = new Vector2(1f, 1f);
+            clbRt.anchorMax = new Vector2(1f, 1f);
+            clbRt.pivot = new Vector2(0.5f, 0.5f);
+            clbRt.sizeDelta = new Vector2(78f, 78f);
+            clbRt.anchoredPosition = new Vector2(-84f, -64f);
+
+            _closeBtnImg = closeBtnGo.GetComponent<Image>();
+            _closeBtnImg.sprite = GetCircleSprite();
+            _closeBtnImg.color = ColCrimson;
+
+            closeBtnGo.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                Hide();
+            });
+            var closeTmp = CreateText(closeBtnGo.transform, "X", 32f, Color.white, TextAlignmentOptions.Center);
+            closeTmp.raycastTarget = false;
+            _closeXFallbackText = closeTmp.gameObject;
 
             // -------------------------------------------------------------
-            // TOP SWITCHER TABS (y = 295, height = 48)
+            // 1. ROUNDED TAB BAR (HALL OF FAME | INDIE TEAM) — fixed sleek height!
             // -------------------------------------------------------------
-            var tabsRow = new GameObject("TabsRow", typeof(RectTransform));
-            tabsRow.transform.SetParent(winGo.transform, false);
-            var tbRect = tabsRow.GetComponent<RectTransform>();
-            tbRect.sizeDelta = new Vector2(860, 48);
-            tbRect.anchoredPosition = new Vector2(0, 295);
+            var tabsRow = new GameObject("TabsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            tabsRow.transform.SetParent(innerParchment.transform, false);
+            var tabsLe = tabsRow.GetComponent<LayoutElement>();
+            tabsLe.minHeight = 50f;
+            tabsLe.preferredHeight = 50f;
+            tabsLe.flexibleHeight = 0f;
+            var tabsHlg = tabsRow.GetComponent<HorizontalLayoutGroup>();
+            tabsHlg.spacing = 14f;
+            tabsHlg.childControlWidth = true;
+            tabsHlg.childControlHeight = true;
+            tabsHlg.childForceExpandWidth = true;
+            tabsHlg.childForceExpandHeight = true;
 
-            // Tab 1: Core Team
-            _teamTabBtn = new GameObject("TeamTabBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            _teamTabBtn.transform.SetParent(tabsRow.transform, false);
-            var ttRt = _teamTabBtn.GetComponent<RectTransform>();
-            ttRt.sizeDelta = new Vector2(415, 46);
-            ttRt.anchoredPosition = new Vector2(-215, 0);
-            _teamTabImg = _teamTabBtn.GetComponent<Image>();
-            _teamTabImg.color = new Color(0.25f, 0.16f, 0.08f, 1f);
-            var ttOutline = _teamTabBtn.AddComponent<Outline>();
-            ttOutline.effectColor = new Color(0.6f, 0.45f, 0.2f, 0.8f);
-            ttOutline.effectDistance = new Vector2(1.5f, -1.5f);
-            _teamTabBtn.GetComponent<Button>().onClick.AddListener(() => SwitchTab(false));
-            var ttLbl = CreateText(_teamTabBtn.transform, "<color=#FFD700><b>CORE DEV TEAM</b></color>", 18, Vector2.zero, TextAlignmentOptions.Center, 380);
-            _teamTabLabel = ttLbl.GetComponent<TextMeshProUGUI>();
-
-            // Tab 2: Community Patrons
-            _patronsTabBtn = new GameObject("PatronsTabBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            _patronsTabBtn.transform.SetParent(tabsRow.transform, false);
-            var ptRt = _patronsTabBtn.GetComponent<RectTransform>();
-            ptRt.sizeDelta = new Vector2(415, 46);
-            ptRt.anchoredPosition = new Vector2(215, 0);
-            _patronsTabImg = _patronsTabBtn.GetComponent<Image>();
-            _patronsTabImg.color = new Color(0.12f, 0.08f, 0.05f, 0.9f);
-            var ptOutline = _patronsTabBtn.AddComponent<Outline>();
-            ptOutline.effectColor = new Color(0.6f, 0.45f, 0.2f, 0.8f);
-            ptOutline.effectDistance = new Vector2(1.5f, -1.5f);
-            _patronsTabBtn.GetComponent<Button>().onClick.AddListener(() => SwitchTab(true));
-            var ptLbl = CreateText(_patronsTabBtn.transform, "<color=#888888>COMMUNITY PATRONS</color>", 18, Vector2.zero, TextAlignmentOptions.Center, 380);
-            _patronsTabLabel = ptLbl.GetComponent<TextMeshProUGUI>();
+            _hallTabImg = CreateTabButton(tabsRow.transform, "HallTabBtn", "HALL OF FAME", out _hallTabLabel, () =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                SwitchTab(true);
+            });
+            _teamTabImg = CreateTabButton(tabsRow.transform, "TeamTabBtn", "INDIE TEAM", out _teamTabLabel, () =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                SwitchTab(false);
+            });
 
             // -------------------------------------------------------------
-            // VIEW 1: CORE DEV TEAM VIEW
+            // 2. VIEW A: HALL OF FAME (Flexible height — zero dead space!)
             // -------------------------------------------------------------
-            _teamViewRoot = new GameObject("TeamViewRoot", typeof(RectTransform));
-            _teamViewRoot.transform.SetParent(winGo.transform, false);
-            var tvrRt = _teamViewRoot.GetComponent<RectTransform>();
-            tvrRt.sizeDelta = new Vector2(860, 520);
-            tvrRt.anchoredPosition = new Vector2(0, -10);
+            _hallViewRoot = new GameObject("HallViewRoot", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            _hallViewRoot.transform.SetParent(innerParchment.transform, false);
+            var hvrLe = _hallViewRoot.GetComponent<LayoutElement>();
+            hvrLe.flexibleHeight = 1f;
+            var hvrVlg = _hallViewRoot.GetComponent<VerticalLayoutGroup>();
+            hvrVlg.spacing = 10f;
+            hvrVlg.childControlWidth = true;
+            hvrVlg.childControlHeight = true;
+            hvrVlg.childForceExpandWidth = true;
+            hvrVlg.childForceExpandHeight = false;
 
-            var vlgTeam = _teamViewRoot.AddComponent<VerticalLayoutGroup>();
-            vlgTeam.spacing = 8f;
-            vlgTeam.childControlWidth = true;
-            vlgTeam.childControlHeight = false;
-            vlgTeam.childForceExpandWidth = true;
-            vlgTeam.childForceExpandHeight = false;
+            // Rounded Cream/Wood Search Input Pill
+            var searchBoxGo = new GameObject("SearchBox", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            searchBoxGo.transform.SetParent(_hallViewRoot.transform, false);
+            var sbLe = searchBoxGo.GetComponent<LayoutElement>();
+            sbLe.minHeight = 46f;
+            sbLe.preferredHeight = 46f;
+            sbLe.flexibleHeight = 0f;
+            var sbImg = searchBoxGo.GetComponent<Image>();
+            sbImg.sprite = GetRoundedPillSprite();
+            sbImg.type = Image.Type.Sliced;
+            sbImg.color = ColParchmentWell;
+            var sbOut = searchBoxGo.AddComponent<Outline>();
+            sbOut.effectColor = new Color(0.55f, 0.28f, 0.08f, 0.75f);
+            sbOut.effectDistance = new Vector2(2f, -2f);
 
-            CreateCreditCard(_teamViewRoot.transform, "GAME DIRECTOR & LEAD DEV", "Clever vs Smart Indie Studio (India)", "Game Vision, Mechanics & Architecture");
-            CreateCreditCard(_teamViewRoot.transform, "MULTIPLAYER & SERVER INFRASTRUCTURE", "Global Photon / Unity Relay Coordinator", "Low-Latency Room Coordination Across All Regions");
-            CreateCreditCard(_teamViewRoot.transform, "ART & UI / UX DESIGN", "Handcrafted Nature & 2D Board Elements", "Dynamic Animations, Responsive Layouts & Sound Juicing");
-            CreateCreditCard(_teamViewRoot.transform, "SPECIAL THANKS", "Our Families, Beta Testers & Community", "To every player worldwide supporting independent game development!");
-
-            // -------------------------------------------------------------
-            // VIEW 2: COMMUNITY PATRONS (Dynamic from Firebase)
-            // -------------------------------------------------------------
-            _patronsViewRoot = new GameObject("PatronsViewRoot", typeof(RectTransform));
-            _patronsViewRoot.transform.SetParent(winGo.transform, false);
-            var pvrRt = _patronsViewRoot.GetComponent<RectTransform>();
-            pvrRt.sizeDelta = new Vector2(860, 540);
-            pvrRt.anchoredPosition = new Vector2(0, -15);
-
-            // Search Bar at Top of Patrons View (y = 230)
-            var searchBoxGo = new GameObject("SearchBox", typeof(RectTransform), typeof(Image));
-            searchBoxGo.transform.SetParent(_patronsViewRoot.transform, false);
-            var sbRt = searchBoxGo.GetComponent<RectTransform>();
-            sbRt.sizeDelta = new Vector2(840, 48);
-            sbRt.anchoredPosition = new Vector2(0, 230);
-            searchBoxGo.GetComponent<Image>().color = new Color(0.08f, 0.05f, 0.03f, 0.98f);
-            var sbOutline = searchBoxGo.AddComponent<Outline>();
-            sbOutline.effectColor = new Color(0.6f, 0.45f, 0.2f, 0.8f);
-            sbOutline.effectDistance = new Vector2(1.5f, -1.5f);
-
-            var inputFieldGo = new GameObject("InputField", typeof(RectTransform), typeof(TMP_InputField));
-            inputFieldGo.transform.SetParent(searchBoxGo.transform, false);
-            var ifRt = inputFieldGo.GetComponent<RectTransform>();
+            var inputGo = new GameObject("InputField", typeof(RectTransform), typeof(TMP_InputField));
+            inputGo.transform.SetParent(searchBoxGo.transform, false);
+            var ifRt = inputGo.GetComponent<RectTransform>();
             ifRt.anchorMin = Vector2.zero;
             ifRt.anchorMax = Vector2.one;
-            ifRt.sizeDelta = new Vector2(-20, -6);
-            ifRt.anchoredPosition = Vector2.zero;
+            ifRt.offsetMin = new Vector2(20f, 4f);
+            ifRt.offsetMax = new Vector2(-20f, -4f);
 
-            _searchInput = inputFieldGo.GetComponent<TMP_InputField>();
+            _searchInput = inputGo.GetComponent<TMP_InputField>();
+            var txtTmp = CreateText(inputGo.transform, "", 20f, ColInkDark, TextAlignmentOptions.Left);
+            _searchInput.textComponent = txtTmp;
+            var phTmp = CreateText(inputGo.transform, "Search your name in Hall of Fame...", 19f, new Color(0.52f, 0.34f, 0.18f, 0.85f), TextAlignmentOptions.Left);
+            _searchInput.placeholder = phTmp;
+            _searchInput.onValueChanged.AddListener(RefreshSupporterList);
 
-            // Text Component
-            var txtGo = CreateText(inputFieldGo.transform, "", 18, Vector2.zero, TextAlignmentOptions.Left, 800);
-            _searchInput.textComponent = txtGo.GetComponent<TextMeshProUGUI>();
+            // Count / Equal Treatment Line
+            var countGo = new GameObject("CountLine", typeof(RectTransform), typeof(LayoutElement));
+            countGo.transform.SetParent(_hallViewRoot.transform, false);
+            var cntLe = countGo.GetComponent<LayoutElement>();
+            cntLe.minHeight = 26f;
+            cntLe.preferredHeight = 26f;
+            cntLe.flexibleHeight = 0f;
+            _countText = CreateText(countGo.transform, "Proud community supporters:", 17f, ColInkDark, TextAlignmentOptions.Left);
 
-            // Placeholder Component
-            var phGo = CreateText(inputFieldGo.transform, "<color=#777777>🔍 Search by Supporter Name or Tier...</color>", 18, Vector2.zero, TextAlignmentOptions.Left, 800);
-            _searchInput.placeholder = phGo.GetComponent<TextMeshProUGUI>();
+            // Scrollable Parchment Well (Fills remaining height cleanly!)
+            var scrollWell = new GameObject("ScrollWell", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(LayoutElement));
+            scrollWell.transform.SetParent(_hallViewRoot.transform, false);
+            scrollWell.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            var swImg = scrollWell.GetComponent<Image>();
+            swImg.sprite = GetRoundedPanelSprite();
+            swImg.type = Image.Type.Sliced;
+            swImg.color = new Color(0.84f, 0.62f, 0.28f, 0.26f);
 
-            _searchInput.onValueChanged.AddListener((query) => RefreshPatronList(query));
-
-            // Count Text
-            var countGo = CreateText(_patronsViewRoot.transform, "Showing 6 incredible community supporters:", 16, new Vector2(-15, 192), TextAlignmentOptions.Left, 820);
-            _patronsCountText = countGo.GetComponent<TextMeshProUGUI>();
-
-            // Scroll View for Patrons
-            var scrollGo = new GameObject("PatronsScrollView", typeof(RectTransform), typeof(ScrollRect));
-            scrollGo.transform.SetParent(_patronsViewRoot.transform, false);
-            var sRt = scrollGo.GetComponent<RectTransform>();
-            sRt.sizeDelta = new Vector2(840, 340);
-            sRt.anchoredPosition = new Vector2(0, -10);
-
-            var scroll = scrollGo.GetComponent<ScrollRect>();
+            var scroll = scrollWell.GetComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.vertical = true;
-            scroll.scrollSensitivity = 25f;
+            scroll.scrollSensitivity = 28f;
 
-            var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
-            viewportGo.transform.SetParent(scrollGo.transform, false);
+            var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+            viewportGo.transform.SetParent(scrollWell.transform, false);
             var vpRt = viewportGo.GetComponent<RectTransform>();
             vpRt.anchorMin = Vector2.zero;
             vpRt.anchorMax = Vector2.one;
-            vpRt.sizeDelta = Vector2.zero;
-            viewportGo.GetComponent<Image>().color = Color.white;
-            viewportGo.GetComponent<Mask>().showMaskGraphic = false;
+            vpRt.offsetMin = new Vector2(10f, 10f);
+            vpRt.offsetMax = new Vector2(-10f, -10f);
+            viewportGo.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.001f);
 
             var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
             contentGo.transform.SetParent(viewportGo.transform, false);
             var cRt = contentGo.GetComponent<RectTransform>();
-            cRt.anchorMin = new Vector2(0, 1);
-            cRt.anchorMax = new Vector2(1, 1);
-            cRt.pivot = new Vector2(0.5f, 1);
-            cRt.sizeDelta = new Vector2(0, 0);
+            cRt.anchorMin = new Vector2(0f, 1f);
+            cRt.anchorMax = new Vector2(1f, 1f);
+            cRt.pivot = new Vector2(0.5f, 1f);
+            cRt.sizeDelta = Vector2.zero;
 
-            var vlgPatrons = contentGo.GetComponent<VerticalLayoutGroup>();
-            vlgPatrons.spacing = 4f;
-            vlgPatrons.childControlWidth = true;
-            vlgPatrons.childControlHeight = false;
-            vlgPatrons.childForceExpandWidth = true;
-            vlgPatrons.childForceExpandHeight = false;
+            var cVlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            cVlg.spacing = 8f;
+            cVlg.childControlWidth = true;
+            cVlg.childControlHeight = true;
+            cVlg.childForceExpandWidth = true;
+            cVlg.childForceExpandHeight = false;
 
-            var csf = contentGo.GetComponent<ContentSizeFitter>();
-            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            contentGo.GetComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             scroll.viewport = vpRt;
             scroll.content = cRt;
-            _patronsScrollContent = contentGo.transform;
+            _supportersScrollContent = contentGo.transform;
 
-            // Bottom CTA Button: Become a Supporter
-            var becomeBtnGo = new GameObject("BecomeSupporterBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            becomeBtnGo.transform.SetParent(_patronsViewRoot.transform, false);
-            var bsRt = becomeBtnGo.GetComponent<RectTransform>();
-            bsRt.sizeDelta = new Vector2(460, 46);
-            bsRt.anchoredPosition = new Vector2(0, -220);
-            becomeBtnGo.GetComponent<Image>().color = new Color(0.12f, 0.65f, 0.25f, 1f);
-            var bsOutline = becomeBtnGo.AddComponent<Outline>();
-            bsOutline.effectColor = new Color(0.4f, 1f, 0.6f, 0.8f);
-            bsOutline.effectDistance = new Vector2(2f, -2f);
+            // Compact Bottom CTA Button (returns cleanly to Settings & Support)
+            var ctaRow = new GameObject("CtaRow", typeof(RectTransform), typeof(LayoutElement));
+            ctaRow.transform.SetParent(_hallViewRoot.transform, false);
+            var ctaRowLe = ctaRow.GetComponent<LayoutElement>();
+            ctaRowLe.minHeight = 50f;
+            ctaRowLe.preferredHeight = 50f;
+            ctaRowLe.flexibleHeight = 0f;
 
-            becomeBtnGo.GetComponent<Button>().onClick.AddListener(() =>
+            var ctaBtnGo = new GameObject("SupportCtaBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            ctaBtnGo.transform.SetParent(ctaRow.transform, false);
+            var ctaRt = ctaBtnGo.GetComponent<RectTransform>();
+            ctaRt.anchorMin = new Vector2(0.5f, 0.5f);
+            ctaRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ctaRt.sizeDelta = new Vector2(460f, 48f);
+            var ctaImg = ctaBtnGo.GetComponent<Image>();
+            ctaImg.sprite = GetRoundedPillSprite();
+            ctaImg.type = Image.Type.Sliced;
+            ctaImg.color = ColEmerald;
+            var ctaOut = ctaBtnGo.AddComponent<Outline>();
+            ctaOut.effectColor = ColDarkWoodOutline;
+            ctaOut.effectDistance = new Vector2(2f, -2f);
+
+            ctaBtnGo.GetComponent<Button>().onClick.AddListener(() =>
             {
-                Hide();
-                if (SettingsModal.Instance != null)
-                {
-                    SettingsModal.Instance.Show();
-                }
+                AudioManager.Instance?.PlayButtonClick();
+                Hide(invokeOnClosed: true);
             });
+            var ctaTxt = CreateText(ctaBtnGo.transform, "+ SUPPORT OUR INDIE TEAM & JOIN", 18f, Color.white, TextAlignmentOptions.Center);
+            ctaTxt.raycastTarget = false;
 
-            CreateText(becomeBtnGo.transform, "<b>+ SUPPORT & GET YOUR NAME HERE ></b>", 18, Vector2.zero, TextAlignmentOptions.Center, 440);
+            // -------------------------------------------------------------
+            // 3. VIEW B: INDIE TEAM CREDITS (Clean parent padding & spacing inside parchment!)
+            // -------------------------------------------------------------
+            _teamViewRoot = new GameObject("TeamViewRoot", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+            _teamViewRoot.transform.SetParent(innerParchment.transform, false);
+            _teamViewRoot.GetComponent<LayoutElement>().flexibleHeight = 1f;
+            var tvrVlg = _teamViewRoot.GetComponent<VerticalLayoutGroup>();
+            tvrVlg.padding = new RectOffset(16, 16, 10, 14);
+            tvrVlg.spacing = 14f;
+            tvrVlg.childAlignment = TextAnchor.MiddleCenter;
+            tvrVlg.childControlWidth = true;
+            tvrVlg.childControlHeight = true;
+            tvrVlg.childForceExpandWidth = true;
+            tvrVlg.childForceExpandHeight = true;
 
-            // Default State
-            _patronsViewRoot.SetActive(false);
-            _teamViewRoot.SetActive(true);
+            RebuildTeamCards();
+
             _modalRoot.SetActive(false);
         }
 
-        private void CreateCreditCard(Transform parent, string role, string name, string subtext)
+        private void RebuildTeamCards()
         {
-            var card = new GameObject("Card_" + role, typeof(RectTransform), typeof(Image));
-            card.transform.SetParent(parent, false);
-            var rt = card.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(840, 105);
+            if (_teamViewRoot == null) return;
+            foreach (var go in _spawnedTeamCards)
+            {
+                if (go != null) Destroy(go);
+            }
+            _spawnedTeamCards.Clear();
 
-            card.GetComponent<Image>().color = new Color(0.09f, 0.06f, 0.04f, 0.95f);
-            var outline = card.AddComponent<Outline>();
-            outline.effectColor = new Color(0.45f, 0.32f, 0.16f, 0.7f);
-            outline.effectDistance = new Vector2(2f, -2f);
-
-            CreateText(card.transform, $"<color=#FFD700><b>{role}</b></color>", 19, new Vector2(0, 30), TextAlignmentOptions.Center, 800);
-            CreateText(card.transform, $"<b>{name}</b>", 21, new Vector2(0, 0), TextAlignmentOptions.Center, 800);
-            CreateText(card.transform, $"<color=#AAAAAA>{subtext}</color>", 15, new Vector2(0, -26), TextAlignmentOptions.Center, 800);
+            for (int i = 0; i < _teamCredits.Count; i++)
+            {
+                var c = _teamCredits[i];
+                _spawnedTeamCards.Add(CreateCreditCard(_teamViewRoot.transform, c.Role, c.Name, c.Subtitle));
+            }
         }
 
-        private GameObject CreateText(Transform parent, string content, float fontSize, Vector2 anchoredPos, TextAlignmentOptions alignment, float width = 800)
+        private async System.Threading.Tasks.Task FetchDynamicTeamCreditsAsync()
+        {
+            if (_isFetchingTeamCredits) return;
+            if (Application.internetReachability == NetworkReachability.NotReachable) return;
+            if ((Time.realtimeSinceStartup - _lastTeamFetchTime) < TeamCreditsCacheTtlSeconds) return;
+
+            _isFetchingTeamCredits = true;
+            try
+            {
+                const string url = "https://firestore.googleapis.com/v1/projects/smartvsclever/databases/(default)/documents/app_config/indie_team";
+                using (var req = UnityWebRequest.Get(url))
+                {
+                    req.timeout = 6;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await System.Threading.Tasks.Task.Yield();
+
+                    if (req.result == UnityWebRequest.Result.Success)
+                    {
+                        string json = req.downloadHandler.text;
+                        var fetched = new List<TeamCreditEntry>();
+                        for (int i = 1; i <= 8; i++)
+                        {
+                            string role = ExtractFirestoreString(json, $"card{i}_role");
+                            string name = ExtractFirestoreString(json, $"card{i}_name");
+                            string subtitle = ExtractFirestoreString(json, $"card{i}_subtitle");
+                            if (!string.IsNullOrEmpty(role) || !string.IsNullOrEmpty(name))
+                            {
+                                fetched.Add(new TeamCreditEntry
+                                {
+                                    Role = role,
+                                    Name = name,
+                                    Subtitle = subtitle
+                                });
+                            }
+                        }
+
+                        if (fetched.Count > 0)
+                        {
+                            _teamCredits.Clear();
+                            _teamCredits.AddRange(fetched);
+                            _lastTeamFetchTime = Time.realtimeSinceStartup;
+                            RebuildTeamCards();
+                        }
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                _isFetchingTeamCredits = false;
+            }
+        }
+
+        private static string ExtractFirestoreString(string json, string fieldName)
+        {
+            if (string.IsNullOrEmpty(json)) return "";
+            var m = Regex.Match(json, $"\"{fieldName}\"\\s*:\\s*\\{{\\s*\"stringValue\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+            if (!m.Success) return "";
+            return m.Groups[1].Value.Replace("\\n", "\n").Replace("\\\"", "\"").Replace("\\\\", "\\");
+        }
+
+        private Image CreateTabButton(Transform parent, string name, string label, out TextMeshProUGUI labelTmp, Action onClick)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var img = go.GetComponent<Image>();
+            img.sprite = GetRoundedPillSprite();
+            img.type = Image.Type.Sliced;
+            img.color = ColInactiveTab;
+
+            var outl = go.AddComponent<Outline>();
+            outl.effectColor = ColDarkWoodOutline;
+            outl.effectDistance = new Vector2(2f, -2f);
+
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+            labelTmp = CreateText(go.transform, label, 20f, Color.white, TextAlignmentOptions.Center);
+            labelTmp.raycastTarget = false;
+            return img;
+        }
+
+        private GameObject CreateCreditCard(Transform parent, string role, string title, string subtitle)
+        {
+            var card = new GameObject("CreditCard", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup));
+            card.transform.SetParent(parent, false);
+            var img = card.GetComponent<Image>();
+            img.sprite = GetRoundedPanelSprite();
+            img.type = Image.Type.Sliced;
+            img.color = ColCreamCard;
+
+            var outl = card.AddComponent<Outline>();
+            outl.effectColor = ColCardOutline;
+            outl.effectDistance = new Vector2(1.8f, -1.8f);
+
+            var vlg = card.GetComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(24, 24, 10, 10);
+            vlg.spacing = 2f;
+            vlg.childAlignment = TextAnchor.MiddleCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = true;
+
+            var rTmp = CreateText(card.transform, role, 14f, ColInkAccent, TextAlignmentOptions.Center);
+            var tTmp = CreateText(card.transform, title, 21f, ColInkDark, TextAlignmentOptions.Center);
+            var sTmp = CreateText(card.transform, subtitle, 15f, ColInkSubtle, TextAlignmentOptions.Center);
+            rTmp.raycastTarget = tTmp.raycastTarget = sTmp.raycastTarget = false;
+            return card;
+        }
+
+        private TextMeshProUGUI CreateText(Transform parent, string text, float fontSize, Color color, TextAlignmentOptions align)
         {
             var go = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
             go.transform.SetParent(parent, false);
             var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(width, 40);
-            rt.anchoredPosition = anchoredPos;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
 
             var tmp = go.GetComponent<TextMeshProUGUI>();
-            tmp.text = content;
+            if (_font != null) tmp.font = _font;
+            tmp.text = text;
             tmp.fontSize = fontSize;
-            tmp.alignment = alignment;
-            tmp.color = Color.white;
+            tmp.color = color;
+            tmp.alignment = align;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
 
-            return go;
+        #endregion
+
+        #region Procedural Crisp Rounded 9-Slice Sprites
+
+        public static Sprite GetRoundedPanelSprite()
+        {
+            if (_roundedPanelSprite == null) _roundedPanelSprite = CreateRoundedRectSprite(96, 96, 22);
+            return _roundedPanelSprite;
+        }
+
+        public static Sprite GetRoundedPillSprite()
+        {
+            if (_roundedPillSprite == null) _roundedPillSprite = CreateRoundedRectSprite(96, 96, 30);
+            return _roundedPillSprite;
+        }
+
+        public static Sprite GetCircleSprite()
+        {
+            if (_circleSprite == null) _circleSprite = CreateRoundedRectSprite(96, 96, 46);
+            return _circleSprite;
+        }
+
+        private static Sprite CreateRoundedRectSprite(int w, int h, int radius)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            var pixels = new Color32[w * h];
+            float r = Mathf.Clamp(radius, 2, Mathf.Min(w, h) / 2 - 1);
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float dx = 0f;
+                    float dy = 0f;
+                    if (x < r) dx = r - x;
+                    else if (x > w - 1 - r) dx = x - (w - 1 - r);
+
+                    if (y < r) dy = r - y;
+                    else if (y > h - 1 - r) dy = y - (h - 1 - r);
+
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float alpha = Mathf.Clamp01(r - dist + 0.5f);
+                    pixels[y * w + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+
+            int border = Mathf.Clamp(radius + 2, 4, Mathf.Min(w, h) / 2 - 2);
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
         }
 
         #endregion

@@ -430,6 +430,8 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
                 {
                     SetLiveCoins(settledCoins);
                     OnMatchSettled?.Invoke(LastMatchCoinDelta, LastMatchSettlementSummary);
+                    // Pull authoritative server-written W/L, Last 5 Form, Streaks & Coins Won/Lost from users/{uid}
+                    _ = PlayerProfileStatsService.Instance?.FetchFromFirestoreAsync();
                     return LastMatchCoinDelta;
                 }
             }

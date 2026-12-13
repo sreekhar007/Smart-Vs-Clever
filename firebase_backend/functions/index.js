@@ -5,6 +5,15 @@ admin.initializeApp();
 const db = admin.firestore();
 const DEFAULT_STARTER_COINS = 500;
 const MIN_BID_COINS = 10;
+const ANALYTICS_SHARD_COUNT = 10;
+
+// Scale-Safe Distributed Analytics Counter (avoids Firestore's 1 write/sec single-document hotspot!)
+// Always runs OUTSIDE critical player coin transactions so analytics can NEVER abort a player's payout.
+function incrementAnalyticsShard(baseDocName, fields) {
+  const shardId = Math.floor(Math.random() * ANALYTICS_SHARD_COUNT);
+  const shardRef = db.collection("analytics").doc(`${baseDocName}_shard_${shardId}`);
+  return shardRef.set(fields, { merge: true }).catch(() => {});
+}
 
 // 1. Initialize Player Wallet (Grants 500 free coins ONCE per Google Play Games account)
 exports.initPlayerWallet = functions.https.onRequest(async (req, res) => {
@@ -114,8 +123,8 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
     if (!roomId) return res.status(400).json({ error: "Missing roomId" });
 
     const roomRef = db.collection("matchRooms").doc(String(roomId));
-    const analyticsRef = db.collection("analytics").doc("economy_summary");
 
+    let settledPot = 0;
     const callerCoins = await db.runTransaction(async (tx) => {
       // Firestore requires ALL reads (tx.get) to execute BEFORE any writes (tx.set / tx.update)
       const roomSnap = await tx.get(roomRef);
@@ -123,8 +132,17 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
       const room = roomSnap.data();
 
       const callerRef = db.collection("users").doc(String(callerUid || room.p1Uid));
+      const p1UidStr = String(room.p1Uid || "");
+      const p2UidStr = String(room.p2Uid || "");
+      const isBot = room.roomType === "bot" || p2UidStr.startsWith("bot_");
+
+      const p1Ref = p1UidStr ? db.collection("users").doc(p1UidStr) : null;
+      const p2Ref = (!isBot && p2UidStr) ? db.collection("users").doc(p2UidStr) : null;
+
       const callerSnap = await tx.get(callerRef);
-      const analyticsSnap = await tx.get(analyticsRef);
+      const p1Snap = p1Ref ? (p1Ref.id === callerRef.id ? callerSnap : await tx.get(p1Ref)) : null;
+      const p2Snap = p2Ref ? (p2Ref.id === callerRef.id ? callerSnap : await tx.get(p2Ref)) : null;
+
       let currentCallerCoins = callerSnap.exists ? (callerSnap.data().coins || 0) : 0;
 
       // Idempotency guard: prevent double payout
@@ -132,35 +150,78 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
         return currentCallerCoins;
       }
 
+      settledPot = room.totalPot || 0;
       const nowUtc = Math.floor(Date.now() / 1000);
-      const isBot = room.roomType === "bot" || String(room.p2Uid).startsWith("bot_");
+      const appendForm = (prev, ch) => {
+        const s = String(prev || "") + ch;
+        return s.length > 5 ? s.slice(s.length - 5) : s;
+      };
 
       if (!winnerUid) {
-        // Draw -> refund each player their own exact bid
-        const p1Ref = db.collection("users").doc(String(room.p1Uid));
-        tx.set(p1Ref, { coins: admin.firestore.FieldValue.increment(room.p1Bid), lastUpdatedUtc: nowUtc }, { merge: true });
-        if (!isBot) {
-          const p2Ref = db.collection("users").doc(String(room.p2Uid));
-          tx.set(p2Ref, { coins: admin.firestore.FieldValue.increment(room.p2Bid), lastUpdatedUtc: nowUtc }, { merge: true });
+        // Draw -> refund each player their own exact bid + record draw & form 'D'
+        if (p1Ref) {
+          const d1 = p1Snap && p1Snap.exists ? p1Snap.data() : {};
+          tx.set(p1Ref, {
+            coins: admin.firestore.FieldValue.increment(room.p1Bid),
+            matchesDrawn: admin.firestore.FieldValue.increment(1),
+            last5Results: appendForm(d1.last5Results, "D"),
+            lastUpdatedUtc: nowUtc,
+          }, { merge: true });
+        }
+        if (p2Ref) {
+          const d2 = p2Snap && p2Snap.exists ? p2Snap.data() : {};
+          tx.set(p2Ref, {
+            coins: admin.firestore.FieldValue.increment(room.p2Bid),
+            matchesDrawn: admin.firestore.FieldValue.increment(1),
+            last5Results: appendForm(d2.last5Results, "D"),
+            lastUpdatedUtc: nowUtc,
+          }, { merge: true });
         }
         tx.update(roomRef, { status: "DRAW_REFUNDED", p1Score: Number(p1Score) || 0, p2Score: Number(p2Score) || 0, endReason: endReason || "draw", updatedAtUtc: nowUtc });
         if (callerUid === room.p1Uid) currentCallerCoins += room.p1Bid;
         else if (callerUid === room.p2Uid) currentCallerCoins += room.p2Bid;
       } else {
-        const winnerIsBot = String(winnerUid).startsWith("bot_");
+        const winUidStr = String(winnerUid);
+        const winnerIsBot = winUidStr.startsWith("bot_");
+
+        // Credit winner with full pot + increment wins, streak, coins won, and 'W' form
         if (!winnerIsBot) {
-          const winRef = db.collection("users").doc(String(winnerUid));
+          const winRef = (p1Ref && p1Ref.id === winUidStr) ? p1Ref : ((p2Ref && p2Ref.id === winUidStr) ? p2Ref : db.collection("users").doc(winUidStr));
+          const winSnap = (p1Snap && p1Ref && p1Ref.id === winUidStr) ? p1Snap : ((p2Snap && p2Ref && p2Ref.id === winUidStr) ? p2Snap : null);
+          const wd = winSnap && winSnap.exists ? winSnap.data() : {};
+          const nextStreak = (Number(wd.currentWinStreak) || 0) + 1;
+          const nextBest = Math.max(Number(wd.bestWinStreak) || 0, nextStreak);
           tx.set(winRef, {
             coins: admin.firestore.FieldValue.increment(room.totalPot),
             matchesWon: admin.firestore.FieldValue.increment(1),
             totalCoinsWon: admin.firestore.FieldValue.increment(room.totalPot),
+            currentWinStreak: nextStreak,
+            bestWinStreak: nextBest,
+            last5Results: appendForm(wd.last5Results, "W"),
             lastUpdatedUtc: nowUtc,
           }, { merge: true });
-          if (callerUid === winnerUid) currentCallerCoins += room.totalPot;
+          if (callerUid === winUidStr) currentCallerCoins += room.totalPot;
         }
+
+        // Record loss, lost bid coins, reset win streak, and 'L' form on the losing human player
+        const loserIsP1 = p1UidStr && p1UidStr !== winUidStr;
+        const loserRef = loserIsP1 ? p1Ref : p2Ref;
+        const loserSnap = loserIsP1 ? p1Snap : p2Snap;
+        const loserBid = loserIsP1 ? (Number(room.p1Bid) || 0) : (Number(room.p2Bid) || 0);
+        if (loserRef && loserRef.id !== winUidStr) {
+          const ld = loserSnap && loserSnap.exists ? loserSnap.data() : {};
+          tx.set(loserRef, {
+            matchesLost: admin.firestore.FieldValue.increment(1),
+            totalCoinsLost: admin.firestore.FieldValue.increment(loserBid),
+            currentWinStreak: 0,
+            last5Results: appendForm(ld.last5Results, "L"),
+            lastUpdatedUtc: nowUtc,
+          }, { merge: true });
+        }
+
         tx.update(roomRef, {
           status: "SETTLED",
-          winnerUid: String(winnerUid),
+          winnerUid: winUidStr,
           p1Score: Number(p1Score) || 0,
           p2Score: Number(p2Score) || 0,
           endReason: endReason || "normal",
@@ -168,17 +229,18 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
         });
       }
 
-      const prevHighest = analyticsSnap.exists ? (analyticsSnap.data().highestPot || 0) : 0;
-      tx.set(analyticsRef, {
-        totalRooms: admin.firestore.FieldValue.increment(1),
-        totalCoinsWagered: admin.firestore.FieldValue.increment(room.totalPot),
-        highestPot: Math.max(prevHighest, room.totalPot),
-        lastRoomId: String(roomId),
-        lastUpdatedUtc: nowUtc,
-      }, { merge: true });
-
       return currentCallerCoins;
     });
+
+    // Scale-safe sharded analytics update OUTSIDE the player payout transaction (zero contention!)
+    if (settledPot > 0) {
+      await incrementAnalyticsShard("economy_summary", {
+        totalRooms: admin.firestore.FieldValue.increment(1),
+        totalCoinsWagered: admin.firestore.FieldValue.increment(settledPot),
+        lastRoomId: String(roomId),
+        lastUpdatedUtc: Math.floor(Date.now() / 1000),
+      });
+    }
 
     return res.status(200).json({ callerCoins });
   } catch (err) {
@@ -305,99 +367,26 @@ exports.syncPlayerBehavior = functions.https.onRequest(async (req, res) => {
       lastActiveUtc: nowUtc,
     };
 
-    const batch = db.batch();
-    // Single authoritative write per sync into player_analytics/{uid} (50% fewer Firestore writes, 100% full behavioral data)
-    batch.set(analyticsDocRef, payload, { merge: true });
+    // Single authoritative write per sync into player_analytics/{uid} (zero global doc contention!)
+    await analyticsDocRef.set(payload, { merge: true });
 
     if (deltaInterstitials > 0 || deltaRewarded > 0) {
-      batch.set(globalAdRef, {
+      await incrementAnalyticsShard("ad_engine_summary", {
         totalInterstitialsShown: admin.firestore.FieldValue.increment(deltaInterstitials),
         totalRewardedAdsWatched: admin.firestore.FieldValue.increment(deltaRewarded),
         lastUpdatedUtc: nowUtc,
-      }, { merge: true });
+      });
     }
 
-    await batch.commit();
     return res.status(200).json({ ok: true, segment });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-// 7. Server-Authoritative Purchase & Donation History Logger (IAP Coins, No-Ads VIP, Settings Donations)
+// 7. Legacy Purchase History Logger (Hardened: read-only audit log; real coin delivery strictly via verifyGooglePurchase!)
 exports.recordPurchaseHistory = functions.https.onRequest(async (req, res) => {
-  try {
-    const b = req.body || {};
-    const uid = b.uid ? String(b.uid) : "";
-    const productId = b.productId ? String(b.productId) : "";
-    if (!uid || !productId) return res.status(400).json({ error: "Missing uid or productId" });
-
-    const purchaseType = String(b.purchaseType || "iap"); // "iap" | "no_ads_vip" | "donation"
-    const amountUsd = Math.max(0, Number(b.amountUsd) || 0);
-    const currency = String(b.currency || "USD");
-    const coinsGranted = Math.max(0, Math.min(1000000, Math.floor(Number(b.coinsGranted) || 0)));
-    const grantsNoAds = Boolean(b.grantsNoAds) || purchaseType === "no_ads_vip";
-    const transactionId = String(b.transactionId || `tx_${Date.now()}_${Math.floor(Math.random() * 9999)}`);
-    const nowUtc = Math.floor(Date.now() / 1000);
-
-    const userRef = db.collection("users").doc(uid);
-    const histRef = userRef.collection("purchase_history").doc(transactionId);
-    const revRef = db.collection("analytics").doc("revenue_summary");
-
-    const result = await db.runTransaction(async (tx) => {
-      const userSnap = await tx.get(userRef);
-      const existingTx = await tx.get(histRef);
-
-      const userData = userSnap.exists ? userSnap.data() : {};
-      const currentCoins = typeof userData.coins === "number" ? userData.coins : DEFAULT_STARTER_COINS;
-
-      // Idempotency guard: never double-credit the same transactionId
-      if (existingTx.exists) {
-        return { duplicate: true, coins: currentCoins, hasRemovedAds: Boolean(userData.hasRemovedAds), isSupporter: Boolean(userData.isSupporter) };
-      }
-
-      const newCoins = currentCoins + coinsGranted;
-      const newHasRemovedAds = Boolean(userData.hasRemovedAds) || grantsNoAds;
-
-      tx.set(histRef, {
-        transactionId,
-        productId,
-        purchaseType,
-        amountUsd,
-        currency,
-        coinsGranted,
-        grantsNoAds,
-        displayName: String(b.displayName || userData.displayName || "Player"),
-        platform: String(b.platform || "Android"),
-        purchasedAtUtc: nowUtc,
-      });
-
-      tx.set(userRef, {
-        userId: uid,
-        displayName: String(b.displayName || userData.displayName || "Player"),
-        coins: newCoins,
-        hasRemovedAds: newHasRemovedAds,
-        isSupporter: true,
-        purchaseCount: admin.firestore.FieldValue.increment(1),
-        totalSpentUsd: admin.firestore.FieldValue.increment(amountUsd),
-        lastPurchaseUtc: nowUtc,
-        lastUpdatedUtc: nowUtc,
-      }, { merge: true });
-
-      tx.set(revRef, {
-        totalTransactions: admin.firestore.FieldValue.increment(1),
-        totalRevenueUsd: admin.firestore.FieldValue.increment(amountUsd),
-        totalCoinsPurchased: admin.firestore.FieldValue.increment(coinsGranted),
-        lastTransactionAtUtc: nowUtc,
-      }, { merge: true });
-
-      return { duplicate: false, coins: newCoins, hasRemovedAds: newHasRemovedAds, isSupporter: true };
-    });
-
-    return res.status(200).json(result);
-  } catch (err) {
-    return res.status(500).json({ error: err.message });
-  }
+  return res.status(410).json({ error: "Deprecated endpoint. Use verifyGooglePurchase." });
 });
 
 // 8. Server-Authoritative Daily Rewarded Video Ad Coin Payout (5 Tiers: 100, 150, 200, 250, 300)
@@ -412,41 +401,49 @@ exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
     }
 
     const todayUtc = new Date().toISOString().slice(0, 10);
-    const claimField = `rewardedTier_${todayUtc}_${tier}`;
     const rewardCoins = FREE_AD_TIER_REWARDS[tier];
     const nowUtc = Math.floor(Date.now() / 1000);
 
     const userRef = db.collection("users").doc(String(uid));
-    const globalAdRef = db.collection("analytics").doc("ad_engine_summary");
 
     const result = await db.runTransaction(async (tx) => {
       const snap = await tx.get(userRef);
       const data = snap.exists ? snap.data() : {};
       const currentCoins = typeof data.coins === "number" ? data.coins : DEFAULT_STARTER_COINS;
 
-      if (data[claimField] === true) {
+      // Constant O(1) document size: store only today's claimed tier indices (no unbounded daily field bloat!)
+      const sameDay = data.lastRewardedAdDate === todayUtc;
+      const claimedToday = sameDay && Array.isArray(data.rewardedTiersClaimedToday)
+        ? [...data.rewardedTiersClaimedToday]
+        : [];
+
+      if (claimedToday.includes(tier) || data[`rewardedTier_${todayUtc}_${tier}`] === true) {
         return { alreadyClaimed: true, coins: currentCoins, awarded: 0 };
       }
 
+      claimedToday.push(tier);
       const newCoins = currentCoins + rewardCoins;
-      const updates = {
+      tx.set(userRef, {
         userId: String(uid),
         displayName: displayName || data.displayName || "Player",
         coins: newCoins,
+        lastRewardedAdDate: todayUtc,
+        rewardedTiersClaimedToday: claimedToday,
         rewardedAdsClaimed: admin.firestore.FieldValue.increment(1),
-        lastUpdatedUtc: nowUtc,
-      };
-      updates[claimField] = true;
-
-      tx.set(userRef, updates, { merge: true });
-      tx.set(globalAdRef, {
-        totalRewardedPayouts: admin.firestore.FieldValue.increment(1),
-        totalRewardedCoinsGranted: admin.firestore.FieldValue.increment(rewardCoins),
         lastUpdatedUtc: nowUtc,
       }, { merge: true });
 
       return { alreadyClaimed: false, coins: newCoins, awarded: rewardCoins };
     });
+
+    // Scale-safe sharded ad analytics OUTSIDE player transaction
+    if (!result.alreadyClaimed) {
+      await incrementAnalyticsShard("ad_engine_summary", {
+        totalRewardedPayouts: admin.firestore.FieldValue.increment(1),
+        totalRewardedCoinsGranted: admin.firestore.FieldValue.increment(rewardCoins),
+        lastUpdatedUtc: nowUtc,
+      });
+    }
 
     return res.status(200).json(result);
   } catch (err) {
@@ -574,12 +571,18 @@ exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
         lastUpdatedUtc: nowUtc,
       }, { merge: true });
 
-      tx.set(revRef, {
-        totalTransactions: admin.firestore.FieldValue.increment(1),
-        totalRevenueUsd: admin.firestore.FieldValue.increment(catalogItem.usd),
-        totalCoinsPurchased: admin.firestore.FieldValue.increment(catalogItem.coins),
-        lastTransactionAtUtc: nowUtc,
-      }, { merge: true });
+      // Automatically immortalize Settings & Support contributors in the global Hall of Fame!
+      // Every supporter is treated 100% equally regardless of contribution amount.
+      if (catalogItem.type === "donation") {
+        const patronRef = db.collection("community_patrons").doc(`${uid}_${nowUtc}`);
+        tx.set(patronRef, {
+          userId: uid,
+          displayName: displayName || userData.displayName || "Supporter",
+          tier: "Official Supporter",
+          amount: `$${catalogItem.usd.toFixed(2)}`,
+          timestamp: nowUtc,
+        });
+      }
 
       return {
         verified: true,
@@ -591,6 +594,16 @@ exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
       };
     });
 
+    // Scale-safe sharded revenue analytics OUTSIDE the player IAP transaction (zero contention!)
+    if (result.verified && !result.duplicate) {
+      await incrementAnalyticsShard("revenue_summary", {
+        totalTransactions: admin.firestore.FieldValue.increment(1),
+        totalRevenueUsd: admin.firestore.FieldValue.increment(catalogItem.usd),
+        totalCoinsPurchased: admin.firestore.FieldValue.increment(catalogItem.coins),
+        lastTransactionAtUtc: nowUtc,
+      });
+    }
+
     return res.status(200).json(result);
   } catch (err) {
     return res.status(500).json({ verified: false, error: err.message });
@@ -598,6 +611,7 @@ exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
 });
 
 // 10. Server-Authoritative Yesterday's Daily Leaderboard Top-10 Prize Distribution (UTC Day)
+// Scale-Safe: Checks player claim status FIRST (1 read) & queries ONLY top 25 scores (never scans whole collection!)
 const DAILY_LEADERBOARD_PRIZES = [2500, 1500, 1000, 500, 500, 250, 250, 250, 250, 250];
 
 exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res) => {
@@ -607,14 +621,30 @@ exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res)
 
     const safeUid = String(uid);
     const yesterdayUtc = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const userRef = db.collection("users").doc(safeUid);
+
+    // Fast-path check (1 read): if player already claimed yesterday's reward, skip leaderboard query completely!
+    const preUserSnap = await userRef.get();
+    if (preUserSnap.exists && preUserSnap.data().lastLeaderboardRewardDate === yesterdayUtc) {
+      return res.status(200).json({
+        eligible: true,
+        alreadyClaimed: true,
+        rank: preUserSnap.data().lastLeaderboardRewardRank || 0,
+        awarded: 0,
+        coins: preUserSnap.data().coins || DEFAULT_STARTER_COINS,
+        dateKey: yesterdayUtc,
+      });
+    }
+
+    // Scale-safe bounded query: read at most Top 25 scores (uses default single-field index, O(1) cost at 1M players!)
     const entriesCol = db.collection("daily_leaderboards").doc(yesterdayUtc).collection("entries");
-    const entriesSnap = await entriesCol.get();
+    const entriesSnap = await entriesCol.orderBy("score", "desc").limit(25).get();
 
     if (entriesSnap.empty) {
       return res.status(200).json({ eligible: false, alreadyClaimed: false, rank: 0, awarded: 0, dateKey: yesterdayUtc });
     }
 
-    // Sort all yesterday's players by wins descending (tie-break: earlier updatedAt wins)
+    // Sort top candidates by score descending (tie-break: earlier updatedAt wins)
     const ranked = [];
     entriesSnap.forEach((doc) => {
       const d = doc.data() || {};
@@ -637,7 +667,6 @@ exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res)
     const rank = idx + 1;
     const rewardCoins = DAILY_LEADERBOARD_PRIZES[idx];
     const nowUtc = Math.floor(Date.now() / 1000);
-    const userRef = db.collection("users").doc(safeUid);
 
     const txResult = await db.runTransaction(async (tx) => {
       const userSnap = await tx.get(userRef);
@@ -663,6 +692,29 @@ exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res)
     });
 
     return res.status(200).json(txResult);
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// 11. O(1) Server-Authoritative Auto-Detected Device Country Code Recorder (safe under allow write: if false)
+exports.updatePlayerCountry = functions.https.onRequest(async (req, res) => {
+  try {
+    const { uid, countryCode } = req.body || {};
+    if (!uid || !countryCode) return res.status(400).json({ error: "Missing uid or countryCode" });
+
+    const safeIso = String(countryCode).trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(safeIso)) {
+      return res.status(400).json({ error: "Invalid ISO-2 countryCode" });
+    }
+
+    const nowUtc = Math.floor(Date.now() / 1000);
+    await db.collection("users").doc(String(uid)).set({
+      countryCode: safeIso,
+      lastUpdatedUtc: nowUtc,
+    }, { merge: true });
+
+    return res.status(200).json({ ok: true, countryCode: safeIso });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

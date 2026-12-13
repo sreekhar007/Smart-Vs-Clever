@@ -90,8 +90,12 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         private void OnEnable()
         {
+            // Only activate leaderboard UI & countdown if this is a real configured Leaderboard popup
+            if (rowTemplate == null || scrollContent == null) return;
+
             EnsureLeaderboardManagerExists();
             EnsureResetTimerLabel();
+            if (resetTimerText != null) resetTimerText.gameObject.SetActive(true);
 
             if (!_capturedBaseScale && transform.localScale.sqrMagnitude > 0.0001f)
             {
@@ -136,6 +140,12 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             if (_rowsCascadeRoutine != null) { StopCoroutine(_rowsCascadeRoutine); _rowsCascadeRoutine = null; }
             if (_timerPulseRoutine != null) { StopCoroutine(_timerPulseRoutine); _timerPulseRoutine = null; }
             if (_capturedBaseScale) transform.localScale = _basePopupScale;
+
+            // Strictly hide the auto-created countdown label whenever the Leaderboard closes so it NEVER leaks onto Store/Settings!
+            if (resetTimerText != null)
+            {
+                resetTimerText.gameObject.SetActive(false);
+            }
         }
 
         private void Update()
@@ -157,6 +167,7 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         private void EnsureResetTimerLabel()
         {
+            if (rowTemplate == null || scrollContent == null) return;
             if (resetTimerText != null) return;
 
             // 1. Check if there is already a timer TMP_Text child in the popup

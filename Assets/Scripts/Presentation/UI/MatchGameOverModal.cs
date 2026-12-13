@@ -137,8 +137,16 @@ namespace CleverVsSmart.Presentation.UI
             if (Instance == this) Instance = null;
         }
 
+        private bool _recordedCoinDeltaForMatch = false;
+
         private void HandleEconomySettled(int coinDelta, string summary)
         {
+            if (!_recordedCoinDeltaForMatch && coinDelta != 0)
+            {
+                _recordedCoinDeltaForMatch = true;
+                CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.Instance?.ApplySettledCoinDelta(coinDelta);
+            }
+
             if (_statsSubtext == null || string.IsNullOrEmpty(summary)) return;
             int revealed = GameManager.Instance?.GridModel?.CountTotalRevealedVertices() ?? 0;
             string colorHex = coinDelta > 0 ? "#FFD700" : (coinDelta < 0 ? "#FF6655" : "#88EEFF");
@@ -554,6 +562,16 @@ namespace CleverVsSmart.Presentation.UI
             PlayerId localPlayerId = gm != null ? gm.LocalPlayerId : PlayerId.Smart;
             bool isLocalWinner = winner.HasValue && winner.Value == localPlayerId;
             bool isDraw = !winner.HasValue;
+
+            // Record Online / Random match outcome into Player Profile Stats (Last 5 Form, W/L, Streaks, Coins)
+            _recordedCoinDeltaForMatch = false;
+            if (GameManager.IsOnlineMatch || CleverVsSmart.AI.CleverBotEngine.IsBotMatch)
+            {
+                var econNow = CleverVsSmart.Containers.SecureServices.CloudData.FirebaseEconomyService.Instance;
+                int immediateDelta = (econNow != null && !string.IsNullOrEmpty(econNow.LastMatchSettlementSummary)) ? econNow.LastMatchCoinDelta : 0;
+                if (immediateDelta != 0) _recordedCoinDeltaForMatch = true;
+                CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.Instance?.RecordMatchResult(isLocalWinner, isDraw, immediateDelta);
+            }
 
             // Theme ribbon & sunburst color based on outcome
             if (_ribbonImg != null)

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: AudioLibraryConfig
   m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Containers.SecureServices.Audio.AudioLibraryConfig
   backgroundMusic: {fileID: 8300000, guid: b840be36de798ca41bb545e3db3335d6, type: 3}
-  musicVolume: 0.45
+  musicVolume: 0.8
   buttonClickSfx: {fileID: 8300000, guid: d4da4a5000577944e8ebf792cd1a5f26, type: 3}
   sfxVolume: 0.85
   rotationSfx: {fileID: 8300000, guid: a202b9ffe405bf24d949e913ecb4266a, type: 3}
@@ -28,3 +28,7 @@ MonoBehaviour:
   multiplierVolume: 1
   emoteSfx: {fileID: 8300000, guid: d89797e40bb9f1a4099d9fd91ea0fa3a, type: 3}
   emoteVolume: 0.95
+  animationSfx: {fileID: 8300000, guid: 157236f8a06ab314180223ef4299f82a, type: 3}
+  animationVolume: 0.9
+  freezeTileSfx: {fileID: 8300000, guid: 1139fd95f6e7d284c990a7d5b2b77d0d, type: 3}
+  freezeTileVolume: 0.95

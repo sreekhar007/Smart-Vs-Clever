@@ -87,6 +87,18 @@ namespace CleverVsSmart.Presentation.UI
             if (!OfflineConnectionGuard.IsOnline) return;
             if (IsOpen || this == null || !gameObject.activeInHierarchy) return;
 
+            // Wait up to 3.5s on cold start / fresh rebuild for Google Play Games auth to settle
+            // so we ALWAYS check Firebase with the player's REAL Google Play account UID (never a temp pre-auth ID!)
+            var auth = CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance;
+            float authWait = 0f;
+            while (auth != null && !auth.IsSignedIn && authWait < 3.5f)
+            {
+                await System.Threading.Tasks.Task.Delay(150);
+                authWait += 0.15f;
+                if (this == null || !gameObject.activeInHierarchy || !OfflineConnectionGuard.IsOnline) return;
+                auth = CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance;
+            }
+
             if (DailyLoginRewardService.Instance == null)
             {
                 new GameObject("[DailyLoginRewardService]").AddComponent<DailyLoginRewardService>();

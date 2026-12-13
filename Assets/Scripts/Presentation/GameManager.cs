@@ -167,8 +167,8 @@ namespace CleverVsSmart.Presentation
 
         private void Update()
         {
-            // Pause match timer, turn timer, and all board input while the Pre-Match Bidding Window is active!
-            if (CleverVsSmart.Presentation.UI.PreMatchBiddingModal.IsBiddingActive)
+            // Pause match timer, turn timer, and all board input while the Pre-Match Bidding Window or Match-Start Shuffle Intro is active!
+            if (CleverVsSmart.Presentation.UI.PreMatchBiddingModal.IsBiddingActive || BoardGridView.IsShuffleIntroActive)
             {
                 return;
             }
@@ -817,6 +817,60 @@ namespace CleverVsSmart.Presentation
             UpdateRotationButtonStates();
         }
 
+        /// <summary>
+        /// Returns the exact screen-space center of the active player's Clockwise or Anti-Clockwise
+        /// rotate button (supports both 2D sprite buttons and uGUI Buttons). Used by the First-Square Tutorial.
+        /// </summary>
+        public bool TryGetRotateButtonScreenPosition(PlayerId player, RotationDirection direction, out Vector2 screenPos)
+        {
+            screenPos = Vector2.zero;
+            Camera cam = Camera.main ?? FindFirstObjectByType<Camera>();
+
+            // 1. Prefer 2D Sprite rotation buttons (used in the Jungle HUD)
+            GameObject spriteBtn = null;
+            if (player == PlayerId.Smart)
+            {
+                spriteBtn = direction == RotationDirection.Clockwise
+                    ? p1RotateClockwiseSprite
+                    : p1RotateCounterClockwiseSprite;
+            }
+            else
+            {
+                spriteBtn = direction == RotationDirection.Clockwise
+                    ? p2RotateClockwiseSprite
+                    : p2RotateCounterClockwiseSprite;
+            }
+
+            if (spriteBtn != null && spriteBtn.activeInHierarchy && cam != null)
+            {
+                Vector3 wp = spriteBtn.transform.position;
+                var sr = spriteBtn.GetComponentInChildren<SpriteRenderer>();
+                if (sr != null) wp = sr.bounds.center;
+                Vector3 sp = cam.WorldToScreenPoint(wp);
+                screenPos = new Vector2(sp.x, sp.y);
+                return true;
+            }
+
+            // 2. Fallback to uGUI Button
+            Button uiBtn = null;
+            if (player == PlayerId.Smart)
+                uiBtn = direction == RotationDirection.Clockwise ? rotateClockwiseBtn : rotateCounterClockwiseBtn;
+            else
+                uiBtn = direction == RotationDirection.Clockwise ? p2RotateClockwiseBtn : p2RotateCounterClockwiseBtn;
+
+            if (uiBtn != null && uiBtn.gameObject.activeInHierarchy)
+            {
+                var rt = uiBtn.GetComponent<RectTransform>();
+                if (rt != null)
+                {
+                    screenPos = RectTransformUtility.WorldToScreenPoint(null, rt.position);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void HandleTurnStarted(PlayerId newPlayer)
         {
             hasMovedThisTurn = false;
@@ -1022,6 +1076,10 @@ namespace CleverVsSmart.Presentation
                 if (Context.LockedByPlayer.HasValue && Context.LockedByPlayer.Value != player)
                 {
                     selectedTile.PlayLockedShake();
+                    if (IsOnlineMatch && NetworkMatchController.Instance != null)
+                    {
+                        NetworkMatchController.Instance.SendFrozenTileTapped(selectedTile.X, selectedTile.Y);
+                    }
                     string oppName = Context.LockedByPlayer.Value == PlayerId.Smart ? "Smart (P1)" : "Clever (P2)";
                     Debug.Log($"<color=#FFAA00>[GameManager] Tile ({selectedTile.X}, {selectedTile.Y}) was just rotated by {oppName}. Anti-deadlock freeze: Pick another tile this turn!</color>");
                     return;
@@ -1595,6 +1653,7 @@ namespace CleverVsSmart.Presentation
         {
             hasMovedThisTurn = false;
             isMoveInProgress = false;
+            UpdateVisualFrozenTile();
             UpdateRotationButtonStates();
             if (boardGridView != null && boardGridView.SelectedTile == null)
             {

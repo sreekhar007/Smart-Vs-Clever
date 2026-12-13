@@ -13,7 +13,7 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         [Header("Background Music (Auto-linked from Assets/GameSounds/)")]
         public AudioClip backgroundMusic;
         [Range(0f, 1f)]
-        public float musicVolume = 0.45f;
+        public float musicVolume = 0.80f;
 
         [Header("Button Click SFX (Auto-linked from Assets/GameSounds/)")]
         public AudioClip buttonClickSfx;
@@ -49,5 +49,15 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         public AudioClip emoteSfx;
         [Range(0f, 1f)]
         public float emoteVolume = 0.95f;
+
+        [Header("Top HUD / UI Animation SFX (Auto-linked from Assets/GameSounds/animationSounds)")]
+        public AudioClip animationSfx;
+        [Range(0f, 1f)]
+        public float animationVolume = 0.90f;
+
+        [Header("Frozen / Locked Tile SFX (Auto-linked from Assets/GameSounds/freezetile)")]
+        public AudioClip freezeTileSfx;
+        [Range(0f, 1f)]
+        public float freezeTileVolume = 0.95f;
     }
 }

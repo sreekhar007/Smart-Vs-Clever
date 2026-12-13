@@ -21,6 +21,7 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private AudioSource _sfxSource;
         private AudioSource _rewardSfxSource;
         private AudioSource _emoteSfxSource;
+        private AudioSource _animSfxSource;
         private AudioClip _defaultButtonClickClip;
         private AudioClip _rotationClip;
         private AudioClip _coinClip;
@@ -28,6 +29,8 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private AudioClip _skullClip;
         private AudioClip _multiplierClip;
         private AudioClip _emoteClip;
+        private AudioClip _animationClip;
+        private AudioClip _freezeTileClip;
         private float _buttonClickStartTime = 0f;
         private float _rotationStartTime = 0f;
         private float _coinStartTime = 0f;
@@ -35,7 +38,9 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private float _skullStartTime = 0f;
         private float _multiplierStartTime = 0f;
         private float _emoteStartTime = 0f;
-        private float _musicVolume = 0.45f;
+        private float _animationStartTime = 0f;
+        private float _freezeTileStartTime = 0f;
+        private float _musicVolume = 0.80f;
         private float _sfxVolume = 0.85f;
         private float _rotationVolume = 0.90f;
         private float _coinVolume = 0.95f;
@@ -43,6 +48,9 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
         private float _skullVolume = 0.95f;
         private float _multiplierVolume = 1.0f;
         private float _emoteVolume = 0.95f;
+        private float _animationVolume = 0.90f;
+        private float _freezeTileVolume = 0.95f;
+        private float _lastAnimSfxPlayTime = -10f;
         private const float ButtonClickPitch = 1.40f; // Crisp, snappy UI click speed
         private const float RotationPitchClockwise = 1.25f;
         private const float RotationPitchCounterClockwise = 1.15f;
@@ -163,6 +171,24 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
                     _emoteVolume = Mathf.Clamp01(config.emoteVolume);
                     Debug.Log($"<color=#33FF99>[AudioManager] Loaded Emote SFX '{config.emoteSfx.name}' (trimStart={_emoteStartTime:F3}s).</color>");
                 }
+
+                if (config.animationSfx != null)
+                {
+                    _animationClip = config.animationSfx;
+                    _animationClip.LoadAudioData();
+                    _animationStartTime = ComputeTrimmedStartTime(_animationClip);
+                    _animationVolume = Mathf.Clamp01(config.animationVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Animation SFX '{config.animationSfx.name}' (trimStart={_animationStartTime:F3}s).</color>");
+                }
+
+                if (config.freezeTileSfx != null)
+                {
+                    _freezeTileClip = config.freezeTileSfx;
+                    _freezeTileClip.LoadAudioData();
+                    _freezeTileStartTime = ComputeTrimmedStartTime(_freezeTileClip);
+                    _freezeTileVolume = Mathf.Clamp01(config.freezeTileVolume);
+                    Debug.Log($"<color=#33FF99>[AudioManager] Loaded Freeze Tile SFX '{config.freezeTileSfx.name}' (trimStart={_freezeTileStartTime:F3}s).</color>");
+                }
             }
             else
             {
@@ -198,6 +224,14 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
             _emoteSfxSource.spatialBlend = 0f;
             _emoteSfxSource.volume = _emoteVolume;
             _emoteSfxSource.pitch = 1.0f;
+
+            // Dedicated HUD Animation SFX AudioSource so top-bar tracker bursts never interrupt reward chimes or button clicks
+            _animSfxSource = gameObject.AddComponent<AudioSource>();
+            _animSfxSource.playOnAwake = false;
+            _animSfxSource.loop = false;
+            _animSfxSource.spatialBlend = 0f;
+            _animSfxSource.volume = _animationVolume;
+            _animSfxSource.pitch = 1.0f;
         }
 
         /// <summary>
@@ -316,6 +350,33 @@ namespace CleverVsSmart.Containers.SecureServices.Audio
             _rewardSfxSource.pitch = 1.0f;
             _rewardSfxSource.time = Mathf.Clamp(_multiplierStartTime, 0f, Mathf.Max(0f, _multiplierClip.length - 0.02f));
             _rewardSfxSource.Play();
+        }
+
+        public void PlayAnimationSfx()
+        {
+            if (!_isSfxEnabled || _animationClip == null || _animSfxSource == null) return;
+            // Prevent audio stutter/clipping when multiple top-bar trackers impact on the exact same frame
+            if ((Time.unscaledTime - _lastAnimSfxPlayTime) < 0.18f) return;
+            _lastAnimSfxPlayTime = Time.unscaledTime;
+
+            _animSfxSource.Stop();
+            _animSfxSource.clip = _animationClip;
+            _animSfxSource.volume = _animationVolume;
+            _animSfxSource.pitch = 1.0f;
+            _animSfxSource.time = Mathf.Clamp(_animationStartTime, 0f, Mathf.Max(0f, _animationClip.length - 0.02f));
+            _animSfxSource.Play();
+        }
+
+        public void PlayFreezeTileSfx()
+        {
+            if (!_isSfxEnabled || _freezeTileClip == null || _sfxSource == null) return;
+
+            _sfxSource.Stop();
+            _sfxSource.clip = _freezeTileClip;
+            _sfxSource.volume = _freezeTileVolume;
+            _sfxSource.pitch = 1.0f;
+            _sfxSource.time = Mathf.Clamp(_freezeTileStartTime, 0f, Mathf.Max(0f, _freezeTileClip.length - 0.02f));
+            _sfxSource.Play();
         }
 
         public void PlaySfx(AudioClip clip, float volumeScale = 1f)

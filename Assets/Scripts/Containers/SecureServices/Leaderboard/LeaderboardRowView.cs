@@ -17,6 +17,18 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
         [SerializeField] private TMP_Text coinsPrizeText;
         [SerializeField] private Image rowBackground;
 
+        private bool _isSupporterRow = false;
+
+        private void Update()
+        {
+            if (!_isSupporterRow || playerNameText == null) return;
+            float shimmer = (Mathf.Sin(Time.unscaledTime * 4.2f) + 1f) * 0.5f;
+            playerNameText.color = Color.Lerp(
+                new Color(1.0f, 0.80f, 0.14f, 1f),
+                new Color(1.0f, 0.99f, 0.78f, 1f),
+                shimmer);
+        }
+
         public void SetReferences(TMP_Text rank, TMP_Text player, TMP_Text wins, TMP_Text prize, Image bg)
         {
             rankText = rank;
@@ -30,6 +42,10 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
         {
             if (entry == null) return;
 
+            bool isPatron = CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance != null &&
+                            CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance.IsPatron(entry.UserId, entry.DisplayName);
+            _isSupporterRow = isPatron;
+
             if (rankText != null)
             {
                 rankText.text = entry.Rank > 0 ? $"#{entry.Rank}" : "-";
@@ -39,8 +55,11 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             if (playerNameText != null)
             {
                 string nameStr = string.IsNullOrEmpty(entry.DisplayName) ? "Player" : entry.DisplayName;
-                playerNameText.text = entry.IsCurrentPlayer ? $"{nameStr} (YOU)" : nameStr;
-                playerNameText.color = entry.IsCurrentPlayer ? new Color(1f, 0.92f, 0.35f, 1f) : Color.white;
+                string supTag = isPatron ? " <color=#FFE048>[SUPPORTER]</color>" : "";
+                playerNameText.text = entry.IsCurrentPlayer ? $"{nameStr} (YOU){supTag}" : $"{nameStr}{supTag}";
+                playerNameText.color = isPatron
+                    ? new Color(1f, 0.88f, 0.25f, 1f)
+                    : (entry.IsCurrentPlayer ? new Color(1f, 0.92f, 0.35f, 1f) : Color.white);
             }
 
             if (winsText != null)

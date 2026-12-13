@@ -32,7 +32,9 @@ namespace CleverVsSmart.Networking
         QuickEmote               = 0x10, // Host <-> Client: Preset quick reaction bubble (zero-toxicity social emote)
         BidUpdate                = 0x11, // Host <-> Client: Live pre-match bid amount preview
         BidLocked                = 0x12, // Host <-> Client: Final locked bid + Firebase UID + display name
-        BiddingComplete          = 0x13  // Host -> Client: Authoritative escrow locked; match timer & gameplay start!
+        BiddingComplete          = 0x13, // Host -> Client: Authoritative escrow locked; match timer & gameplay start!
+        FrozenTileTapped         = 0x14, // Host <-> Client: Synced icy rattle animation + freezetile SFX when tapping a frozen tile
+        PlayerProfileSync        = 0x15  // Host <-> Client: Synced DisplayName + ISO-2 CountryCode for in-game shield nameplates
     }
 
     public delegate void PacketWriter(ref DataStreamWriter writer);

@@ -93,10 +93,8 @@ namespace CleverVsSmart.AI
                 CurrentPersona = BotPersonaDatabase.GenerateRandomPersona();
             }
 
-            SetupOpponentHUD();
+            // Keep in-game HUD 100% clean (no floating opponent name or ping text near Settings gear!)
             TrySubscribeToTurnService();
-
-            _pingJitterCoroutine = StartCoroutine(PingJitterRoutine());
         }
 
         private void Update()

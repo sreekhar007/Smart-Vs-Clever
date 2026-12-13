@@ -93,6 +93,14 @@ namespace CleverVsSmart.Presentation
         private Vector3 _boardStart;
         private float _tileSize;
         private float _boardSquareSpan;
+        public static bool IsShuffleIntroActive { get; private set; } = false;
+        private Coroutine _shuffleIntroRoutine;
+        private readonly System.Collections.Generic.List<GameObject> _shuffleTempObjs = new System.Collections.Generic.List<GameObject>();
+        private bool _hasPlayedShuffleIntroThisMatch = false;
+        private static Sprite _cinematicDiscSprite;
+        private static Sprite _cinematicBloomSprite;
+        private static Sprite _cinematicRaysSprite;
+        private static Sprite _cinematicRingSprite;
 
         public TilePieceView SelectedTile { get; private set; }
 
@@ -157,6 +165,11 @@ namespace CleverVsSmart.Presentation
         public void BuildBoard(GridBoardModel model)
         {
             if (model == null) return;
+
+            // Stop any running shuffle intro coroutine BEFORE ClearExisting() destroys child SpriteRenderers!
+            bool interruptedIntro = (_shuffleIntroRoutine != null);
+            CleanupShuffleIntroObjects();
+            if (interruptedIntro) _hasPlayedShuffleIntroThisMatch = false;
 
             ClearExisting();
             EnsurePlayAreaCollider();
@@ -320,6 +333,563 @@ namespace CleverVsSmart.Presentation
             model.OnTileRotated += HandleTileRotatedInModel;
             model.OnVertexStateChanged -= HandleVertexStateChangedInModel;
             model.OnVertexStateChanged += HandleVertexStateChangedInModel;
+
+            // Play the cinematic Token Mix & Flip-to-? Intro ONCE per fresh match (Offline, Online Host, Online Client, Random!)
+            if (Application.isPlaying && !_hasPlayedShuffleIntroThisMatch && model.CountTotalRevealedVertices() == 0)
+            {
+                _hasPlayedShuffleIntroThisMatch = true;
+                PlayMatchStartTokenShuffleIntro();
+            }
+        }
+
+        private void OnDestroy()
+        {
+            CleanupShuffleIntroObjects();
+        }
+
+        private void CleanupShuffleIntroObjects()
+        {
+            IsShuffleIntroActive = false;
+            if (_shuffleIntroRoutine != null)
+            {
+                StopCoroutine(_shuffleIntroRoutine);
+                _shuffleIntroRoutine = null;
+            }
+            for (int i = 0; i < _shuffleTempObjs.Count; i++)
+            {
+                if (_shuffleTempObjs[i] != null) Destroy(_shuffleTempObjs[i]);
+            }
+            _shuffleTempObjs.Clear();
+
+            // Ensure all real vertex views are visible again
+            for (int u = 0; u < GridBoardModel.VertWidth; u++)
+            {
+                for (int v = 0; v < GridBoardModel.VertHeight; v++)
+                {
+                    if (_vertexViews[u, v] != null && !_vertexViews[u, v].gameObject.activeSelf)
+                    {
+                        _vertexViews[u, v].gameObject.SetActive(true);
+                    }
+                }
+            }
+        }
+
+        public void PlayMatchStartTokenShuffleIntro()
+        {
+            CleanupShuffleIntroObjects();
+            if (!Application.isPlaying || _boundModel == null) return;
+            _shuffleIntroRoutine = StartCoroutine(MatchStartTokenShuffleRoutine());
+        }
+
+        private System.Collections.IEnumerator MatchStartTokenShuffleRoutine()
+        {
+            // Wait 2 frames so Online/Random PreMatchBiddingModal activates first on scene load!
+            yield return null;
+            yield return null;
+
+            // In Online & Random modes, wait cleanly until the Bid Window closes so the intro NEVER plays behind it!
+            while (CleverVsSmart.Presentation.UI.PreMatchBiddingModal.IsBiddingActive)
+            {
+                yield return null;
+            }
+
+            // If match already started or a vertex was already revealed (e.g. reconnection), skip cleanly
+            if (_boundModel == null || _boundModel.CountTotalRevealedVertices() > 0)
+            {
+                _shuffleIntroRoutine = null;
+                yield break;
+            }
+
+            IsShuffleIntroActive = true;
+
+            const int total = GridBoardModel.VertWidth * GridBoardModel.VertHeight; // 25
+            var targetPositions = new Vector3[total];
+            var targetScales = new Vector3[total];
+            var targetViews = new VertexNodeView[total];
+
+            Vector3 boardCenter = Vector3.zero;
+            int idx = 0;
+            for (int u = 0; u < GridBoardModel.VertWidth; u++)
+            {
+                for (int v = 0; v < GridBoardModel.VertHeight; v++)
+                {
+                    var vv = _vertexViews[u, v];
+                    targetViews[idx] = vv;
+                    if (vv != null)
+                    {
+                        targetPositions[idx] = vv.transform.position;
+                        targetScales[idx] = vv.transform.localScale;
+                        boardCenter += vv.transform.position;
+                        if (vv.CurrentState == VertexState.Hidden)
+                        {
+                            vv.gameObject.SetActive(false);
+                        }
+                    }
+                    idx++;
+                }
+            }
+            boardCenter /= total;
+
+            // Build a 100% cheat-proof visual pool matching the exact Coin/Gem/Star/Skull counts + bloom color per token!
+            var decoySprites = new System.Collections.Generic.List<Sprite>(total);
+            var decoyGlowColors = new System.Collections.Generic.List<Color>(total);
+            int coins = _boundModel.CountRemainingHiddenTokens(TokenType.PlusOne);
+            int gems = _boundModel.CountRemainingHiddenTokens(TokenType.PlusTwo);
+            int stars = _boundModel.CountRemainingHiddenTokens(TokenType.DoubleBonus);
+            int skulls = _boundModel.CountRemainingHiddenTokens(TokenType.SkullTrap);
+
+            Color colCoin = new Color(1.00f, 0.82f, 0.16f, 1f);
+            Color colGem = new Color(0.18f, 0.88f, 1.00f, 1f);
+            Color colStar = new Color(0.95f, 0.36f, 1.00f, 1f);
+            Color colSkull = new Color(1.00f, 0.22f, 0.18f, 1f);
+
+            for (int i = 0; i < coins; i++) { decoySprites.Add(coinPlusOneSprite); decoyGlowColors.Add(colCoin); }
+            for (int i = 0; i < gems; i++) { decoySprites.Add(gemPlusTwoSprite); decoyGlowColors.Add(colGem); }
+            for (int i = 0; i < stars; i++) { decoySprites.Add(starDoubleBonusSprite); decoyGlowColors.Add(colStar); }
+            for (int i = 0; i < skulls; i++) { decoySprites.Add(skullMinusTwoSprite); decoyGlowColors.Add(colSkull); }
+            while (decoySprites.Count < total) { decoySprites.Add(coinPlusOneSprite); decoyGlowColors.Add(colCoin); }
+
+            // Fisher-Yates shuffle so visual positions NEVER leak real hidden board positions!
+            for (int i = decoySprites.Count - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                var tmpSp = decoySprites[i]; decoySprites[i] = decoySprites[j]; decoySprites[j] = tmpSp;
+                var tmpCl = decoyGlowColors[i]; decoyGlowColors[i] = decoyGlowColors[j]; decoyGlowColors[j] = tmpCl;
+            }
+
+            // =================================================================
+            // CINEMATIC LIGHTING LAYERS (Full-Screen Dimmer, Sunburst, Bloom & Shockwave!)
+            // =================================================================
+            const int baseCinSort = 500;
+
+            // 1. Full-Screen Warm-Midnight Dimmer Backdrop
+            var dimGo = new GameObject("ShuffleIntro_Dimmer");
+            dimGo.transform.SetParent(transform, false);
+            dimGo.transform.position = new Vector3(boardCenter.x, boardCenter.y, -0.5f);
+            dimGo.transform.localScale = new Vector3(36f, 22f, 1f);
+            var dimSr = dimGo.AddComponent<SpriteRenderer>();
+            dimSr.sprite = GetCinematicSquareSprite();
+            dimSr.color = new Color(0.04f, 0.02f, 0.01f, 0f);
+            dimSr.sortingOrder = baseCinSort;
+            _shuffleTempObjs.Add(dimGo);
+
+            // 2. Rotating Golden Volumetric Sunburst Rays
+            var raysGo = new GameObject("ShuffleIntro_Sunburst");
+            raysGo.transform.SetParent(transform, false);
+            raysGo.transform.position = new Vector3(boardCenter.x, boardCenter.y, -0.45f);
+            raysGo.transform.localScale = Vector3.zero;
+            var raysSr = raysGo.AddComponent<SpriteRenderer>();
+            raysSr.sprite = GetCinematicRaysSprite();
+            raysSr.color = new Color(1.0f, 0.80f, 0.24f, 0f);
+            raysSr.sortingOrder = baseCinSort + 2;
+            _shuffleTempObjs.Add(raysGo);
+
+            // 3. Soft Center Golden Bloom Core
+            var coreBloomGo = new GameObject("ShuffleIntro_CoreBloom");
+            coreBloomGo.transform.SetParent(transform, false);
+            coreBloomGo.transform.position = new Vector3(boardCenter.x, boardCenter.y, -0.42f);
+            coreBloomGo.transform.localScale = Vector3.zero;
+            var coreBloomSr = coreBloomGo.AddComponent<SpriteRenderer>();
+            coreBloomSr.sprite = GetCinematicBloomSprite();
+            coreBloomSr.color = new Color(1.0f, 0.88f, 0.38f, 0f);
+            coreBloomSr.sortingOrder = baseCinSort + 3;
+            _shuffleTempObjs.Add(coreBloomGo);
+
+            // 4. Expanding Golden Shockwave Ring (fires on scatter launch!)
+            var shockGo = new GameObject("ShuffleIntro_Shockwave");
+            shockGo.transform.SetParent(transform, false);
+            shockGo.transform.position = new Vector3(boardCenter.x, boardCenter.y, -0.40f);
+            shockGo.transform.localScale = Vector3.zero;
+            var shockSr = shockGo.AddComponent<SpriteRenderer>();
+            shockSr.sprite = GetCinematicRingSprite();
+            shockSr.color = new Color(1.0f, 0.90f, 0.40f, 0f);
+            shockSr.sortingOrder = baseCinSort + 4;
+            _shuffleTempObjs.Add(shockGo);
+
+            // 5. 24 Orbiting Golden Magic Sparkles
+            const int sparkCount = 24;
+            var sparkTrs = new Transform[sparkCount];
+            var sparkSrs = new SpriteRenderer[sparkCount];
+            var sparkAngles = new float[sparkCount];
+            var sparkRadii = new float[sparkCount];
+            var sparkSpeeds = new float[sparkCount];
+            for (int s = 0; s < sparkCount; s++)
+            {
+                var spGo = new GameObject($"ShuffleSpark_{s}");
+                spGo.transform.SetParent(transform, false);
+                spGo.transform.position = boardCenter;
+                var spSr = spGo.AddComponent<SpriteRenderer>();
+                spSr.sprite = GetCinematicBloomSprite();
+                spSr.color = new Color(1f, 0.92f, 0.45f, 0f);
+                spSr.sortingOrder = baseCinSort + 5;
+                sparkTrs[s] = spGo.transform;
+                sparkSrs[s] = spSr;
+                sparkAngles[s] = (s / (float)sparkCount) * Mathf.PI * 2f;
+                sparkRadii[s] = UnityEngine.Random.Range(_tileSize * 1.4f, _tileSize * 4.8f);
+                sparkSpeeds[s] = UnityEngine.Random.Range(1.8f, 3.8f) * (s % 2 == 0 ? 1f : -1f);
+                _shuffleTempObjs.Add(spGo);
+            }
+
+            // 6. Spawn 25 BIG Full-Screen Showcase Tokens, each with its own Colored Bloom Aura!
+            var tokenTrs = new Transform[total];
+            var tokenSrs = new SpriteRenderer[total];
+            var haloSrs = new SpriteRenderer[total];
+            var ringRadiiX = new float[total];
+            var ringRadiiY = new float[total];
+            var ringAngles = new float[total];
+            var ringSpeeds = new float[total];
+            var showcaseScales = new Vector3[total];
+
+            // Wide cinematic elliptical rings sweeping majestically across the full 16:9 screen!
+            float innerRx = _tileSize * 2.25f;
+            float innerRy = _tileSize * 1.75f;
+            float outerRx = _tileSize * 4.35f;
+            float outerRy = _tileSize * 2.95f;
+            const int innerCount = 9;
+
+            for (int i = 0; i < total; i++)
+            {
+                var go = new GameObject($"ShuffleToken_{i}");
+                go.transform.SetParent(transform, false);
+                go.transform.position = boardCenter;
+
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = decoySprites[i] != null ? decoySprites[i] : questionMysterySprite;
+                sr.sortingOrder = baseCinSort + 20 + i * 2;
+
+                // Big, unmistakable showcase size (~0.88 * tileSize) so every Coin/Gem/Star/Skull pops on phones!
+                float desiredWorld = _tileSize * 0.88f;
+                float spriteMax = (sr.sprite != null) ? Mathf.Max(0.01f, Mathf.Max(sr.sprite.bounds.size.x, sr.sprite.bounds.size.y)) : 1f;
+                float sc = desiredWorld / spriteMax;
+                showcaseScales[i] = new Vector3(sc, sc, 1f);
+                go.transform.localScale = Vector3.zero;
+
+                // Per-token colored bloom halo right behind each token!
+                var haloGo = new GameObject("TokenBloom");
+                haloGo.transform.SetParent(go.transform, false);
+                haloGo.transform.localPosition = Vector3.zero;
+                haloGo.transform.localScale = Vector3.one * (spriteMax * 2.35f);
+                var hSr = haloGo.AddComponent<SpriteRenderer>();
+                hSr.sprite = GetCinematicBloomSprite();
+                Color gc = decoyGlowColors[i];
+                hSr.color = new Color(gc.r, gc.g, gc.b, 0.72f);
+                hSr.sortingOrder = sr.sortingOrder - 1;
+
+                if (i < innerCount)
+                {
+                    ringRadiiX[i] = innerRx;
+                    ringRadiiY[i] = innerRy;
+                    ringAngles[i] = (i / (float)innerCount) * Mathf.PI * 2f;
+                    ringSpeeds[i] = 4.6f; // Clockwise grand sweep
+                }
+                else
+                {
+                    ringRadiiX[i] = outerRx;
+                    ringRadiiY[i] = outerRy;
+                    ringAngles[i] = ((i - innerCount) / (float)(total - innerCount)) * Mathf.PI * 2f;
+                    ringSpeeds[i] = -3.4f; // Counter-clockwise grand sweep
+                }
+
+                tokenTrs[i] = go.transform;
+                tokenSrs[i] = sr;
+                haloSrs[i] = hSr;
+                _shuffleTempObjs.Add(go);
+            }
+
+            // -----------------------------------------------------------------
+            // STAGE 1: FULL-SCREEN CINEMATIC BURST & SPOTLIGHT (0.00s -> 0.58s)
+            // -----------------------------------------------------------------
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayMultiplierSfx();
+            float elapsed = 0f;
+            const float burstDur = 0.58f;
+            while (elapsed < burstDur)
+            {
+                if (dimSr == null || raysGo == null || coreBloomSr == null) yield break;
+                elapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(elapsed / burstDur);
+                const float c1 = 1.70158f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(u - 1f, 3f) + c1 * Mathf.Pow(u - 1f, 2f);
+
+                // Deep dramatic theater dimming so the glowing tokens, bloom & rays POP!
+                dimSr.color = new Color(0.015f, 0.008f, 0.004f, Mathf.Lerp(0f, 0.92f, u));
+                raysGo.transform.localScale = Vector3.one * Mathf.Lerp(2f, 16f, u);
+                raysGo.transform.Rotate(0f, 0f, -26f * Time.deltaTime);
+                raysSr.color = new Color(1.0f, 0.78f, 0.20f, Mathf.Lerp(0f, 0.36f, u));
+                coreBloomGo.transform.localScale = Vector3.one * Mathf.Lerp(1f, 7.2f, u);
+                coreBloomSr.color = new Color(1.0f, 0.86f, 0.34f, Mathf.Lerp(0f, 0.40f, u));
+
+                for (int s = 0; s < sparkCount; s++)
+                {
+                    sparkAngles[s] += Time.deltaTime * sparkSpeeds[s];
+                    float srRad = sparkRadii[s] * u;
+                    sparkTrs[s].position = boardCenter + new Vector3(Mathf.Cos(sparkAngles[s]) * srRad * 1.25f, Mathf.Sin(sparkAngles[s]) * srRad * 0.85f, -0.35f);
+                    float spSc = 0.28f + Mathf.Sin(elapsed * 12f + s) * 0.12f;
+                    sparkTrs[s].localScale = Vector3.one * spSc;
+                    sparkSrs[s].color = new Color(1f, 0.94f, 0.50f, u * 0.85f);
+                }
+
+                for (int i = 0; i < total; i++)
+                {
+                    if (tokenTrs[i] == null) continue;
+                    float ang = ringAngles[i] + elapsed * ringSpeeds[i] * 0.32f;
+                    float rFactor = Mathf.Clamp01(eased);
+                    tokenTrs[i].position = boardCenter + new Vector3(Mathf.Cos(ang) * ringRadiiX[i] * rFactor, Mathf.Sin(ang) * ringRadiiY[i] * rFactor, -0.25f);
+                    tokenTrs[i].localScale = showcaseScales[i] * Mathf.Clamp(eased, 0f, 1.18f);
+                }
+                yield return null;
+            }
+
+            // -----------------------------------------------------------------
+            // STAGE 2: FULL-SCREEN VORTEX SWIRL & VIVID BLOOM PULSE (0.58s -> 1.28s)
+            // -----------------------------------------------------------------
+            elapsed = 0f;
+            const float mixDur = 0.70f;
+            float nextShuffleTickSfx = 0.05f;
+            var preScatterPos = new Vector3[total];
+            while (elapsed < mixDur)
+            {
+                if (dimSr == null || raysGo == null || coreBloomSr == null) yield break;
+                elapsed += Time.deltaTime;
+                if (elapsed >= nextShuffleTickSfx)
+                {
+                    CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayRotationSfx(clockwise: (nextShuffleTickSfx * 10f) % 2f < 1f);
+                    nextShuffleTickSfx += 0.18f;
+                }
+                float u = Mathf.Clamp01(elapsed / mixDur);
+                float spinBoost = 1f + Mathf.Sin(u * Mathf.PI) * 2.1f;
+                float vortexPull = 1f - Mathf.Sin(u * Mathf.PI) * 0.52f; // Pulls dramatically inward then expands!
+
+                raysGo.transform.Rotate(0f, 0f, (-42f - u * 80f) * Time.deltaTime);
+                float bloomPulse = 0.40f + Mathf.Sin(u * Mathf.PI) * 0.28f;
+                coreBloomSr.color = new Color(1.0f, 0.90f, 0.44f, bloomPulse);
+                coreBloomGo.transform.localScale = Vector3.one * (7.2f + Mathf.Sin(u * Mathf.PI) * 2.6f);
+
+                for (int s = 0; s < sparkCount; s++)
+                {
+                    sparkAngles[s] += Time.deltaTime * sparkSpeeds[s] * spinBoost;
+                    float srRad = sparkRadii[s] * vortexPull;
+                    sparkTrs[s].position = boardCenter + new Vector3(Mathf.Cos(sparkAngles[s]) * srRad * 1.25f, Mathf.Sin(sparkAngles[s]) * srRad * 0.85f, -0.35f);
+                    float spSc = 0.30f + Mathf.Sin(elapsed * 18f + s) * 0.14f;
+                    sparkTrs[s].localScale = Vector3.one * spSc;
+                }
+
+                for (int i = 0; i < total; i++)
+                {
+                    if (tokenTrs[i] == null) continue;
+                    ringAngles[i] += Time.deltaTime * ringSpeeds[i] * spinBoost;
+                    Vector3 pos = boardCenter + new Vector3(
+                        Mathf.Cos(ringAngles[i]) * ringRadiiX[i] * vortexPull,
+                        Mathf.Sin(ringAngles[i]) * ringRadiiY[i] * vortexPull,
+                        -0.25f);
+                    tokenTrs[i].position = pos;
+                    tokenTrs[i].localEulerAngles = new Vector3(0f, 0f, Mathf.Sin(elapsed * 16f + i) * 22f);
+                    preScatterPos[i] = pos;
+                }
+                yield return null;
+            }
+
+            // -----------------------------------------------------------------
+            // STAGE 3: SHOCKWAVE LAUNCH + RADIAL SCATTER + 3D FLIP TO '?' (1.28s -> 2.24s)
+            // -----------------------------------------------------------------
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayCoinSfx();
+            var flipped = new bool[total];
+            var finished = new bool[total];
+            float questionSpriteMax = (questionMysterySprite != null)
+                ? Mathf.Max(0.01f, Mathf.Max(questionMysterySprite.bounds.size.x, questionMysterySprite.bounds.size.y))
+                : 1f;
+
+            elapsed = 0f;
+            const float scatterTotalDur = 0.96f;
+            while (elapsed < scatterTotalDur)
+            {
+                if (dimSr == null || raysGo == null || coreBloomSr == null || shockSr == null) yield break;
+                elapsed += Time.deltaTime;
+                float su = Mathf.Clamp01(elapsed / scatterTotalDur);
+
+                // Expanding golden shockwave ring on scatter launch!
+                float shockU = Mathf.Clamp01(elapsed / 0.45f);
+                shockGo.transform.localScale = Vector3.one * Mathf.Lerp(1.5f, 15.5f, 1f - Mathf.Pow(1f - shockU, 2f));
+                shockSr.color = new Color(1.0f, 0.92f, 0.45f, (1f - shockU) * 0.80f);
+
+                // Smoothly lift deep dimmer, sunburst, core bloom & sparkles as tokens settle onto the board!
+                float fadeOut = 1f - Mathf.SmoothStep(0.15f, 0.92f, su);
+                dimSr.color = new Color(0.015f, 0.008f, 0.004f, 0.92f * fadeOut);
+                raysGo.transform.Rotate(0f, 0f, -35f * Time.deltaTime);
+                raysSr.color = new Color(1.0f, 0.78f, 0.20f, 0.36f * fadeOut);
+                coreBloomSr.color = new Color(1.0f, 0.86f, 0.34f, 0.40f * fadeOut);
+                for (int s = 0; s < sparkCount; s++)
+                {
+                    sparkAngles[s] += Time.deltaTime * sparkSpeeds[s];
+                    sparkSrs[s].color = new Color(1f, 0.94f, 0.50f, 0.85f * fadeOut);
+                }
+
+                for (int i = 0; i < total; i++)
+                {
+                    if (finished[i] || tokenTrs[i] == null) continue;
+
+                    float delay = (i % 5) * 0.028f + (i / 5) * 0.024f;
+                    float localT = elapsed - delay;
+                    if (localT <= 0f) continue;
+
+                    const float flyDur = 0.36f;
+                    const float flipDur = 0.30f;
+
+                    if (localT < flyDur)
+                    {
+                        float fu = localT / flyDur;
+                        float ease = 1f - Mathf.Pow(1f - fu, 3f);
+                        Vector3 p = Vector3.Lerp(preScatterPos[i], targetPositions[i], ease);
+                        p.y += Mathf.Sin(fu * Mathf.PI) * (_tileSize * 0.32f);
+                        p.z = -0.20f;
+                        tokenTrs[i].position = p;
+                        tokenTrs[i].localEulerAngles = Vector3.zero;
+                        tokenTrs[i].localScale = Vector3.Lerp(showcaseScales[i], showcaseScales[i] * 0.62f, ease);
+                    }
+                    else if (localT < flyDur + flipDur)
+                    {
+                        float flU = (localT - flyDur) / flipDur;
+                        tokenTrs[i].position = new Vector3(targetPositions[i].x, targetPositions[i].y, -0.15f);
+
+                        if (flU < 0.5f)
+                        {
+                            float sx = Mathf.Lerp(1f, 0f, flU * 2f);
+                            Vector3 baseSc = showcaseScales[i] * 0.62f;
+                            tokenTrs[i].localScale = new Vector3(baseSc.x * sx, baseSc.y, 1f);
+                        }
+                        else
+                        {
+                            if (!flipped[i])
+                            {
+                                flipped[i] = true;
+                                if (questionMysterySprite != null && tokenSrs[i] != null)
+                                {
+                                    tokenSrs[i].sprite = questionMysterySprite;
+                                    tokenSrs[i].color = new Color(1f, 0.98f, 0.78f, 1f);
+                                }
+                                // Bright golden bloom flash right when the pin flips to '?'!
+                                if (haloSrs[i] != null)
+                                {
+                                    haloSrs[i].color = new Color(1f, 0.94f, 0.45f, 0.95f);
+                                }
+                            }
+                            float halfU = (flU - 0.5f) * 2f;
+                            float sx = Mathf.Lerp(0f, 1f, halfU);
+                            float pop = 1f + Mathf.Sin(halfU * Mathf.PI) * 0.28f;
+                            Vector3 qBase = targetScales[i] != Vector3.zero
+                                ? targetScales[i]
+                                : Vector3.one * ((_tileSize * vertexSizeRatio) / questionSpriteMax);
+                            tokenTrs[i].localScale = new Vector3(qBase.x * sx * pop, qBase.y * pop, 1f);
+                            if (haloSrs[i] != null)
+                            {
+                                haloSrs[i].color = new Color(1f, 0.90f, 0.35f, (1f - halfU) * 0.85f);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        finished[i] = true;
+                        Destroy(tokenTrs[i].gameObject);
+                        tokenTrs[i] = null;
+                        if (targetViews[i] != null)
+                        {
+                            targetViews[i].gameObject.SetActive(true);
+                        }
+                    }
+                }
+                yield return null;
+            }
+
+            CleanupShuffleIntroObjects();
+        }
+
+        private static Sprite GetCinematicSquareSprite()
+        {
+            if (_cinematicDiscSprite != null) return _cinematicDiscSprite;
+            var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+            var cols = new Color32[16];
+            for (int i = 0; i < 16; i++) cols[i] = new Color32(255, 255, 255, 255);
+            tex.SetPixels32(cols);
+            tex.Apply();
+            _cinematicDiscSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
+            return _cinematicDiscSprite;
+        }
+
+        private static Sprite GetCinematicBloomSprite()
+        {
+            if (_cinematicBloomSprite != null) return _cinematicBloomSprite;
+            const int sz = 128;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = r >= 1f ? 0f : Mathf.Pow(1f - r, 2.4f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _cinematicBloomSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _cinematicBloomSprite;
+        }
+
+        private static Sprite GetCinematicRaysSprite()
+        {
+            if (_cinematicRaysSprite != null) return _cinematicRaysSprite;
+            const int sz = 256;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r >= 1f) { tex.SetPixel(x, y, Color.clear); continue; }
+                    float angle = Mathf.Atan2(dy, dx);
+                    float rays = Mathf.Pow(Mathf.Max(0f, Mathf.Cos(angle * 16f)), 2.2f);
+                    float fade = Mathf.Pow(1f - r, 1.35f);
+                    float a = Mathf.Clamp01((rays * 0.78f + 0.16f) * fade);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _cinematicRaysSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _cinematicRaysSprite;
+        }
+
+        private static Sprite GetCinematicRingSprite()
+        {
+            if (_cinematicRingSprite != null) return _cinematicRingSprite;
+            const int sz = 128;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float band = 1f - Mathf.Clamp01(Mathf.Abs(r - 0.84f) / 0.14f);
+                    float a = Mathf.Pow(band, 1.8f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _cinematicRingSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _cinematicRingSprite;
         }
 
         private void HandleBoardInitialized()
@@ -400,6 +970,10 @@ namespace CleverVsSmart.Presentation
                 if (GameManager.Instance != null && GameManager.Instance.IsTileFrozenForLocalPlayer(clickedTile.X, clickedTile.Y))
                 {
                     clickedTile.PlayLockedShake();
+                    if (GameManager.IsOnlineMatch && CleverVsSmart.Networking.NetworkMatchController.Instance != null)
+                    {
+                        CleverVsSmart.Networking.NetworkMatchController.Instance.SendFrozenTileTapped(clickedTile.X, clickedTile.Y);
+                    }
                     Debug.Log($"<color=#FFAA00>[BoardGridView] Tile ({clickedTile.X}, {clickedTile.Y}) is FROZEN by opponent. Selection DENIED!</color>");
                     return; // Selection denied!
                 }
@@ -461,6 +1035,9 @@ namespace CleverVsSmart.Presentation
                         return;
                     }
 
+                    // If a real unlock happens while the shuffle intro is still running, finish the intro cleanly first!
+                    if (_shuffleIntroRoutine != null) CleanupShuffleIntroObjects();
+                    if (!vertView.gameObject.activeSelf) vertView.gameObject.SetActive(true);
                     vertView.RevealToken(token, state);
 
                     PlayerId actingPlayer = GameManager.Instance != null && GameManager.Instance.TurnService != null
@@ -499,6 +1076,10 @@ namespace CleverVsSmart.Presentation
                 var vertView = _vertexViews != null ? _vertexViews[u, v] : null;
                 if (vertView != null)
                 {
+                    // Ensure shuffle intro completes cleanly if Host made a fast move before Client's intro ended!
+                    if (_shuffleIntroRoutine != null) CleanupShuffleIntroObjects();
+                    if (!vertView.gameObject.activeSelf) vertView.gameObject.SetActive(true);
+
                     // 1. Reveal on board
                     vertView.RevealToken(token, state);
 

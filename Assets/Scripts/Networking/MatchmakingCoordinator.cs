@@ -19,8 +19,8 @@ namespace CleverVsSmart.Networking
     {
         public static MatchmakingCoordinator Instance { get; private set; }
 
-        public const float MaxSetupWaitSeconds = 7.0f;    // Max time allowed for UGS Auth + Relay + Lobby creation (offline safety cap)
-        public const float LiveLobbyWaitSeconds = 8.0f;   // Full 8s of real worldwide human discovery AFTER room is live!
+        public const float MaxSetupWaitSeconds = 12.0f;   // Mobile 4G/5G-safe cap for UGS Auth + Relay + Lobby creation
+        public const float LiveLobbyWaitSeconds = 12.0f;  // Full 12s of real worldwide human discovery AFTER room is live!
         private Coroutine _matchmakingCoroutine;
         private bool _isCancelled = false;
 
@@ -164,16 +164,27 @@ namespace CleverVsSmart.Networking
                 yield return null;
             }
 
-            // 4A. Real Human Found: Let standard online session take over
+            // 4A. Real Human Found: Wait briefly for Relay UDP handshake before Host launches scene!
             if (realPlayerFound)
             {
                 CleverBotEngine.IsBotMatch = false;
                 CleverVsSmart.Presentation.GameManager.IsOnlineMatch = true;
                 if (MultiplayerRoomModals.Instance != null)
                 {
-                    MultiplayerRoomModals.Instance.UpdateMatchmakingStatus("Opponent connected! Launching match...", new Color(0.2f, 1f, 0.45f));
+                    MultiplayerRoomModals.Instance.UpdateMatchmakingStatus("Opponent connected! Syncing Relay...", new Color(0.2f, 1f, 0.45f));
                 }
-                yield return new WaitForSecondsRealtime(0.8f);
+
+                // Wait up to 3.5s for Relay transport handshake so Client never misses the SceneTransition packet!
+                float relaySyncWait = 0f;
+                while (relaySyncWait < 3.5f)
+                {
+                    if (_isCancelled) yield break;
+                    var c = ConnectionManager.Instance;
+                    if (c != null && c.IsConnected) break;
+                    relaySyncWait += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+                yield return new WaitForSecondsRealtime(0.45f);
 
                 if (ConnectionManager.Instance != null && ConnectionManager.Instance.IsHost)
                 {

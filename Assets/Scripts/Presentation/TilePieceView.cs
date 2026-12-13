@@ -264,9 +264,7 @@ namespace CleverVsSmart.Presentation
                 {
                     freezeGlow.transform.SetParent(glowParent, false);
                 }
-                freezeGlow.transform.localPosition = Vector3.zero;
-                freezeGlow.transform.localRotation = Quaternion.identity;
-                freezeGlow.transform.localScale = new Vector3(1.08f, 1.08f, 1f);
+                FitFrameOverlayToTile(freezeGlow, 1.03f);
             }
 
             if (freezeSpriteRenderer == null && freezeGlow != null)
@@ -280,21 +278,15 @@ namespace CleverVsSmart.Presentation
 
             if (freezeSpriteRenderer != null)
             {
-                if (freezeSpriteRenderer.sprite == null && spriteRenderer != null)
-                {
-                    freezeSpriteRenderer.sprite = spriteRenderer.sprite;
-                }
+                freezeSpriteRenderer.sprite = GetFrostOverlaySprite();
                 if (spriteRenderer != null)
                 {
-                    freezeSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 2;
+                    freezeSpriteRenderer.sortingOrder = spriteRenderer.sortingOrder + 3;
                 }
-                if (freezeSpriteRenderer.sharedMaterial == null || freezeSpriteRenderer.sharedMaterial.name.StartsWith("Sprites-Default"))
+                Shader defaultSpriteShader = Shader.Find("Sprites/Default");
+                if (defaultSpriteShader != null && (freezeSpriteRenderer.sharedMaterial == null || freezeSpriteRenderer.sharedMaterial.shader != defaultSpriteShader))
                 {
-                    var neonMat = Resources.Load<Material>("M_NeonTileGlow");
-                    if (neonMat != null)
-                    {
-                        freezeSpriteRenderer.sharedMaterial = neonMat;
-                    }
+                    freezeSpriteRenderer.material = new Material(defaultSpriteShader);
                 }
             }
 
@@ -691,28 +683,97 @@ namespace CleverVsSmart.Presentation
 
             transform.localScale = startScale;
 
-            // Persistent slow frosty crystal pulse with HDR Glacial Bloom
+            // Persistent unmistakable icy-crystal shimmer while keeping the tile & pipe clearly visible underneath
             while (IsFrozen)
             {
-                float pulse = (Mathf.Sin(Time.time * freezePulseSpeed) + 1f) * 0.5f;
-                float intensity = Mathf.Lerp(0.9f, 1.6f, pulse);
+                float pulse = (Mathf.Sin(Time.time * (freezePulseSpeed * 1.35f)) + 1f) * 0.5f;
 
                 if (freezeSpriteRenderer != null)
                 {
-                    freezeSpriteRenderer.color = new Color(
-                        0.3f * intensity,
-                        1.7f * intensity,
-                        2.5f * intensity,
-                        1f
-                    );
+                    freezeSpriteRenderer.color = Color.Lerp(
+                        new Color(0.62f, 0.95f, 1.00f, 0.72f),
+                        new Color(0.95f, 0.99f, 1.00f, 0.88f),
+                        pulse);
                 }
                 if (spriteRenderer != null)
                 {
-                    // Unmistakable deep glacial ice frost color
-                    spriteRenderer.color = new Color(0.35f, 0.82f, 1.20f, 1f);
+                    spriteRenderer.color = Color.Lerp(
+                        new Color(0.78f, 0.93f, 1.00f, 1f),
+                        new Color(0.90f, 0.98f, 1.00f, 1f),
+                        pulse);
                 }
                 yield return null;
             }
+        }
+
+        private static Sprite _frostOverlaySprite;
+
+        /// <summary>
+        /// Procedural crisp Translucent Frost Crystal Overlay: icy frosted border, subtle glass sheen,
+        /// and a semi-transparent 6-point Snowflake Crystal emblem so players clearly see BOTH
+        /// the frozen state and the underlying tile's pipe path!
+        /// </summary>
+        private static Sprite GetFrostOverlaySprite()
+        {
+            if (_frostOverlaySprite != null) return _frostOverlaySprite;
+
+            const int sz = 128;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            tex.filterMode = FilterMode.Bilinear;
+
+            float half = (sz - 1) * 0.5f;
+
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    int edgeDist = Mathf.Min(Mathf.Min(x, sz - 1 - x), Mathf.Min(y, sz - 1 - y));
+
+                    // 1. Crisp frosted crystal border (outer 7px) + delicate icy corner frost
+                    float borderAlpha = edgeDist < 7 ? 0.84f : (edgeDist < 12 ? Mathf.Lerp(0.32f, 0f, (edgeDist - 7) / 5f) : 0f);
+                    float cornerDist = Mathf.Min(
+                        Mathf.Min(Vector2.Distance(new Vector2(x, y), new Vector2(0, 0)), Vector2.Distance(new Vector2(x, y), new Vector2(sz - 1, 0))),
+                        Mathf.Min(Vector2.Distance(new Vector2(x, y), new Vector2(0, sz - 1)), Vector2.Distance(new Vector2(x, y), new Vector2(sz - 1, sz - 1))));
+                    float cornerFrost = cornerDist < 22f ? (1f - cornerDist / 22f) * 0.30f : 0f;
+
+                    // 2. Very light translucent ice-glass veil + soft diagonal sheen so the tile pipe stays sharp
+                    float sheen = Mathf.Abs((x + y) - sz) < 9 ? 0.10f : (Mathf.Abs((x + y) - (sz + 30)) < 5 ? 0.06f : 0f);
+                    float glassFill = 0.05f + sheen;
+
+                    // 3. Compact semi-transparent 6-Point Snowflake Crystal Emblem in the center
+                    float dx = x - half;
+                    float dy = y - half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float snowflake = 0f;
+                    if (r < 24f)
+                    {
+                        float ang = Mathf.Atan2(dy, dx);
+                        float sector = Mathf.Abs(Mathf.Repeat(ang + Mathf.PI / 6f, Mathf.PI / 3f) - Mathf.PI / 6f);
+                        float perpDist = r * Mathf.Sin(sector);
+                        if (perpDist < 2.1f && r < 23f) snowflake = Mathf.Max(snowflake, 0.58f);
+
+                        if (r > 10f && r < 19f)
+                        {
+                            float barb = Mathf.Abs(perpDist - (r - 10f) * 0.65f);
+                            if (barb < 1.5f) snowflake = Mathf.Max(snowflake, 0.50f);
+                        }
+
+                        if (r < 4.8f) snowflake = 0.62f;
+                    }
+
+                    float alpha = Mathf.Clamp01(Mathf.Max(Mathf.Max(borderAlpha, cornerFrost), Mathf.Max(glassFill, snowflake)));
+                    Color c = snowflake > 0.3f || edgeDist < 4
+                        ? new Color(1.0f, 1.0f, 1.0f, alpha)        // Pure crystal white highlights
+                        : new Color(0.55f, 0.92f, 1.0f, alpha);     // Frosted glacial ice cyan
+
+                    tex.SetPixel(x, y, c);
+                }
+            }
+
+            tex.Apply();
+            _frostOverlaySprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _frostOverlaySprite;
         }
 
         private IEnumerator ThawRoutine()
@@ -745,6 +806,9 @@ namespace CleverVsSmart.Presentation
 
         public void PlayLockedShake()
         {
+            // Play dedicated frozen-tile ice sound whenever a player tries to tap a frozen tile!
+            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayFreezeTileSfx();
+
             if (_shakeCoroutine != null)
             {
                 StopCoroutine(_shakeCoroutine);
@@ -760,36 +824,36 @@ namespace CleverVsSmart.Presentation
                 _hasOriginalPosition = true;
             }
 
-            // Quick bright flash on freeze glow + rapid wobble
-            float duration = 0.28f;
+            // Quick bright white-cyan frost flash + crisp icy rattle wobble
+            float duration = 0.32f;
             float elapsed = 0f;
+            Vector3 baseSc = _hasBaseScale ? _baseScale : transform.localScale;
 
             while (elapsed < duration)
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
                 float decay = 1f - t;
-                float xOffset = Mathf.Sin(elapsed * 60f) * 0.08f * decay;
+                float xOffset = Mathf.Sin(elapsed * 65f) * 0.11f * decay;
+                float yOffset = Mathf.Cos(elapsed * 52f) * 0.03f * decay;
+                float shiverScale = 1f + Mathf.Sin(t * Mathf.PI) * 0.08f;
 
-                transform.localPosition = _originalLocalPosition + new Vector3(xOffset, 0f, 0f);
+                transform.localPosition = _originalLocalPosition + new Vector3(xOffset, yOffset, 0f);
+                transform.localScale = baseSc * shiverScale;
 
                 if (freezeSpriteRenderer != null)
                 {
-                    // Flash intense warning frost-red/cyan burst
-                    freezeSpriteRenderer.color = new Color(
-                        2.5f * decay,
-                        1.2f * decay,
-                        2.5f,
-                        1f
-                    );
+                    // Flash crisp glacial white-cyan frost pulse when tapped
+                    freezeSpriteRenderer.color = Color.Lerp(Color.white, new Color(0.55f, 0.94f, 1f, 0.92f), t);
                 }
                 yield return null;
             }
 
             transform.localPosition = _originalLocalPosition;
+            transform.localScale = baseSc;
             if (spriteRenderer != null)
             {
-                spriteRenderer.color = IsFrozen ? new Color(0.35f, 0.82f, 1.20f, 1f) : Color.white;
+                spriteRenderer.color = IsFrozen ? new Color(0.60f, 0.88f, 1.0f, 1f) : Color.white;
             }
             _shakeCoroutine = null;
         }

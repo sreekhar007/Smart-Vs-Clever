@@ -289,7 +289,12 @@ namespace CleverVsSmart.Presentation.UI
             }
             else
             {
-                ShowToast("THANK YOU FOR SUPPORTING SMART VS CLEVER!", new Color(1f, 0.85f, 0.25f));
+                ShowToast("THANK YOU! YOUR NAME IS NOW IN THE HALL OF FAME!", new Color(1f, 0.88f, 0.25f));
+                // Force-refresh global Hall of Fame so the contributor sees their name immediately
+                if (CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance != null)
+                {
+                    _ = CleverVsSmart.Containers.SecureServices.CloudData.CommunityPatronService.Instance.FetchPatronsFromCloudAsync(forceRefresh: true);
+                }
             }
         }
 

@@ -54,6 +54,13 @@ namespace CleverVsSmart.Networking
         public event Action<PlayerId, int> OnRemoteBidUpdated; // (sender, previewBid)
         public event Action<PlayerId, int, string, string> OnRemoteBidLocked; // (sender, lockedBid, uid, displayName)
         public event Action<string, int, int> OnBiddingCompleteReceived; // (roomId, p1Bid, p2Bid)
+        public event Action OnPlayerProfilesUpdated;
+
+        // Synced Online Player Names & Auto-Detected ISO-2 Country Codes (Smart = Host, Clever = Client)
+        public string SmartPlayerName { get; private set; } = "";
+        public string SmartCountryCode { get; private set; } = "";
+        public string CleverPlayerName { get; private set; } = "";
+        public string CleverCountryCode { get; private set; } = "";
 
         private bool _isSubscribedToConnectionManager = false;
 
@@ -140,13 +147,14 @@ namespace CleverVsSmart.Networking
                         GameManager.Instance.StartNewMatch(CurrentMatchSeed);
                     }
 
-                    // Send seed, turn state, full snapshot, and initial selection immediately if connection is established
+                    // Send seed, turn state, full snapshot, local profile, and initial selection immediately if connection is established
                     if (ConnectionManager.Instance.IsConnected || _isClientReadyReceived)
                     {
                         SendMatchSeed(CurrentMatchSeed);
                         SendTurnStateSync(PlayerId.Smart, 20f, 1);
                         SendFullSnapshot();
                         SendTileSelection(2, 2, PlayerId.Smart);
+                        SendLocalPlayerProfile();
                     }
                 }
                 else
@@ -160,6 +168,7 @@ namespace CleverVsSmart.Networking
                         GameManager.Instance.StartNewMatch(CurrentMatchSeed);
                     }
 
+                    SendLocalPlayerProfile();
                     if (_clientReadyCoroutine != null) StopCoroutine(_clientReadyCoroutine);
                     _clientReadyCoroutine = StartCoroutine(ClientReadyRetryRoutine());
                 }
@@ -215,6 +224,7 @@ namespace CleverVsSmart.Networking
                         SendTurnStateSync(CurrentActivePlayer, 20f, 1);
                         SendFullSnapshot();
                         SendTileSelection(2, 2, CurrentActivePlayer);
+                        SendLocalPlayerProfile();
                     }
                     break;
 
@@ -245,6 +255,8 @@ namespace CleverVsSmart.Networking
                     {
                         GameManager.Instance.StartNewMatch(receivedSeed);
                     }
+                    // Guarantee Host receives Client's real Name & Country Code now that Relay link is confirmed live
+                    SendLocalPlayerProfile();
                     break;
 
                 case NetworkMessageType.TileMoveRequest:
@@ -306,6 +318,14 @@ namespace CleverVsSmart.Networking
 
                 case NetworkMessageType.BiddingComplete:
                     HandleBiddingCompletePacket(stream);
+                    break;
+
+                case NetworkMessageType.FrozenTileTapped:
+                    HandleFrozenTileTapped(stream);
+                    break;
+
+                case NetworkMessageType.PlayerProfileSync:
+                    HandlePlayerProfileSync(stream);
                     break;
             }
         }
@@ -1385,6 +1405,136 @@ namespace CleverVsSmart.Networking
             PlayerId sender = (PlayerId)stream.ReadByte();
             byte emoteId = stream.ReadByte();
             OnQuickEmoteReceived?.Invoke(sender, emoteId);
+        }
+
+        private float _lastFrozenTapSendTime = -10f;
+        private const float FrozenTapSendCooldown = 0.35f;
+
+        /// <summary>
+        /// Broadcasts a lightweight unreliable packet when a player taps a frozen tile so the
+        /// remote peer also sees the icy rattle animation and hears the freezetile SFX!
+        /// </summary>
+        public void SendFrozenTileTapped(int x, int y)
+        {
+            if (Time.unscaledTime - _lastFrozenTapSendTime < FrozenTapSendCooldown) return;
+            _lastFrozenTapSendTime = Time.unscaledTime;
+
+            if (ConnectionManager.Instance != null && ConnectionManager.Instance.Driver.IsCreated && ConnectionManager.Instance.PeerConnection.IsCreated)
+            {
+                byte bx = (byte)Mathf.Clamp(x, 0, GridBoardModel.Width - 1);
+                byte by = (byte)Mathf.Clamp(y, 0, GridBoardModel.Height - 1);
+                ConnectionManager.Instance.SendPacket(NetworkMessageType.FrozenTileTapped, (ref DataStreamWriter writer) =>
+                {
+                    writer.WriteByte(bx);
+                    writer.WriteByte(by);
+                }, reliable: false);
+            }
+        }
+
+        private void HandleFrozenTileTapped(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 2) return;
+            int x = stream.ReadByte();
+            int y = stream.ReadByte();
+
+            var gm = GameManager.Instance;
+            if (gm != null && gm.BoardGridView != null)
+            {
+                var tileView = gm.BoardGridView.GetTileView(x, y);
+                if (tileView != null)
+                {
+                    tileView.PlayLockedShake();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Broadcasts the local player's DisplayName and auto-detected ISO-2 CountryCode to the remote peer
+        /// so both players see each other's name & country code on the SMART / CLEVER shields!
+        /// </summary>
+        public void SendLocalPlayerProfile()
+        {
+            string localName = "Player";
+            if (CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance != null &&
+                CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance.CurrentUser != null &&
+                !string.IsNullOrEmpty(CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance.CurrentUser.DisplayName))
+            {
+                localName = CleverVsSmart.Containers.SecureServices.Auth.GoogleFirebaseAuthManager.Instance.CurrentUser.DisplayName;
+            }
+            else
+            {
+                string cached = PlayerPrefs.GetString("CVS_GooglePlayAccountName", "");
+                if (!string.IsNullOrEmpty(cached)) localName = cached;
+            }
+
+            string localCountry = CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.Instance != null
+                ? CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.Instance.Stats.CountryCode
+                : CleverVsSmart.Containers.SecureServices.CloudData.PlayerProfileStatsService.DetectDeviceCountryCode();
+            if (string.IsNullOrEmpty(localCountry)) localCountry = "IN";
+            localCountry = localCountry.Trim().ToUpperInvariant();
+            if (localCountry.Length > 2) localCountry = localCountry.Substring(0, 2);
+
+            PlayerId sender = LocalPlayerId;
+            if (sender == PlayerId.Smart)
+            {
+                SmartPlayerName = localName;
+                SmartCountryCode = localCountry;
+            }
+            else
+            {
+                CleverPlayerName = localName;
+                CleverCountryCode = localCountry;
+            }
+            OnPlayerProfilesUpdated?.Invoke();
+
+            if (ConnectionManager.Instance != null && ConnectionManager.Instance.Driver.IsCreated && ConnectionManager.Instance.PeerConnection.IsCreated)
+            {
+                byte[] nameBytes = System.Text.Encoding.UTF8.GetBytes(localName);
+                int nameLen = Mathf.Min(nameBytes.Length, 32);
+                byte[] ccBytes = System.Text.Encoding.UTF8.GetBytes(localCountry);
+                int ccLen = Mathf.Min(ccBytes.Length, 4);
+
+                ConnectionManager.Instance.SendPacket(NetworkMessageType.PlayerProfileSync, (ref DataStreamWriter writer) =>
+                {
+                    writer.WriteByte((byte)sender);
+                    writer.WriteByte((byte)nameLen);
+                    for (int i = 0; i < nameLen; i++) writer.WriteByte(nameBytes[i]);
+                    writer.WriteByte((byte)ccLen);
+                    for (int i = 0; i < ccLen; i++) writer.WriteByte(ccBytes[i]);
+                }, reliable: true);
+            }
+        }
+
+        private void HandlePlayerProfileSync(DataStreamReader stream)
+        {
+            if (stream.Length - stream.GetBytesRead() < 2) return;
+            PlayerId sender = (PlayerId)stream.ReadByte();
+            int nameLen = stream.ReadByte();
+            if (stream.Length - stream.GetBytesRead() < nameLen + 1) return;
+
+            byte[] nameBuf = new byte[nameLen];
+            for (int i = 0; i < nameLen; i++) nameBuf[i] = stream.ReadByte();
+            string remoteName = System.Text.Encoding.UTF8.GetString(nameBuf);
+
+            int ccLen = stream.ReadByte();
+            if (stream.Length - stream.GetBytesRead() < ccLen) return;
+            byte[] ccBuf = new byte[ccLen];
+            for (int i = 0; i < ccLen; i++) ccBuf[i] = stream.ReadByte();
+            string remoteCountry = System.Text.Encoding.UTF8.GetString(ccBuf).Trim().ToUpperInvariant();
+
+            if (sender == PlayerId.Smart)
+            {
+                SmartPlayerName = remoteName;
+                SmartCountryCode = remoteCountry;
+            }
+            else
+            {
+                CleverPlayerName = remoteName;
+                CleverCountryCode = remoteCountry;
+            }
+
+            Debug.Log($"[NetworkMatchController] Synced remote profile for {sender}: {remoteName} [{remoteCountry}]");
+            OnPlayerProfilesUpdated?.Invoke();
         }
 
         #endregion

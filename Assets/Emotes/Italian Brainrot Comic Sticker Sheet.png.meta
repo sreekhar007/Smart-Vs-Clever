@@ -171,10 +171,10 @@ TextureImporter:
       name: Italian Brainrot Comic Sticker Sheet_1
       rect:
         serializedVersion: 2
-        x: 344
+        x: 371
         y: 463
-        width: 362
-        height: 424
+        width: 335
+        height: 419
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 15, y: 0, z: 0, w: 0}
