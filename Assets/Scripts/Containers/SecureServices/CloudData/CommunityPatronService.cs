@@ -40,8 +40,8 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
         public event Action<List<CommunityPatronModel>> OnPatronsUpdated;
 
         private const string PrefsCacheKey = "CVS_CommunityPatrons_Cache_v1";
-        private const float CacheTtlSeconds = 300f; // 5-minute TTL to minimize Firestore read costs at global scale
-        private float _lastCloudFetchTime = -9999f;
+        private const string PrefsLastFetchUtcKey = "CVS_CommunityPatrons_LastFetchUtc_v1";
+        private const long CacheTtlSeconds = 3600; // 1-hour persistent TTL across restarts (~90% Firestore read savings!)
         private Task<List<CommunityPatronModel>> _inFlightFetchTask = null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -79,8 +79,11 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
                 return _inFlightFetchTask;
             }
 
+            long nowUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            long lastFetchUtc = long.TryParse(PlayerPrefs.GetString(PrefsLastFetchUtcKey, "0"), out long parsed) ? parsed : 0;
+
             if (!forceRefresh && _cachedPatrons != null && _cachedPatrons.Count > 0 &&
-                (Time.realtimeSinceStartup - _lastCloudFetchTime) < CacheTtlSeconds)
+                (nowUtc - lastFetchUtc) < CacheTtlSeconds)
             {
                 OnPatronsUpdated?.Invoke(_cachedPatrons);
                 return Task.FromResult(_cachedPatrons);
@@ -95,7 +98,7 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             Debug.Log("[CommunityPatronService] Fetching dynamic community patrons from Firebase Firestore...");
             try
             {
-                string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/community_patrons?pageSize=200";
+                string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/community_patrons?pageSize=100";
                 using (UnityWebRequest req = UnityWebRequest.Get(url))
                 {
                     req.timeout = 10;
@@ -109,7 +112,7 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
                         if (fetched != null && fetched.Count > 0)
                         {
                             _cachedPatrons = fetched;
-                            _lastCloudFetchTime = Time.realtimeSinceStartup;
+                            PlayerPrefs.SetString(PrefsLastFetchUtcKey, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
                             SaveLocalCache();
                             Debug.Log($"<color=#33FF33>[CommunityPatronService] Successfully loaded {_cachedPatrons.Count} patrons from Firebase!</color>");
                             OnPatronsUpdated?.Invoke(_cachedPatrons);

@@ -1623,7 +1623,11 @@ namespace CleverVsSmart.Presentation
                 bool isWinner = winner.HasValue && winner.Value == localPlayer;
                 if (isWinner)
                 {
-                    _ = CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance.RecordMatchWinAsync();
+                    // If an active escrow exists, settleMatchRoom atomically increments the server daily leaderboard (+1) — avoid double-counting!
+                    bool settledByEscrow = CleverVsSmart.Containers.SecureServices.CloudData.FirebaseEconomyService.Instance != null &&
+                                           CleverVsSmart.Containers.SecureServices.CloudData.FirebaseEconomyService.Instance.ActiveEscrow != null &&
+                                           CleverVsSmart.Containers.SecureServices.CloudData.FirebaseEconomyService.Instance.ActiveEscrow.IsLocked;
+                    _ = CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance.RecordMatchWinAsync(pushToServer: !settledByEscrow);
                 }
             }
 

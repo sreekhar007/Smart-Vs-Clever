@@ -43,6 +43,9 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         private const string PrefsDailyWinsPrefix = "CVS_DailyWins_";
         private const string PrefsLastClaimedRewardKey = "CVS_LastClaimedLeaderboardRewardDate";
+        private const float LeaderboardCacheTtlSeconds = 60f; // 60s client TTL (~80% read savings, invalidated immediately on win!)
+        private float _lastLeaderboardFetchTime = -9999f;
+        private string _lastLeaderboardFetchDateKey = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void AutoBootstrap()
@@ -147,8 +150,9 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         /// <summary>
         /// Records a match win for the current player today (+1 Win).
+        /// Pass pushToServer: false when settleMatchRoom already atomically incremented the server leaderboard.
         /// </summary>
-        public async Task RecordMatchWinAsync()
+        public async Task RecordMatchWinAsync(bool pushToServer = true)
         {
             string dateKey = GetTodayDateKey();
             string userId = GetCurrentUserId();
@@ -159,10 +163,15 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             PlayerPrefs.SetInt(PrefsDailyWinsPrefix + dateKey, newWins);
             PlayerPrefs.Save();
 
+            // Invalidate 60s cache so opening Leaderboard immediately reflects the player's new win!
+            _lastLeaderboardFetchTime = -9999f;
+
             Debug.Log($"<color=#00E5FF><b>[DailyLeaderboardManager] WIN RECORDED for {displayName}! Total Wins Today: {newWins}</b></color>");
 
-            // Push updated wins count to Firebase Firestore REST
-            await PushScoreToFirestoreAsync(dateKey, userId, displayName, newWins);
+            if (pushToServer)
+            {
+                await PushScoreToFirestoreAsync(dateKey, userId, displayName, newWins);
+            }
         }
 
         /// <summary>
@@ -254,19 +263,28 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         #region Fetch Top 10 & Current Player Standing
 
-        public async Task<List<LeaderboardEntryModel>> FetchDailyLeaderboardAsync()
+        public async Task<List<LeaderboardEntryModel>> FetchDailyLeaderboardAsync(bool forceRefresh = false)
         {
             string dateKey = GetTodayDateKey();
             string myUserId = GetCurrentUserId();
             string myName = GetCurrentDisplayName();
             int myWins = PlayerPrefs.GetInt(PrefsDailyWinsPrefix + dateKey, 0);
 
+            // Serve fresh 60s in-memory cache (0 Firestore reads!) unless forced, day changed, or player won a match
+            if (!forceRefresh && cachedTop10 != null && cachedTop10.Count > 0 &&
+                _lastLeaderboardFetchDateKey == dateKey &&
+                (Time.realtimeSinceStartup - _lastLeaderboardFetchTime) < LeaderboardCacheTtlSeconds)
+            {
+                OnLeaderboardRefreshed?.Invoke(cachedTop10, currentPlayerEntry);
+                return cachedTop10;
+            }
+
             Debug.Log($"[DailyLeaderboardManager] Fetching daily leaderboard for {dateKey}...");
 
             List<LeaderboardEntryModel> entries = new List<LeaderboardEntryModel>();
 
-            // 1. Query Firestore for entries in today's daily leaderboard collection
-            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=100";
+            // 1. Query Firestore for entries in today's daily leaderboard collection (tightened to pageSize=30 for Top 10)
+            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=30";
 
             try
             {
@@ -297,7 +315,7 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             {
                 try
                 {
-                    string usersUrl = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/users?pageSize=50";
+                    string usersUrl = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/users?pageSize=30";
                     using (UnityWebRequest uReq = UnityWebRequest.Get(usersUrl))
                     {
                         uReq.timeout = 8;
@@ -376,6 +394,8 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                 currentPlayerEntry = new LeaderboardEntryModel(entries.Count, myUserId, myName, myWins, 0, true);
             }
 
+            _lastLeaderboardFetchTime = Time.realtimeSinceStartup;
+            _lastLeaderboardFetchDateKey = dateKey;
             OnLeaderboardRefreshed?.Invoke(cachedTop10, currentPlayerEntry);
             return cachedTop10;
         }

@@ -277,7 +277,8 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             }
             else if (!localAlreadyShown && currentPlayer != null)
             {
-                // Append local player's standing at the bottom of the scroll list
+                // Clean visual gap + "YOUR RANKING" divider between #10 and the player's own rank!
+                SpawnGapDivider("•  •  •   YOUR RANKING   •  •  •");
                 SpawnRow(currentPlayer);
             }
 
@@ -388,6 +389,46 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                 rowView.Bind(entry);
             }
             _spawnedRows.Add(rowGo);
+        }
+
+        private void SpawnGapDivider(string label)
+        {
+            var gapGo = new GameObject("YourRankingGapDivider", typeof(RectTransform), typeof(LayoutElement));
+            gapGo.transform.SetParent(scrollContent, false);
+
+            // Match rowTemplate's height scale cleanly so the gap is balanced and crisp
+            float rowH = 10f;
+            var tplRt = rowTemplate.GetComponent<RectTransform>();
+            if (tplRt != null && tplRt.rect.height > 1f) rowH = tplRt.rect.height;
+
+            var rt = gapGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(tplRt != null ? tplRt.rect.width : 100f, rowH * 0.55f);
+            var le = gapGo.GetComponent<LayoutElement>();
+            le.preferredHeight = rowH * 0.55f;
+            le.minHeight = rowH * 0.45f;
+
+            var txtGo = new GameObject("DividerText", typeof(RectTransform), typeof(TextMeshProUGUI));
+            txtGo.transform.SetParent(gapGo.transform, false);
+            var trt = txtGo.GetComponent<RectTransform>();
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero;
+            trt.offsetMax = Vector2.zero;
+
+            var tmp = txtGo.GetComponent<TextMeshProUGUI>();
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+            if (font != null) tmp.font = font;
+            tmp.text = label;
+            tmp.fontSize = Mathf.Max(2f, rowH * 0.24f);
+            tmp.enableAutoSizing = true;
+            tmp.fontSizeMin = 1.5f;
+            tmp.fontSizeMax = Mathf.Max(4f, rowH * 0.30f);
+            tmp.fontStyle = FontStyles.Bold;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = new Color(1.0f, 0.86f, 0.38f, 0.92f);
+            tmp.raycastTarget = false;
+
+            _spawnedRows.Add(gapGo);
         }
 
         private void ClearSpawnedRows()
