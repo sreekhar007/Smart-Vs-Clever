@@ -1,0 +1,245 @@
+fileFormatVersion: 2
+guid: b430176229b9fae43a5718bbaf9b5996
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -5482094045190573198
+    second: Colorful Mobile Game UI Sprite Sheet_0
+  - first:
+      213: 2599811655164026649
+    second: Colorful Mobile Game UI Sprite Sheet_1
+  - first:
+      213: 5102048182966565346
+    second: Colorful Mobile Game UI Sprite Sheet_2
+  - first:
+      213: -3714432518247941310
+    second: Colorful Mobile Game UI Sprite Sheet_3
+  - first:
+      213: -7643704434562660504
+    second: Colorful Mobile Game UI Sprite Sheet_4
+  - first:
+      213: -4435021311794521669
+    second: Colorful Mobile Game UI Sprite Sheet_5
+  - first:
+      213: -7005754136112404422
+    second: Colorful Mobile Game UI Sprite Sheet_6
+  - first:
+      213: 8945309450404285701
+    second: Colorful Mobile Game UI Sprite Sheet_7
+  - first:
+      213: -7620685880024604823
+    second: Colorful Mobile Game UI Sprite Sheet_8
+  - first:
+      213: 5944881975205856067
+    second: Colorful Mobile Game UI Sprite Sheet_9
+  - first:
+      213: -8575704699798352396
+    second: Colorful Mobile Game UI Sprite Sheet_10
+  - first:
+      213: -993286766688198446
+    second: Colorful Mobile Game UI Sprite Sheet_11
+  - first:
+      213: -2256287706925904251
+    second: Colorful Mobile Game UI Sprite Sheet_12
+  - first:
+      213: -2534032525639793462
+    second: Colorful Mobile Game UI Sprite Sheet_13
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Colorful Mobile Game UI Sprite Sheet_0
+      rect:
+        serializedVersion: 2
+        x: 32
+        y: 765
+        width: 983
+        height: 225
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 273b123e280bbe3b0800000000000000
+      internalID: -5482094045190573198
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Colorful Mobile Game UI Sprite Sheet_2
+      rect:
+        serializedVersion: 2
+        x: 41
+        y: 539
+        width: 984
+        height: 204
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 2e936a46acd1ec640800000000000000
+      internalID: 5102048182966565346
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: e8a667e11863f7d49884e45cb61d25bd
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Colorful Mobile Game UI Sprite Sheet_0: -5482094045190573198
+      Colorful Mobile Game UI Sprite Sheet_1: 2599811655164026649
+      Colorful Mobile Game UI Sprite Sheet_10: -8575704699798352396
+      Colorful Mobile Game UI Sprite Sheet_11: -993286766688198446
+      Colorful Mobile Game UI Sprite Sheet_12: -2256287706925904251
+      Colorful Mobile Game UI Sprite Sheet_13: -2534032525639793462
+      Colorful Mobile Game UI Sprite Sheet_2: 5102048182966565346
+      Colorful Mobile Game UI Sprite Sheet_3: -3714432518247941310
+      Colorful Mobile Game UI Sprite Sheet_4: -7643704434562660504
+      Colorful Mobile Game UI Sprite Sheet_5: -4435021311794521669
+      Colorful Mobile Game UI Sprite Sheet_6: -7005754136112404422
+      Colorful Mobile Game UI Sprite Sheet_7: 8945309450404285701
+      Colorful Mobile Game UI Sprite Sheet_8: -7620685880024604823
+      Colorful Mobile Game UI Sprite Sheet_9: 5944881975205856067
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

@@ -184,13 +184,17 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
         const winUidStr = String(winnerUid);
         const winnerIsBot = winUidStr.startsWith("bot_");
 
-        // Credit winner with full pot + increment wins, streak, coins won, and 'W' form
+        // Credit winner with full pot + increment wins, streak, coins won, 'W' form, AND today's 24h Leaderboard!
         if (!winnerIsBot) {
           const winRef = (p1Ref && p1Ref.id === winUidStr) ? p1Ref : ((p2Ref && p2Ref.id === winUidStr) ? p2Ref : db.collection("users").doc(winUidStr));
           const winSnap = (p1Snap && p1Ref && p1Ref.id === winUidStr) ? p1Snap : ((p2Snap && p2Ref && p2Ref.id === winUidStr) ? p2Snap : null);
           const wd = winSnap && winSnap.exists ? winSnap.data() : {};
           const nextStreak = (Number(wd.currentWinStreak) || 0) + 1;
           const nextBest = Math.max(Number(wd.bestWinStreak) || 0, nextStreak);
+          const winnerDisplayName = wd.displayName || (winUidStr === p1UidStr ? room.p1Name : room.p2Name) || "Player";
+          const todayUtc = new Date().toISOString().slice(0, 10);
+          const lbEntryRef = db.collection("daily_leaderboards").doc(todayUtc).collection("entries").doc(winUidStr);
+
           tx.set(winRef, {
             coins: admin.firestore.FieldValue.increment(room.totalPot),
             matchesWon: admin.firestore.FieldValue.increment(1),
@@ -200,6 +204,14 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
             last5Results: appendForm(wd.last5Results, "W"),
             lastUpdatedUtc: nowUtc,
           }, { merge: true });
+
+          tx.set(lbEntryRef, {
+            userId: winUidStr,
+            displayName: winnerDisplayName,
+            score: admin.firestore.FieldValue.increment(1),
+            updatedAt: nowUtc,
+          }, { merge: true });
+
           if (callerUid === winUidStr) currentCallerCoins += room.totalPot;
         }
 
@@ -389,8 +401,8 @@ exports.recordPurchaseHistory = functions.https.onRequest(async (req, res) => {
   return res.status(410).json({ error: "Deprecated endpoint. Use verifyGooglePurchase." });
 });
 
-// 8. Server-Authoritative Daily Rewarded Video Ad Coin Payout (5 Tiers: 100, 150, 200, 250, 300)
-const FREE_AD_TIER_REWARDS = [100, 150, 200, 250, 300];
+// 8. Server-Authoritative Daily Rewarded Video Ad Coin Payout (5 Daily Ads x 100 Coins = 500 Coins/day)
+const FREE_AD_TIER_REWARDS = [100, 100, 100, 100, 100];
 
 exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
   try {
@@ -423,24 +435,44 @@ exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
 
       claimedToday.push(tier);
       const newCoins = currentCoins + rewardCoins;
+      const prevCoinsToday = sameDay ? (Number(data.rewardedCoinsClaimedToday) || 0) : 0;
+      const coinsClaimedToday = prevCoinsToday + rewardCoins;
+      const adsWatchedToday = claimedToday.length;
+
       tx.set(userRef, {
         userId: String(uid),
         displayName: displayName || data.displayName || "Player",
         coins: newCoins,
         lastRewardedAdDate: todayUtc,
         rewardedTiersClaimedToday: claimedToday,
+        rewardedAdsWatchedToday: adsWatchedToday,
+        rewardedCoinsClaimedToday: coinsClaimedToday,
         rewardedAdsClaimed: admin.firestore.FieldValue.increment(1),
+        totalRewardedCoinsClaimed: admin.firestore.FieldValue.increment(rewardCoins),
         lastUpdatedUtc: nowUtc,
       }, { merge: true });
 
-      return { alreadyClaimed: false, coins: newCoins, awarded: rewardCoins };
+      return {
+        alreadyClaimed: false,
+        coins: newCoins,
+        awarded: rewardCoins,
+        adsWatchedToday,
+        coinsClaimedToday,
+        claimedToday,
+      };
     });
 
-    // Scale-safe sharded ad analytics OUTSIDE player transaction
+    // Scale-safe sharded ad analytics OUTSIDE player transaction (lifetime + per-day totals!)
     if (!result.alreadyClaimed) {
       await incrementAnalyticsShard("ad_engine_summary", {
         totalRewardedPayouts: admin.firestore.FieldValue.increment(1),
         totalRewardedCoinsGranted: admin.firestore.FieldValue.increment(rewardCoins),
+        lastUpdatedUtc: nowUtc,
+      });
+      await incrementAnalyticsShard(`daily_free_ads_${todayUtc}`, {
+        dateKey: todayUtc,
+        totalAdsViewed: admin.firestore.FieldValue.increment(1),
+        totalCoinsClaimed: admin.firestore.FieldValue.increment(rewardCoins),
         lastUpdatedUtc: nowUtc,
       });
     }

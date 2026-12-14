@@ -44,6 +44,16 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
         private const string PrefsDailyWinsPrefix = "CVS_DailyWins_";
         private const string PrefsLastClaimedRewardKey = "CVS_LastClaimedLeaderboardRewardDate";
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoBootstrap()
+        {
+            if (Instance == null && FindFirstObjectByType<DailyLeaderboardManager>() == null)
+            {
+                var go = new GameObject("[DailyLeaderboardManager]");
+                go.AddComponent<DailyLeaderboardManager>();
+            }
+        }
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -86,6 +96,12 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
         public string GetCurrentUserId()
         {
+            if (FirebaseEconomyService.Instance != null)
+            {
+                string econUid = FirebaseEconomyService.Instance.ResolvePlayerUid();
+                if (!string.IsNullOrEmpty(econUid)) return econUid;
+            }
+
             if (GoogleFirebaseAuthManager.Instance != null && GoogleFirebaseAuthManager.Instance.CurrentUser != null &&
                 !string.IsNullOrEmpty(GoogleFirebaseAuthManager.Instance.CurrentUser.UserId))
             {
@@ -249,21 +265,21 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
             List<LeaderboardEntryModel> entries = new List<LeaderboardEntryModel>();
 
-            // 1. Query Firestore for entries in today's collection
-            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=50";
+            // 1. Query Firestore for entries in today's daily leaderboard collection
+            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=100";
 
             try
             {
                 using (UnityWebRequest req = UnityWebRequest.Get(url))
                 {
-                    req.timeout = 7;
+                    req.timeout = 8;
                     var asyncOp = req.SendWebRequest();
                     while (!asyncOp.isDone) await Task.Yield();
 
                     if (req.result == UnityWebRequest.Result.Success)
                     {
                         entries = ParseFirestoreCollection(req.downloadHandler.text);
-                        Debug.Log($"[DailyLeaderboardManager] Retrieved {entries.Count} live entries from Firestore.");
+                        Debug.Log($"[DailyLeaderboardManager] Retrieved {entries.Count} live daily entries from Firestore.");
                     }
                     else
                     {
@@ -274,6 +290,37 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             catch (Exception ex)
             {
                 Debug.LogWarning($"[DailyLeaderboardManager] Fetch exception: {ex.Message}");
+            }
+
+            // 1b. If today's 24h board has fewer than 10 players (e.g. fresh UTC day), fill remaining slots with real top winners from Firebase users!
+            if (entries.Count < 10)
+            {
+                try
+                {
+                    string usersUrl = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/users?pageSize=50";
+                    using (UnityWebRequest uReq = UnityWebRequest.Get(usersUrl))
+                    {
+                        uReq.timeout = 8;
+                        var uOp = uReq.SendWebRequest();
+                        while (!uOp.isDone) await Task.Yield();
+
+                        if (uReq.result == UnityWebRequest.Result.Success)
+                        {
+                            var userWinners = ParseUsersCollectionFallback(uReq.downloadHandler.text);
+                            foreach (var uw in userWinners)
+                            {
+                                if (entries.Exists(e => string.Equals(e.UserId, uw.UserId, StringComparison.OrdinalIgnoreCase)))
+                                    continue;
+                                entries.Add(uw);
+                            }
+                            Debug.Log($"[DailyLeaderboardManager] Supplemented daily board with {userWinners.Count} real Firebase users (total={entries.Count}).");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[DailyLeaderboardManager] Users fallback fetch note: {ex.Message}");
+                }
             }
 
             // 2. Ensure current player entry exists in list
@@ -407,6 +454,33 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                 results.Add(new LeaderboardEntryModel(0, docUserId, name, score, 0));
             }
 
+            return results;
+        }
+
+        private List<LeaderboardEntryModel> ParseUsersCollectionFallback(string json)
+        {
+            var results = new List<LeaderboardEntryModel>();
+            if (string.IsNullOrEmpty(json)) return results;
+
+            var docMatches = Regex.Matches(json, "\"name\"\\s*:\\s*\"projects/[^\"]+/documents/users/([^\"]+)\"[\\s\\S]*?\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*,\\s*\"createTime\"");
+            foreach (Match dm in docMatches)
+            {
+                if (!dm.Success) continue;
+                string docUserId = dm.Groups[1].Value;
+                if (docUserId.StartsWith("bot_", StringComparison.OrdinalIgnoreCase)) continue;
+
+                string fieldsBlock = dm.Groups[2].Value;
+                var nameM = Regex.Match(fieldsBlock, "\"displayName\"\\s*:\\s*\\{\\s*\"stringValue\"\\s*:\\s*\"([^\"]*)\"");
+                string name = nameM.Success && !string.IsNullOrEmpty(nameM.Groups[1].Value) ? nameM.Groups[1].Value : "";
+                if (string.IsNullOrEmpty(name)) continue;
+
+                var winsM = Regex.Match(fieldsBlock, "\"matchesWon\"\\s*:\\s*\\{\\s*\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
+                int wins = winsM.Success && int.TryParse(winsM.Groups[1].Value, out int w) ? w : 0;
+
+                results.Add(new LeaderboardEntryModel(0, docUserId, name, wins, 0));
+            }
+
+            results.Sort((a, b) => b.Score.CompareTo(a.Score));
             return results;
         }
 

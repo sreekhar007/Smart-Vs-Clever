@@ -1,6 +1,6 @@
-using System;
+using System.Collections;
 using System.Collections.Generic;
-using System.Threading.Tasks;
+using CleverVsSmart.Containers.SecureServices.Audio;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,23 +8,41 @@ using UnityEngine.UI;
 namespace CleverVsSmart.Containers.SecureServices.Shop
 {
     /// <summary>
-    /// Free Ads Modal displaying the 5 Daily Rewarded Ad tiers.
-    /// Tiers:
-    /// - Tier 1: 100 Coins (1 Ad)
-    /// - Tier 2: 150 Coins (2 Ads)
-    /// - Tier 3: 200 Coins (2 Ads)
-    /// - Tier 4: 250 Coins (3 Ads)
-    /// - Tier 5: 300 Coins (4 Ads)
+    /// Jungle-styled Daily Free Ads Popup (5 Daily Rewarded Ads x +100 Coins each = +500 Coins/day).
+    /// Triggered from Store -> FREE DAILY COINS button via HomeButtonAction (Action Type = OpenFreeAds).
     /// </summary>
     public class FreeAdsModal : MonoBehaviour
     {
         public static FreeAdsModal Instance { get; private set; }
+        public static bool IsOpen { get; private set; } = false;
+
+        // Jungle Carved-Wood & Golden Parchment Palette (matches STORE & OFFERS)
+        private static readonly Color ColBackdrop = new Color(0.05f, 0.02f, 0.005f, 0.72f);
+        private static readonly Color ColWoodOuter = new Color(0.84f, 0.42f, 0.07f, 1f);
+        private static readonly Color ColWoodInnerRim = new Color(0.46f, 0.20f, 0.04f, 1f);
+        private static readonly Color ColDarkMahogany = new Color(0.28f, 0.12f, 0.04f, 1f);
+        private static readonly Color ColParchment = new Color(0.97f, 0.88f, 0.68f, 1f);
+        private static readonly Color ColCardWarm = new Color(0.91f, 0.78f, 0.54f, 1f);
+        private static readonly Color ColGold = new Color(1.00f, 0.84f, 0.24f, 1f);
+        private static readonly Color ColInk = new Color(0.22f, 0.10f, 0.03f, 1f);
+        private static readonly Color ColEmerald = new Color(0.14f, 0.72f, 0.26f, 1f);
+        private static readonly Color ColCoralRed = new Color(0.88f, 0.20f, 0.14f, 1f);
+        private static readonly Color ColClaimedBg = new Color(0.56f, 0.46f, 0.32f, 0.75f);
 
         private Canvas _canvas;
         private GameObject _modalRoot;
+        private RectTransform _windowRt;
         private Transform _cardsContainer;
+        private TextMeshProUGUI _progressHeaderText;
+        private Image _progressBarFill;
         private TextMeshProUGUI _feedbackToastText;
-        private List<GameObject> _tierCardGameObjects = new List<GameObject>();
+        private readonly List<GameObject> _tierCardGameObjects = new List<GameObject>();
+        private Coroutine _popCoroutine;
+        private bool _isAdInFlight = false;
+
+        private static Sprite _roundedRectSprite;
+        private static Sprite _circleSprite;
+        private static Sprite _rivetSprite;
 
         private void Awake()
         {
@@ -40,302 +58,571 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             }
         }
 
+        private void OnDestroy()
+        {
+            IsOpen = false;
+            if (Instance == this) Instance = null;
+        }
+
         public void Show()
         {
+            if (FreeAdsManager.Instance == null)
+            {
+                var mgrGo = new GameObject("[FreeAdsManager]");
+                mgrGo.AddComponent<FreeAdsManager>();
+            }
             if (_modalRoot == null)
             {
                 BuildUI();
             }
 
+            _isAdInFlight = false;
+            if (_feedbackToastText != null) _feedbackToastText.text = "";
             _modalRoot.SetActive(true);
+            IsOpen = true;
             RefreshTierCards();
+
+            // Sync live daily claimed ad slots from Firebase users/{uid} and refresh immediately
+            if (FreeAdsManager.Instance != null)
+            {
+                FreeAdsManager.Instance.OnCloudSyncCompleted -= HandleCloudSyncRefresh;
+                FreeAdsManager.Instance.OnCloudSyncCompleted += HandleCloudSyncRefresh;
+                _ = FreeAdsManager.Instance.SyncDailyAdsFromFirebaseAsync();
+            }
+
+            if (_popCoroutine != null) StopCoroutine(_popCoroutine);
+            _popCoroutine = StartCoroutine(PopInRoutine());
+        }
+
+        private void HandleCloudSyncRefresh()
+        {
+            if (IsOpen) RefreshTierCards();
         }
 
         public void Hide()
         {
+            IsOpen = false;
+            if (_popCoroutine != null)
+            {
+                StopCoroutine(_popCoroutine);
+                _popCoroutine = null;
+            }
             if (_modalRoot != null)
             {
                 _modalRoot.SetActive(false);
             }
         }
 
+        private IEnumerator PopInRoutine()
+        {
+            if (_windowRt == null) yield break;
+            float dur = 0.28f;
+            float el = 0f;
+            while (el < dur)
+            {
+                el += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(el / dur);
+                const float c1 = 1.6f;
+                const float c3 = c1 + 1f;
+                float eased = 1f + c3 * Mathf.Pow(u - 1f, 3f) + c1 * Mathf.Pow(u - 1f, 2f);
+                _windowRt.localScale = Vector3.one * Mathf.LerpUnclamped(0.68f, 1.0f, eased);
+                yield return null;
+            }
+            _windowRt.localScale = Vector3.one;
+            _popCoroutine = null;
+        }
+
         public void RefreshTierCards()
         {
-            foreach (var go in _tierCardGameObjects)
+            for (int i = 0; i < _tierCardGameObjects.Count; i++)
             {
-                if (go != null) Destroy(go);
+                if (_tierCardGameObjects[i] != null) Destroy(_tierCardGameObjects[i]);
             }
             _tierCardGameObjects.Clear();
 
             if (_cardsContainer == null || FreeAdsManager.Instance == null) return;
 
-            for (int i = 0; i < FreeAdsManager.Tiers.Length; i++)
+            int claimedCount = 0;
+            int totalSlots = FreeAdsManager.Tiers.Length;
+            for (int i = 0; i < totalSlots; i++)
             {
-                var card = CreateTierCard(_cardsContainer, FreeAdsManager.Tiers[i]);
+                if (FreeAdsManager.Instance.IsTierClaimed(i)) claimedCount++;
+                var card = CreateAdSlotRow(_cardsContainer, FreeAdsManager.Tiers[i]);
                 _tierCardGameObjects.Add(card);
+            }
+
+            if (_progressHeaderText != null)
+            {
+                int earnedToday = claimedCount * 100;
+                _progressHeaderText.text = claimedCount >= totalSlots
+                    ? $"ALL 5 DAILY ADS CLAIMED!  (+{earnedToday} COINS EARNED)"
+                    : $"DAILY PROGRESS: {claimedCount} / {totalSlots} ADS   •   +{earnedToday} / 500 COINS";
+            }
+
+            if (_progressBarFill != null)
+            {
+                _progressBarFill.fillAmount = totalSlots > 0 ? (float)claimedCount / totalSlots : 0f;
             }
         }
 
-        private GameObject CreateTierCard(Transform parent, FreeAdTier tier)
+        private GameObject CreateAdSlotRow(Transform parent, FreeAdTier tier)
         {
-            var card = new GameObject($"TierCard_{tier.TierIndex}", typeof(RectTransform), typeof(Image));
-            card.transform.SetParent(parent, false);
-
-            var rt = card.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(820, 85);
-
-            var img = card.GetComponent<Image>();
-            img.color = new Color(0.14f, 0.09f, 0.06f, 0.95f); // Deep wood
-
-            var outline = card.AddComponent<Outline>();
-            outline.effectColor = new Color(0.65f, 0.45f, 0.20f, 0.8f);
-            outline.effectDistance = new Vector2(2f, -2f);
-
-            int watched = FreeAdsManager.Instance.GetAdsWatched(tier.TierIndex);
             bool isClaimed = FreeAdsManager.Instance.IsTierClaimed(tier.TierIndex);
             bool canClaim = FreeAdsManager.Instance.CanClaim(tier.TierIndex);
 
-            // 1. Tier Name & Icon
-            string tierTitle = $"TIER {tier.TierIndex + 1}";
-            CreateText(card.transform, $"<color=#FFD700><b>{tierTitle}</b></color>", 24, new Vector2(-320, 16), TextAlignmentOptions.Left, 160);
+            var rowGo = new GameObject($"AdSlot_{tier.TierIndex + 1}", typeof(RectTransform), typeof(Image));
+            rowGo.transform.SetParent(parent, false);
+            rowGo.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 66f);
 
-            // 2. Coin Reward
-            CreateText(card.transform, $"<color=#00FF88><b>+{tier.CoinReward:N0} COINS</b></color>", 26, new Vector2(-320, -18), TextAlignmentOptions.Left, 220);
+            var bg = rowGo.GetComponent<Image>();
+            bg.sprite = GetRoundedRectSprite();
+            bg.type = Image.Type.Sliced;
+            bg.color = isClaimed ? ColClaimedBg : ColCardWarm;
 
-            // 3. Ad Requirement Progress
-            string progressText = isClaimed
-                ? "<color=#888888>Completed for today!</color>"
-                : $"Progress: <color=#00E5FF><b>{watched} / {tier.AdsRequired}</b> Ads Watched</color>";
-            CreateText(card.transform, progressText, 21, new Vector2(-60, 0), TextAlignmentOptions.Left, 280);
+            var rowOut = rowGo.AddComponent<Outline>();
+            rowOut.effectColor = isClaimed ? new Color(0.36f, 0.24f, 0.12f, 0.5f) : new Color(0.56f, 0.30f, 0.08f, 0.85f);
+            rowOut.effectDistance = new Vector2(2f, -2f);
 
-            // 4. Action Button (Watch Ad / Claim / Claimed)
-            var btnGo = new GameObject("ActionBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            btnGo.transform.SetParent(card.transform, false);
-            var btnRt = btnGo.GetComponent<RectTransform>();
-            btnRt.sizeDelta = new Vector2(210, 52);
-            btnRt.anchoredPosition = new Vector2(285, 0);
+            var hlg = rowGo.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(14, 12, 8, 8);
+            hlg.spacing = 12f;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+
+            // 1. Left Badge: AD 1 .. AD 5
+            var badgeGo = new GameObject("AdNumberBadge", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            badgeGo.transform.SetParent(rowGo.transform, false);
+            var bLe = badgeGo.GetComponent<LayoutElement>();
+            bLe.minWidth = 86f;
+            bLe.preferredWidth = 86f;
+            bLe.preferredHeight = 46f;
+            var bImg = badgeGo.GetComponent<Image>();
+            bImg.sprite = GetRoundedRectSprite();
+            bImg.type = Image.Type.Sliced;
+            bImg.color = isClaimed ? new Color(0.32f, 0.24f, 0.16f, 0.9f) : ColDarkMahogany;
+
+            var bTxt = CreateLabel(badgeGo.transform, "Num", $"AD {tier.TierIndex + 1}", 19f, isClaimed ? new Color(0.75f, 0.70f, 0.60f, 1f) : ColGold, FontStyles.Bold, TextAlignmentOptions.Center);
+            StretchFill(bTxt.rectTransform, 4f, 2f);
+
+            // 2. Center Reward Column: +100 COINS + Subtitle
+            var midGo = new GameObject("RewardInfo", typeof(RectTransform), typeof(LayoutElement));
+            midGo.transform.SetParent(rowGo.transform, false);
+            var mLe = midGo.GetComponent<LayoutElement>();
+            mLe.flexibleWidth = 1f;
+            mLe.preferredHeight = 48f;
+            var mV = midGo.AddComponent<VerticalLayoutGroup>();
+            mV.spacing = 1f;
+            mV.childAlignment = TextAnchor.MiddleLeft;
+            mV.childControlWidth = true;
+            mV.childControlHeight = false;
+
+            var rewardTxt = CreateLabel(midGo.transform, "Coins", $"+{tier.CoinReward:N0} COINS", 22f, isClaimed ? new Color(0.32f, 0.26f, 0.18f, 1f) : new Color(0.08f, 0.46f, 0.14f, 1f), FontStyles.Bold, TextAlignmentOptions.Left);
+            rewardTxt.rectTransform.sizeDelta = new Vector2(0f, 26f);
+
+            string subMsg = isClaimed
+                ? "Completed for today"
+                : (canClaim ? "Ad watched! Tap to claim" : "Watch 1 short video ad");
+            var subTxt = CreateLabel(midGo.transform, "Sub", subMsg, 14f, isClaimed ? new Color(0.38f, 0.30f, 0.22f, 1f) : ColInk, FontStyles.Bold, TextAlignmentOptions.Left);
+            subTxt.rectTransform.sizeDelta = new Vector2(0f, 18f);
+
+            // 3. Right Action Button (WATCH AD / CLAIM / CLAIMED)
+            var btnGo = new GameObject("ActionBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            btnGo.transform.SetParent(rowGo.transform, false);
+            var btnLe = btnGo.GetComponent<LayoutElement>();
+            btnLe.minWidth = 166f;
+            btnLe.preferredWidth = 166f;
+            btnLe.preferredHeight = 46f;
 
             var btnImg = btnGo.GetComponent<Image>();
+            btnImg.sprite = GetRoundedRectSprite();
+            btnImg.type = Image.Type.Sliced;
+
             var btn = btnGo.GetComponent<Button>();
+            int idx = tier.TierIndex;
 
             if (isClaimed)
             {
-                btnImg.color = new Color(0.25f, 0.25f, 0.25f, 1f); // Disabled gray
+                btnImg.color = new Color(0.40f, 0.34f, 0.26f, 0.9f);
                 btn.interactable = false;
-                CreateText(btnGo.transform, "<color=#888888>CLAIMED</color>", 20, Vector2.zero, TextAlignmentOptions.Center, 200);
+                var lbl = CreateLabel(btnGo.transform, "Lbl", "CLAIMED", 20f, new Color(0.82f, 0.78f, 0.70f, 1f), FontStyles.Bold, TextAlignmentOptions.Center);
+                StretchFill(lbl.rectTransform, 6f, 2f);
             }
             else if (canClaim)
             {
-                btnImg.color = new Color(0.95f, 0.75f, 0.15f, 1f); // Bright Gold
-                var btnOutline = btnGo.AddComponent<Outline>();
-                btnOutline.effectColor = new Color(1f, 1f, 0.5f, 1f);
-                btnOutline.effectDistance = new Vector2(2f, -2f);
-
-                int idx = tier.TierIndex;
+                btnImg.color = ColGold;
+                var btnOut = btnGo.AddComponent<Outline>();
+                btnOut.effectColor = ColDarkMahogany;
+                btnOut.effectDistance = new Vector2(2f, -2f);
                 btn.onClick.AddListener(() => OnClaimClicked(idx));
-                CreateText(btnGo.transform, "<color=#000000><b>CLAIM!</b></color>", 22, Vector2.zero, TextAlignmentOptions.Center, 200);
+                var lbl = CreateLabel(btnGo.transform, "Lbl", "CLAIM +100", 20f, ColDarkMahogany, FontStyles.Bold, TextAlignmentOptions.Center);
+                StretchFill(lbl.rectTransform, 6f, 2f);
             }
             else
             {
-                btnImg.color = new Color(0.08f, 0.65f, 0.25f, 1f); // Vibrant Green
-                int idx = tier.TierIndex;
+                btnImg.color = ColEmerald;
+                var btnOut = btnGo.AddComponent<Outline>();
+                btnOut.effectColor = new Color(0.04f, 0.30f, 0.08f, 1f);
+                btnOut.effectDistance = new Vector2(2f, -2f);
                 btn.onClick.AddListener(() => OnWatchAdClicked(idx));
-                CreateText(btnGo.transform, "<b>WATCH AD</b>", 20, Vector2.zero, TextAlignmentOptions.Center, 200);
+                var lbl = CreateLabel(btnGo.transform, "Lbl", "WATCH AD", 21f, Color.white, FontStyles.Bold, TextAlignmentOptions.Center);
+                lbl.outlineWidth = 0.18f;
+                lbl.outlineColor = new Color32(14, 48, 12, 255);
+                StretchFill(lbl.rectTransform, 6f, 2f);
             }
 
-            return card;
+            return rowGo;
         }
 
         private void OnWatchAdClicked(int tierIndex)
         {
+            if (_isAdInFlight) return;
+            _isAdInFlight = true;
+            AudioManager.Instance?.PlayButtonClick();
+            ShowToast("Loading rewarded video ad...");
+
             if (LevelPlayMediationService.Instance != null)
             {
-                LevelPlayMediationService.Instance.ShowRewardedAd($"free_coins_tier_{tierIndex + 1}", (completed) =>
+                LevelPlayMediationService.Instance.ShowRewardedAd($"free_coins_daily_{tierIndex + 1}", (completed) =>
                 {
-                    if (completed)
+                    _isAdInFlight = false;
+                    if (completed && FreeAdsManager.Instance != null)
                     {
-                        if (FreeAdsManager.Instance != null)
-                        {
-                            FreeAdsManager.Instance.WatchAd(tierIndex);
-                            RefreshTierCards();
-
-                            if (FreeAdsManager.Instance.CanClaim(tierIndex))
-                            {
-                                ShowToast($"<color=#00FF88>Ad completed! Click CLAIM to get your coins!</color>");
-                            }
-                            else
-                            {
-                                int current = FreeAdsManager.Instance.GetAdsWatched(tierIndex);
-                                int total = FreeAdsManager.Tiers[tierIndex].AdsRequired;
-                                ShowToast($"Ad completed ({current}/{total})! Watch {total - current} more to unlock.");
-                            }
-                        }
+                        FreeAdsManager.Instance.WatchAd(tierIndex);
+                        // Auto-claim immediately upon watching 1 ad so the player gets +100 coins in 1 tap!
+                        OnClaimClicked(tierIndex);
                     }
                     else
                     {
-                        ShowToast("Ad was skipped or incomplete. Watch full ad to unlock coins!");
+                        ShowToast("Ad closed early — watch full ad to earn +100 Coins!");
+                        RefreshTierCards();
                     }
                 });
+                return;
             }
-            else
+
+            // Editor / fallback when mediation SDK isn't present
+            _isAdInFlight = false;
+            if (FreeAdsManager.Instance != null)
             {
-                // Fallback simulation
-                if (FreeAdsManager.Instance != null)
-                {
-                    FreeAdsManager.Instance.WatchAd(tierIndex);
-                    RefreshTierCards();
-                }
+                FreeAdsManager.Instance.WatchAd(tierIndex);
+                OnClaimClicked(tierIndex);
             }
         }
 
         private async void OnClaimClicked(int tierIndex)
         {
             if (FreeAdsManager.Instance == null) return;
-
-            int reward = FreeAdsManager.Tiers[tierIndex].CoinReward;
-            bool success = await FreeAdsManager.Instance.ClaimRewardAsync(tierIndex);
-            if (success)
+            bool claimed = await FreeAdsManager.Instance.ClaimRewardAsync(tierIndex);
+            if (claimed)
             {
-                ShowToast($"<color=#FFD700><b>Awesome! +{reward:N0} Coins added to your account!</b></color>");
+                AudioManager.Instance?.PlayCoinSfx();
+                ShowToast($"+{FreeAdsManager.Tiers[tierIndex].CoinReward} COINS CREDITED TO YOUR WALLET!");
+                RefreshTierCards();
+            }
+            else
+            {
+                ShowToast("Already claimed today or connection issue. Try again!");
                 RefreshTierCards();
             }
         }
 
-        private async void ShowToast(string message)
+        private void ShowToast(string msg)
         {
-            if (_feedbackToastText != null)
-            {
-                _feedbackToastText.text = message;
-                _feedbackToastText.gameObject.SetActive(true);
-                await Task.Delay(3000);
-                if (_feedbackToastText != null)
-                {
-                    _feedbackToastText.gameObject.SetActive(false);
-                }
-            }
+            if (_feedbackToastText == null) return;
+            _feedbackToastText.text = msg;
+            CancelInvoke(nameof(ClearToast));
+            Invoke(nameof(ClearToast), 3.2f);
         }
 
-        #region UI Construction Pipeline
+        private void ClearToast()
+        {
+            if (_feedbackToastText != null) _feedbackToastText.text = "";
+        }
+
+        #region Jungle UI Construction
 
         private void BuildUI()
         {
-            var canvasGo = new GameObject("FreeAdsCanvas", typeof(RectTransform));
+            if (_modalRoot != null) return;
+
+            var canvasGo = new GameObject("FreeAdsModalCanvas");
             canvasGo.transform.SetParent(transform, false);
 
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 97; // Above Coin Shop
+            _canvas.sortingOrder = 230; // Opens cleanly above STORE & OFFERS!
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 1.0f;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
 
             canvasGo.AddComponent<GraphicRaycaster>();
+            _modalRoot = canvasGo;
 
-            // Fullscreen backdrop
-            _modalRoot = new GameObject("Backdrop", typeof(RectTransform), typeof(Image));
-            _modalRoot.transform.SetParent(canvasGo.transform, false);
-            var bgRect = _modalRoot.GetComponent<RectTransform>();
-            bgRect.anchorMin = Vector2.zero;
-            bgRect.anchorMax = Vector2.one;
-            bgRect.sizeDelta = Vector2.zero;
-            _modalRoot.GetComponent<Image>().color = new Color(0.02f, 0.02f, 0.04f, 0.88f);
+            // 1. Backdrop Dim (tap outside to close)
+            var dimGo = new GameObject("Backdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+            dimGo.transform.SetParent(canvasGo.transform, false);
+            StretchFill(dimGo.GetComponent<RectTransform>(), 0f, 0f);
+            dimGo.GetComponent<Image>().color = ColBackdrop;
+            dimGo.GetComponent<Button>().onClick.AddListener(Hide);
 
-            // Main Wood Window (Same 920x820 dimensions as Leaderboard)
-            var winGo = new GameObject("Window", typeof(RectTransform), typeof(Image));
-            winGo.transform.SetParent(_modalRoot.transform, false);
-            var winRect = winGo.GetComponent<RectTransform>();
-            winRect.sizeDelta = new Vector2(920, 820);
-            winRect.anchoredPosition = Vector2.zero;
-            winGo.GetComponent<Image>().color = new Color(0.15f, 0.09f, 0.05f, 0.98f); // Deep wood
+            // 2. Compact Carved Jungle Orange-Wood Window (fits cleanly INSIDE STORE & OFFERS without overshadowing it!)
+            var winGo = new GameObject("JungleWoodWindow", typeof(RectTransform), typeof(Image));
+            winGo.transform.SetParent(canvasGo.transform, false);
+            _windowRt = winGo.GetComponent<RectTransform>();
+            _windowRt.sizeDelta = new Vector2(720f, 550f);
+            _windowRt.anchoredPosition = new Vector2(0f, -38f);
 
-            // Gold Outer Border
-            var outline = winGo.AddComponent<Outline>();
-            outline.effectColor = new Color(0.85f, 0.65f, 0.25f, 1f); // Rich gold
-            outline.effectDistance = new Vector2(5f, -5f);
+            var winImg = winGo.GetComponent<Image>();
+            winImg.sprite = GetRoundedRectSprite();
+            winImg.type = Image.Type.Sliced;
+            winImg.color = ColWoodOuter;
 
-            // Header Ribbon
-            var headerGo = new GameObject("HeaderRibbon", typeof(RectTransform), typeof(Image));
-            headerGo.transform.SetParent(winGo.transform, false);
-            var hRect = headerGo.GetComponent<RectTransform>();
-            hRect.anchorMin = new Vector2(0f, 1f);
-            hRect.anchorMax = new Vector2(1f, 1f);
-            hRect.pivot = new Vector2(0.5f, 1f);
-            hRect.sizeDelta = new Vector2(0, 90);
-            headerGo.GetComponent<Image>().color = new Color(0.25f, 0.14f, 0.07f, 1f);
+            var winOut = winGo.AddComponent<Outline>();
+            winOut.effectColor = new Color(0.18f, 0.07f, 0.01f, 1f);
+            winOut.effectDistance = new Vector2(4f, -4f);
 
-            // Title Text
-            CreateText(headerGo.transform, "<color=#FFD700><b>FREE DAILY COINS</b></color>", 38, new Vector2(0, -28), TextAlignmentOptions.Center, 800);
+            // Deep dark-wood inner bevel
+            var rimGo = new GameObject("BevelRim", typeof(RectTransform), typeof(Image));
+            rimGo.transform.SetParent(winGo.transform, false);
+            StretchFill(rimGo.GetComponent<RectTransform>(), 12f, 12f);
+            var rimImg = rimGo.GetComponent<Image>();
+            rimImg.sprite = GetRoundedRectSprite();
+            rimImg.type = Image.Type.Sliced;
+            rimImg.color = ColWoodInnerRim;
 
-            // Subtitle
-            CreateText(winGo.transform, "Watch short video ads to claim free coins daily!", 22, new Vector2(0, 310), TextAlignmentOptions.Center, 800);
-            CreateText(winGo.transform, "<color=#00E5FF>Complete each tier to unlock up to +1,000 Free Coins every day!</color>", 19, new Vector2(0, 278), TextAlignmentOptions.Center, 800);
+            // Warm Golden Parchment Interior
+            var innerGo = new GameObject("ParchmentInterior", typeof(RectTransform), typeof(Image));
+            innerGo.transform.SetParent(rimGo.transform, false);
+            StretchFill(innerGo.GetComponent<RectTransform>(), 5f, 5f);
+            var inImg = innerGo.GetComponent<Image>();
+            inImg.sprite = GetRoundedRectSprite();
+            inImg.type = Image.Type.Sliced;
+            inImg.color = ColParchment;
 
-            // Cards Container
-            var containerGo = new GameObject("CardsContainer", typeof(RectTransform), typeof(VerticalLayoutGroup));
-            containerGo.transform.SetParent(winGo.transform, false);
-            var cRect = containerGo.GetComponent<RectTransform>();
-            cRect.sizeDelta = new Vector2(840, 480);
-            cRect.anchoredPosition = new Vector2(0, -10);
-            var vlg = containerGo.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = 8f;
-            vlg.childControlWidth = true;
-            vlg.childControlHeight = false;
-            vlg.childForceExpandWidth = true;
-            vlg.childForceExpandHeight = false;
-            _cardsContainer = containerGo.transform;
+            var vLayout = innerGo.AddComponent<VerticalLayoutGroup>();
+            vLayout.padding = new RectOffset(20, 20, 42, 12);
+            vLayout.spacing = 10f;
+            vLayout.childControlWidth = true;
+            vLayout.childControlHeight = false;
+            vLayout.childForceExpandWidth = true;
 
-            // Toast / Feedback Bar
-            var toastGo = CreateText(winGo.transform, "", 21, new Vector2(0, -290), TextAlignmentOptions.Center, 800);
-            _feedbackToastText = toastGo.GetComponent<TextMeshProUGUI>();
-            _feedbackToastText.gameObject.SetActive(false);
+            // 3. Daily Progress Header + Fill Bar
+            var progBox = new GameObject("ProgressBox", typeof(RectTransform), typeof(Image));
+            progBox.transform.SetParent(innerGo.transform, false);
+            progBox.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 54f);
+            var pbImg = progBox.GetComponent<Image>();
+            pbImg.sprite = GetRoundedRectSprite();
+            pbImg.type = Image.Type.Sliced;
+            pbImg.color = ColDarkMahogany;
 
-            // Close Button (Top-Right X)
-            var closeBtnGo = new GameObject("CloseBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            closeBtnGo.transform.SetParent(winGo.transform, false);
-            var clbRect = closeBtnGo.GetComponent<RectTransform>();
-            clbRect.anchorMin = new Vector2(1f, 1f);
-            clbRect.anchorMax = new Vector2(1f, 1f);
-            clbRect.sizeDelta = new Vector2(60, 60);
-            clbRect.anchoredPosition = new Vector2(-20, -20);
-            closeBtnGo.GetComponent<Image>().color = new Color(0.75f, 0.15f, 0.15f, 1f); // Red
-            closeBtnGo.GetComponent<Button>().onClick.AddListener(Hide);
-            CreateText(closeBtnGo.transform, "<b>X</b>", 28, Vector2.zero, TextAlignmentOptions.Center, 60);
+            var pbV = progBox.AddComponent<VerticalLayoutGroup>();
+            pbV.padding = new RectOffset(14, 14, 8, 8);
+            pbV.spacing = 6f;
+            pbV.childControlWidth = true;
+            pbV.childControlHeight = false;
+            pbV.childForceExpandWidth = true;
 
-            // Back to Shop Button
-            var backBtnGo = new GameObject("BackBtn", typeof(RectTransform), typeof(Image), typeof(Button));
-            backBtnGo.transform.SetParent(winGo.transform, false);
-            var bbRect = backBtnGo.GetComponent<RectTransform>();
-            bbRect.sizeDelta = new Vector2(260, 52);
-            bbRect.anchoredPosition = new Vector2(0, -345);
-            backBtnGo.GetComponent<Image>().color = new Color(0.30f, 0.20f, 0.12f, 1f); // Brown
-            var bbOutline = backBtnGo.AddComponent<Outline>();
-            bbOutline.effectColor = new Color(0.7f, 0.5f, 0.2f, 1f);
-            bbOutline.effectDistance = new Vector2(2f, -2f);
-            backBtnGo.GetComponent<Button>().onClick.AddListener(Hide);
-            CreateText(backBtnGo.transform, "<color=#FFD700><b>BACK TO STORE</b></color>", 20, Vector2.zero, TextAlignmentOptions.Center, 240);
+            _progressHeaderText = CreateLabel(progBox.transform, "ProgTxt", "DAILY PROGRESS: 0 / 5 ADS   •   +0 / 500 COINS", 16f, ColGold, FontStyles.Bold, TextAlignmentOptions.Center);
+            _progressHeaderText.rectTransform.sizeDelta = new Vector2(0f, 20f);
+
+            var barBg = new GameObject("BarBg", typeof(RectTransform), typeof(Image));
+            barBg.transform.SetParent(progBox.transform, false);
+            barBg.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 12f);
+            var barBgImg = barBg.GetComponent<Image>();
+            barBgImg.sprite = GetRoundedRectSprite();
+            barBgImg.type = Image.Type.Sliced;
+            barBgImg.color = new Color(0.14f, 0.06f, 0.02f, 1f);
+
+            var barFillGo = new GameObject("BarFill", typeof(RectTransform), typeof(Image));
+            barFillGo.transform.SetParent(barBg.transform, false);
+            StretchFill(barFillGo.GetComponent<RectTransform>(), 2f, 2f);
+            _progressBarFill = barFillGo.GetComponent<Image>();
+            _progressBarFill.sprite = GetRoundedRectSprite();
+            _progressBarFill.type = Image.Type.Filled;
+            _progressBarFill.fillMethod = Image.FillMethod.Horizontal;
+            _progressBarFill.fillOrigin = 0;
+            _progressBarFill.color = ColEmerald;
+            _progressBarFill.fillAmount = 0f;
+
+            // 4. 5 Daily Ad Slots Container
+            var listGo = new GameObject("AdSlotsContainer", typeof(RectTransform));
+            listGo.transform.SetParent(innerGo.transform, false);
+            listGo.GetComponent<RectTransform>().sizeDelta = new Vector2(0f, 366f);
+            var listV = listGo.AddComponent<VerticalLayoutGroup>();
+            listV.spacing = 8f;
+            listV.childControlWidth = true;
+            listV.childControlHeight = false;
+            listV.childForceExpandWidth = true;
+            _cardsContainer = listGo.transform;
+
+            // 5. Feedback Toast Footer
+            _feedbackToastText = CreateLabel(innerGo.transform, "ToastFooter", "", 17f, new Color(0.08f, 0.44f, 0.14f, 1f), FontStyles.Bold, TextAlignmentOptions.Center);
+            _feedbackToastText.rectTransform.sizeDelta = new Vector2(0f, 24f);
+
+            // 6. Overlapping Top Carved-Wood Header Ribbon ("FREE DAILY COINS")
+            var ribbonGo = new GameObject("HeaderRibbon", typeof(RectTransform), typeof(Image));
+            ribbonGo.transform.SetParent(winGo.transform, false);
+            var ribRt = ribbonGo.GetComponent<RectTransform>();
+            ribRt.anchorMin = new Vector2(0.5f, 1f);
+            ribRt.anchorMax = new Vector2(0.5f, 1f);
+            ribRt.pivot = new Vector2(0.5f, 0.5f);
+            ribRt.anchoredPosition = new Vector2(0f, -4f);
+            ribRt.sizeDelta = new Vector2(410f, 60f);
+            var ribImg = ribbonGo.GetComponent<Image>();
+            ribImg.sprite = GetRoundedRectSprite();
+            ribImg.type = Image.Type.Sliced;
+            ribImg.color = new Color(0.80f, 0.34f, 0.05f, 1f);
+            var ribOut = ribbonGo.AddComponent<Outline>();
+            ribOut.effectColor = ColDarkMahogany;
+            ribOut.effectDistance = new Vector2(3f, -3f);
+
+            var titleTxt = CreateLabel(ribbonGo.transform, "Title", "FREE DAILY COINS", 27f, Color.white, FontStyles.Bold, TextAlignmentOptions.Center);
+            titleTxt.outlineWidth = 0.22f;
+            titleTxt.outlineColor = new Color32(42, 16, 4, 255);
+            StretchFill(titleTxt.rectTransform, 12f, 4f);
+
+            // 7. 3 Corner Metallic Rivets + Red Circular 'X' Close Button
+            CreateCornerRivet(winGo.transform, new Vector2(0f, 1f), new Vector2(18f, -18f));
+            CreateCornerRivet(winGo.transform, new Vector2(0f, 0f), new Vector2(18f, 18f));
+            CreateCornerRivet(winGo.transform, new Vector2(1f, 0f), new Vector2(-18f, 18f));
+
+            var closeGo = new GameObject("CloseBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            closeGo.transform.SetParent(winGo.transform, false);
+            var closeRt = closeGo.GetComponent<RectTransform>();
+            closeRt.anchorMin = new Vector2(1f, 1f);
+            closeRt.anchorMax = new Vector2(1f, 1f);
+            closeRt.pivot = new Vector2(0.5f, 0.5f);
+            closeRt.anchoredPosition = new Vector2(-10f, -10f);
+            closeRt.sizeDelta = new Vector2(54f, 54f);
+            var closeImg = closeGo.GetComponent<Image>();
+            closeImg.sprite = GetCircleSprite();
+            closeImg.color = ColCoralRed;
+            var closeOut = closeGo.AddComponent<Outline>();
+            closeOut.effectColor = ColDarkMahogany;
+            closeOut.effectDistance = new Vector2(3f, -3f);
+            closeGo.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                Hide();
+            });
+
+            var xTxt = CreateLabel(closeGo.transform, "X", "X", 26f, Color.white, FontStyles.Bold, TextAlignmentOptions.Center);
+            xTxt.outlineWidth = 0.22f;
+            xTxt.outlineColor = new Color32(42, 8, 4, 255);
+            StretchFill(xTxt.rectTransform, 0f, 0f);
 
             _modalRoot.SetActive(false);
         }
 
-        private GameObject CreateText(Transform parent, string content, float fontSize, Vector2 anchoredPos, TextAlignmentOptions alignment, float width = 400)
+        private void CreateCornerRivet(Transform parent, Vector2 anchor, Vector2 offset)
         {
-            var go = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var rGo = new GameObject("Rivet", typeof(RectTransform), typeof(Image));
+            rGo.transform.SetParent(parent, false);
+            var rt = rGo.GetComponent<RectTransform>();
+            rt.anchorMin = anchor;
+            rt.anchorMax = anchor;
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = offset;
+            rt.sizeDelta = new Vector2(22f, 22f);
+            var img = rGo.GetComponent<Image>();
+            img.sprite = GetRivetSprite();
+            img.raycastTarget = false;
+        }
+
+        private static TextMeshProUGUI CreateLabel(Transform parent, string name, string text, float size, Color color, FontStyles style, TextAlignmentOptions align)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
             go.transform.SetParent(parent, false);
-
-            var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(width, 40);
-            rt.anchoredPosition = anchoredPos;
-
             var tmp = go.GetComponent<TextMeshProUGUI>();
-            tmp.text = content;
-            tmp.fontSize = fontSize;
-            tmp.alignment = alignment;
-            tmp.color = Color.white;
+            var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
+            if (font != null) tmp.font = font;
+            tmp.text = text;
+            tmp.fontSize = size;
+            tmp.fontStyle = style;
+            tmp.color = color;
+            tmp.alignment = align;
+            tmp.raycastTarget = false;
+            return tmp;
+        }
 
-            return go;
+        private static void StretchFill(RectTransform rt, float padX, float padY)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(padX, padY);
+            rt.offsetMax = new Vector2(-padX, -padY);
+        }
+
+        private static Sprite GetRoundedRectSprite()
+        {
+            if (_roundedRectSprite != null) return _roundedRectSprite;
+            const int sz = 64;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            float r = 14f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float cx = Mathf.Clamp(x, r, sz - 1 - r);
+                    float cy = Mathf.Clamp(y, r, sz - 1 - r);
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(cx, cy));
+                    float a = Mathf.Clamp01(r - d + 0.8f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _roundedRectSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(16, 16, 16, 16));
+            return _roundedRectSprite;
+        }
+
+        private static Sprite GetCircleSprite()
+        {
+            if (_circleSprite != null) return _circleSprite;
+            const int sz = 64;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(half, half));
+                    float a = Mathf.Clamp01(half - 1f - d + 0.8f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _circleSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _circleSprite;
+        }
+
+        private static Sprite GetRivetSprite()
+        {
+            if (_rivetSprite != null) return _rivetSprite;
+            const int sz = 32;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (r > 1f) { tex.SetPixel(x, y, Color.clear); continue; }
+                    if (r > 0.80f) { tex.SetPixel(x, y, new Color(0.20f, 0.10f, 0.04f, 1f)); continue; }
+                    float spec = Mathf.Clamp01(1f - Vector2.Distance(new Vector2(dx, dy), new Vector2(-0.30f, 0.35f)) * 1.4f);
+                    Color baseMetal = new Color(0.52f, 0.56f, 0.62f, 1f);
+                    tex.SetPixel(x, y, Color.Lerp(baseMetal, Color.white, spec * 0.85f));
+                }
+            }
+            tex.Apply();
+            _rivetSprite = Sprite.Create(tex, new Rect(0, 0, sz, sz), new Vector2(0.5f, 0.5f), 100f);
+            return _rivetSprite;
         }
 
         #endregion

@@ -42,7 +42,7 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
         private const string PrefsCacheKey = "CVS_CommunityPatrons_Cache_v1";
         private const float CacheTtlSeconds = 300f; // 5-minute TTL to minimize Firestore read costs at global scale
         private float _lastCloudFetchTime = -9999f;
-        private bool _isFetching = false;
+        private Task<List<CommunityPatronModel>> _inFlightFetchTask = null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void AutoBootstrap()
@@ -71,25 +71,34 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
 
         #region Cloud Sync Pipeline
 
-        public async Task<List<CommunityPatronModel>> FetchPatronsFromCloudAsync(bool forceRefresh = false)
+        public Task<List<CommunityPatronModel>> FetchPatronsFromCloudAsync(bool forceRefresh = false)
         {
-            if (_isFetching) return _cachedPatrons;
+            // If a fetch is already in flight, await the SAME task instead of returning an empty cache!
+            if (_inFlightFetchTask != null && !_inFlightFetchTask.IsCompleted)
+            {
+                return _inFlightFetchTask;
+            }
 
             if (!forceRefresh && _cachedPatrons != null && _cachedPatrons.Count > 0 &&
                 (Time.realtimeSinceStartup - _lastCloudFetchTime) < CacheTtlSeconds)
             {
                 OnPatronsUpdated?.Invoke(_cachedPatrons);
-                return _cachedPatrons;
+                return Task.FromResult(_cachedPatrons);
             }
 
-            _isFetching = true;
+            _inFlightFetchTask = FetchPatronsInternalAsync();
+            return _inFlightFetchTask;
+        }
+
+        private async Task<List<CommunityPatronModel>> FetchPatronsInternalAsync()
+        {
             Debug.Log("[CommunityPatronService] Fetching dynamic community patrons from Firebase Firestore...");
             try
             {
                 string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/community_patrons?pageSize=200";
                 using (UnityWebRequest req = UnityWebRequest.Get(url))
                 {
-                    req.timeout = 7;
+                    req.timeout = 10;
                     var asyncOp = req.SendWebRequest();
                     while (!asyncOp.isDone) await Task.Yield();
 
@@ -119,7 +128,7 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             }
             finally
             {
-                _isFetching = false;
+                _inFlightFetchTask = null;
             }
 
             if (_cachedPatrons == null)
@@ -268,8 +277,12 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
             var list = new List<CommunityPatronModel>();
             if (string.IsNullOrEmpty(json)) return list;
 
-            // Firestore REST API pretty-prints JSON with newlines/spaces between closing braces (}\n      })!
-            var fieldMatches = Regex.Matches(json, "\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*\\}");
+            // Match each document's fields block cleanly up to "createTime" (bulletproof against nested braces & pretty-printing)
+            var fieldMatches = Regex.Matches(json, "\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*,\\s*\"createTime\"");
+            if (fieldMatches.Count == 0)
+            {
+                fieldMatches = Regex.Matches(json, "\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*\\}");
+            }
 
             for (int i = 0; i < fieldMatches.Count; i++)
             {

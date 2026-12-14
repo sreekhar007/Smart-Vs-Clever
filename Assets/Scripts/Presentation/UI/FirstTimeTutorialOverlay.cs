@@ -24,55 +24,26 @@ namespace CleverVsSmart.Presentation.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
         {
-            SceneManager.sceneLoaded -= OnSceneLoaded;
-            SceneManager.sceneLoaded += OnSceneLoaded;
-
-            // Persistent F9 dev hotkey listener so existing users can reset & test tutorials in any mode
-            if (FindFirstObjectByType<TutorialHotkeyListener>() == null)
-            {
-                var keyGo = new GameObject("[TutorialHotkeyListener]");
-                DontDestroyOnLoad(keyGo);
-                keyGo.AddComponent<TutorialHotkeyListener>();
-            }
-
-            CheckAndBootstrap(SceneManager.GetActiveScene());
+            // Replaced by the interactive visual pointing-hand tutorial (FirstSquareTutorialController).
+            // Old text-banner tutorial is permanently disabled so it never appears on fresh builds!
         }
 
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            CheckAndBootstrap(scene);
+            // Disabled — replaced by FirstSquareTutorialController.
         }
 
         private static void CheckAndBootstrap(Scene scene)
         {
-            if (scene.name != "MainGameesceeen" && scene.name != "MainGameScene") return;
-            if (PlayerPrefs.GetInt(TutorialCompletedKey, 0) == 1) return;
-
-            SpawnOverlay();
+            // Disabled — replaced by FirstSquareTutorialController.
         }
 
         /// <summary>
-        /// Resets tutorial completion and immediately launches the live tutorial if currently in a match.
-        /// Triggered via F9 key or Tools -> CleverVsSmart -> Reset Tutorial (FTUE).
+        /// Redirects legacy tutorial reset calls to the new visual pointing-hand FirstSquareTutorialController.
         /// </summary>
         public static void ResetAndTriggerForTesting()
         {
-            PlayerPrefs.SetInt(TutorialCompletedKey, 0);
-            PlayerPrefs.Save();
-            Debug.Log("<color=#33FF99><b>[FirstTimeTutorialOverlay] Tutorial RESET via F9! Will monitor moves in any mode.</b></color>");
-
-            string activeScene = SceneManager.GetActiveScene().name;
-            if (activeScene == "MainGameesceeen" || activeScene == "MainGameScene")
-            {
-                if (Instance != null)
-                {
-                    Instance.RestartSteps();
-                }
-                else
-                {
-                    SpawnOverlay();
-                }
-            }
+            FirstSquareTutorialController.ResetTutorialForTesting();
         }
 
 #if UNITY_EDITOR

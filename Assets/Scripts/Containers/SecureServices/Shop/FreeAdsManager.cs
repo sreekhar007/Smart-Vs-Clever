@@ -24,14 +24,8 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
     }
 
     /// <summary>
-    /// Manages the 5-Tier Daily Rewarded Video Ad progression and coin payouts.
-    /// Resets daily at 00:00 UTC.
-    /// Tiers:
-    /// 1. 100 Coins - 1 Ad
-    /// 2. 150 Coins - 2 Ads
-    /// 3. 200 Coins - 2 Ads
-    /// 4. 250 Coins - 3 Ads
-    /// 5. 300 Coins - 4 Ads
+    /// Manages the 5 Daily Rewarded Video Ads (100 Coins per Ad = 500 Coins/day).
+    /// Resets daily at 00:00 UTC and credits coins server-authoritatively via Firebase Cloud Functions.
     /// </summary>
     public class FreeAdsManager : MonoBehaviour
     {
@@ -40,18 +34,108 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
         public static readonly FreeAdTier[] Tiers = new FreeAdTier[]
         {
             new FreeAdTier(0, 100, 1),
-            new FreeAdTier(1, 150, 2),
-            new FreeAdTier(2, 200, 2),
-            new FreeAdTier(3, 250, 3),
-            new FreeAdTier(4, 300, 4)
+            new FreeAdTier(1, 100, 1),
+            new FreeAdTier(2, 100, 1),
+            new FreeAdTier(3, 100, 1),
+            new FreeAdTier(4, 100, 1)
         };
 
         public event Action<int, int> OnTierProgressUpdated; // (tierIndex, adsWatched)
         public event Action<int, int> OnTierClaimed; // (tierIndex, coinsAwarded)
+        public event Action OnCloudSyncCompleted;
 
+        public int LifetimeAdsWatched { get; private set; } = 0;
+        public int LifetimeFreeAdCoins { get; private set; } = 0;
+
+        private const string FirebaseProjectId = "smartvsclever";
         private const string PrefsPrefixProgress = "CVS_FreeAd_Progress_";
         private const string PrefsPrefixClaimed = "CVS_FreeAd_Claimed_";
         private const string CloudFunctionsBaseUrl = "https://us-central1-smartvsclever.cloudfunctions.net";
+        private bool _isSyncingFromCloud = false;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoBootstrap()
+        {
+            if (Instance == null && FindFirstObjectByType<FreeAdsManager>() == null)
+            {
+                var go = new GameObject("[FreeAdsManager]");
+                go.AddComponent<FreeAdsManager>();
+            }
+        }
+
+        private async void Start()
+        {
+            await SyncDailyAdsFromFirebaseAsync();
+        }
+
+        /// <summary>
+        /// O(1) single-document fetch from Firebase users/{uid} so daily claimed ad slots,
+        /// today's ad count, and lifetime free-ad coins are 100% authoritative across reinstalls & devices!
+        /// </summary>
+        public async Task SyncDailyAdsFromFirebaseAsync()
+        {
+            if (_isSyncingFromCloud) return;
+            if (Application.internetReachability == NetworkReachability.NotReachable) return;
+
+            string uid = FirebaseEconomyService.Instance != null ? FirebaseEconomyService.Instance.ResolvePlayerUid() : "";
+            if (string.IsNullOrEmpty(uid)) return;
+
+            _isSyncingFromCloud = true;
+            try
+            {
+                string url = $"https://firestore.googleapis.com/v1/projects/{FirebaseProjectId}/databases/(default)/documents/users/{UnityWebRequest.EscapeURL(uid)}";
+                using (var req = UnityWebRequest.Get(url))
+                {
+                    req.timeout = 8;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await Task.Yield();
+
+                    if (req.result == UnityWebRequest.Result.Success && !string.IsNullOrEmpty(req.downloadHandler.text))
+                    {
+                        string body = req.downloadHandler.text;
+                        string todayUtc = GetTodayDateKey();
+
+                        var dateMatch = Regex.Match(body, "\"lastRewardedAdDate\"\\s*:\\s*\\{\\s*\"stringValue\"\\s*:\\s*\"([^\"]*)\"");
+                        string cloudDate = dateMatch.Success ? dateMatch.Groups[1].Value : "";
+
+                        var lifeAdsM = Regex.Match(body, "\"rewardedAdsClaimed\"\\s*:\\s*\\{\\s*\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
+                        if (lifeAdsM.Success && int.TryParse(lifeAdsM.Groups[1].Value, out int la)) LifetimeAdsWatched = la;
+
+                        var lifeCoinsM = Regex.Match(body, "\"totalRewardedCoinsClaimed\"\\s*:\\s*\\{\\s*\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
+                        if (lifeCoinsM.Success && int.TryParse(lifeCoinsM.Groups[1].Value, out int lc)) LifetimeFreeAdCoins = lc;
+
+                        if (cloudDate == todayUtc)
+                        {
+                            // Extract rewardedTiersClaimedToday array values from Firestore REST JSON
+                            var arrMatch = Regex.Match(body, "\"rewardedTiersClaimedToday\"\\s*:\\s*\\{\\s*\"arrayValue\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*\\}");
+                            if (arrMatch.Success)
+                            {
+                                var numMatches = Regex.Matches(arrMatch.Groups[1].Value, "\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
+                                foreach (Match nm in numMatches)
+                                {
+                                    if (int.TryParse(nm.Groups[1].Value, out int tIdx) && tIdx >= 0 && tIdx < Tiers.Length)
+                                    {
+                                        PlayerPrefs.SetInt(PrefsPrefixProgress + todayUtc + "_" + tIdx, Tiers[tIdx].AdsRequired);
+                                        PlayerPrefs.SetInt(PrefsPrefixClaimed + todayUtc + "_" + tIdx, 1);
+                                    }
+                                }
+                                PlayerPrefs.Save();
+                            }
+                        }
+
+                        OnCloudSyncCompleted?.Invoke();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[FreeAdsManager] Cloud daily ads sync note: {ex.Message}");
+            }
+            finally
+            {
+                _isSyncingFromCloud = false;
+            }
+        }
 
         private void Awake()
         {

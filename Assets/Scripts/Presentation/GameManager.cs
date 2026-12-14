@@ -1610,10 +1610,16 @@ namespace CleverVsSmart.Presentation
                 NetworkMatchController.Instance?.SendMatchOver(winner);
             }
 
-            // Record match win to Firebase 24-Hour Daily Leaderboard
-            if (CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance != null)
+            // Record match win to Firebase 24-Hour Daily Leaderboard (Online & Random matches only)
+            bool isCompetitive = IsOnlineMatch || CleverVsSmart.AI.CleverBotEngine.IsBotMatch;
+            if (isCompetitive && CleverVsSmart.Containers.SecureServices.Leaderboard.DailyLeaderboardManager.Instance != null)
             {
-                PlayerId localPlayer = GetAllowedLocalPlayer();
+                PlayerId localPlayer = CleverVsSmart.AI.CleverBotEngine.IsBotMatch
+                    ? PlayerId.Smart
+                    : (IsOnlineMatch && NetworkMatchController.Instance != null
+                        ? NetworkMatchController.Instance.LocalPlayerId
+                        : GetAllowedLocalPlayer());
+
                 bool isWinner = winner.HasValue && winner.Value == localPlayer;
                 if (isWinner)
                 {

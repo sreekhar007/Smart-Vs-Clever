@@ -1,0 +1,339 @@
+fileFormatVersion: 2
+guid: 20d84487a373fc044bcb06238a848a53
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: -2835885365841687206
+    second: Glossy Cartoon Game UI Asset Atlas_0
+  - first:
+      213: 8786391122550584670
+    second: Glossy Cartoon Game UI Asset Atlas_1
+  - first:
+      213: 4403113394972066816
+    second: Glossy Cartoon Game UI Asset Atlas_2
+  - first:
+      213: -3609108855678308887
+    second: Glossy Cartoon Game UI Asset Atlas_3
+  - first:
+      213: 8706949111397286074
+    second: Glossy Cartoon Game UI Asset Atlas_4
+  - first:
+      213: 1099580429072207308
+    second: Glossy Cartoon Game UI Asset Atlas_5
+  - first:
+      213: 3160882613057005094
+    second: Glossy Cartoon Game UI Asset Atlas_6
+  - first:
+      213: 5310163886080530443
+    second: Glossy Cartoon Game UI Asset Atlas_7
+  - first:
+      213: 9207008213047585097
+    second: Glossy Cartoon Game UI Asset Atlas_8
+  - first:
+      213: -6245419907061834852
+    second: Glossy Cartoon Game UI Asset Atlas_9
+  - first:
+      213: -3666764733577270257
+    second: Glossy Cartoon Game UI Asset Atlas_10
+  - first:
+      213: -5542020831598194471
+    second: Glossy Cartoon Game UI Asset Atlas_11
+  - first:
+      213: -1955221111040212279
+    second: Glossy Cartoon Game UI Asset Atlas_12
+  - first:
+      213: 2309552001840924833
+    second: Glossy Cartoon Game UI Asset Atlas_13
+  - first:
+      213: -8763027109172714183
+    second: Glossy Cartoon Game UI Asset Atlas_14
+  - first:
+      213: 3773262577505503286
+    second: Glossy Cartoon Game UI Asset Atlas_15
+  - first:
+      213: -5886556089978200690
+    second: Glossy Cartoon Game UI Asset Atlas_16
+  - first:
+      213: -4128350001451190065
+    second: Glossy Cartoon Game UI Asset Atlas_17
+  - first:
+      213: -8384136035392986149
+    second: Glossy Cartoon Game UI Asset Atlas_18
+  - first:
+      213: 9159662645635998741
+    second: Glossy Cartoon Game UI Asset Atlas_19
+  - first:
+      213: 5600700727230754616
+    second: Glossy Cartoon Game UI Asset Atlas_20
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Glossy Cartoon Game UI Asset Atlas_11
+      rect:
+        serializedVersion: 2
+        x: 1242
+        y: 703
+        width: 266
+        height: 185
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 9d056c2aa69c613b0800000000000000
+      internalID: -5542020831598194471
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy Cartoon Game UI Asset Atlas_15
+      rect:
+        serializedVersion: 2
+        x: 1279
+        y: 462
+        width: 243
+        height: 141
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 6388d7892525d5430800000000000000
+      internalID: 3773262577505503286
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy Cartoon Game UI Asset Atlas_20
+      rect:
+        serializedVersion: 2
+        x: 450
+        y: 35
+        width: 11
+        height: 13
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 83f6cdb33afa9bd40800000000000000
+      internalID: 5600700727230754616
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy Cartoon Game UI Asset Atlas_0
+      rect:
+        serializedVersion: 2
+        x: 1040
+        y: 704
+        width: 198
+        height: 216
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 869edb451527fc445aa44a5d503cb018
+      internalID: -2835885365841687206
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Glossy Cartoon Game UI Asset Atlas_1
+      rect:
+        serializedVersion: 2
+        x: 1053
+        y: 437
+        width: 222
+        height: 205
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: ea745819eaca64649bbe9a3cd4c0f0d6
+      internalID: 8786391122550584670
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: d3064a57ea4ed8c438a44683c7c48c3d
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable:
+      Glossy Cartoon Game UI Asset Atlas_0: -2835885365841687206
+      Glossy Cartoon Game UI Asset Atlas_1: 8786391122550584670
+      Glossy Cartoon Game UI Asset Atlas_10: -3666764733577270257
+      Glossy Cartoon Game UI Asset Atlas_11: -5542020831598194471
+      Glossy Cartoon Game UI Asset Atlas_12: -1955221111040212279
+      Glossy Cartoon Game UI Asset Atlas_13: 2309552001840924833
+      Glossy Cartoon Game UI Asset Atlas_14: -8763027109172714183
+      Glossy Cartoon Game UI Asset Atlas_15: 3773262577505503286
+      Glossy Cartoon Game UI Asset Atlas_16: -5886556089978200690
+      Glossy Cartoon Game UI Asset Atlas_17: -4128350001451190065
+      Glossy Cartoon Game UI Asset Atlas_18: -8384136035392986149
+      Glossy Cartoon Game UI Asset Atlas_19: 9159662645635998741
+      Glossy Cartoon Game UI Asset Atlas_2: 4403113394972066816
+      Glossy Cartoon Game UI Asset Atlas_20: 5600700727230754616
+      Glossy Cartoon Game UI Asset Atlas_3: -3609108855678308887
+      Glossy Cartoon Game UI Asset Atlas_4: 8706949111397286074
+      Glossy Cartoon Game UI Asset Atlas_5: 1099580429072207308
+      Glossy Cartoon Game UI Asset Atlas_6: 3160882613057005094
+      Glossy Cartoon Game UI Asset Atlas_7: 5310163886080530443
+      Glossy Cartoon Game UI Asset Atlas_8: 9207008213047585097
+      Glossy Cartoon Game UI Asset Atlas_9: -6245419907061834852
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

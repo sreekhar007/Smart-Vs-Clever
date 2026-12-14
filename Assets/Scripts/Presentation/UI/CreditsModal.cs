@@ -143,13 +143,31 @@ namespace CleverVsSmart.Presentation.UI
             RefreshFrameSprites();
         }
 
+        private void EnsureUIIntact()
+        {
+            // If _innerContentRoot was previously reparented into a scene popup that got unloaded,
+            // rebuild the modal UI cleanly so Credits / Hall of Fame can NEVER open blank!
+            if (_modalRoot == null || _innerContentRoot == null)
+            {
+                if (_modalRoot != null)
+                {
+                    Destroy(_modalRoot);
+                    _modalRoot = null;
+                }
+                _innerContentRoot = null;
+                _spawnedRows.Clear();
+                _spawnedTeamCards.Clear();
+                BuildUI();
+            }
+        }
+
         /// <summary>
         /// Mounts the Hall of Fame & Indie Team UI directly inside the scene's hand-crafted
         /// 'Credits -> RulesPopup -> Frame -> Border' popup (zero procedural outer box!).
         /// </summary>
         public void ShowInScenePopup(GameObject creditsRoot, GameObject creditsPopup, Transform borderTransform, Button crossButton, Transform dimBackdrop, bool openPatronsTab = true, Action onClosed = null)
         {
-            if (_modalRoot == null) BuildUI();
+            EnsureUIIntact();
 
             _onClosedCallback = onClosed;
             _sceneCreditsRoot = creditsRoot;
@@ -289,7 +307,7 @@ namespace CleverVsSmart.Presentation.UI
 
         public void Show(bool openPatronsTab = true, Action onClosed = null)
         {
-            if (_modalRoot == null) BuildUI();
+            EnsureUIIntact();
 
             _usingSceneCreditsPopup = false;
             _onClosedCallback = onClosed;
@@ -327,6 +345,11 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (_usingSceneCreditsPopup)
             {
+                // Reparent _innerContentRoot safely back into DontDestroyOnLoad _windowRt so scene unloads never destroy it!
+                if (_innerContentRoot != null && _windowRt != null && _innerContentRoot.parent != _windowRt)
+                {
+                    _innerContentRoot.SetParent(_windowRt, false);
+                }
                 if (_sceneCreditsPopup != null) _sceneCreditsPopup.SetActive(false);
                 if (_sceneCreditsDim != null) _sceneCreditsDim.gameObject.SetActive(false);
                 _usingSceneCreditsPopup = false;
