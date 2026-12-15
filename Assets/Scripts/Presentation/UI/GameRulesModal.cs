@@ -281,7 +281,7 @@ namespace CleverVsSmart.Presentation.UI
                 "4. TILE FREEZE & MYSTERY BOOSTS",
                 new Color(0.62f, 0.22f, 0.85f),
                 "<b>Tile Freeze:</b> A tile rotated on your turn freezes temporarily so your opponent cannot instantly undo it.\n" +
-                "<b>Mystery Boosts:</b> 15 mystery boosts are hidden beneath tiles! Uncovering one grants <b>+1, +2, or +3 bonus moves</b> immediately!"
+                "<b>Mystery Boosts:</b> 15 mystery boosts are hidden beneath tiles! Uncovering one grants <b>+1 or +2 bonus moves</b> immediately!"
             );
 
             // 4. Top Overhanging Wooden Header Ribbon ("HOW TO PLAY & RULES")

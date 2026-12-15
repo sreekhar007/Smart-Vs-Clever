@@ -225,8 +225,8 @@ namespace CleverVsSmart.Presentation.UI
                 return false;
             }
 
-            // Block background 2D sprite buttons whenever any modal, Profile Drawer, or OfflineConnectionGuard is open
-            if (LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen || OfflineConnectionGuard.IsOpen || PlayerProfileSideDrawer.IsOpen)
+            // Block background 2D sprite buttons whenever any modal, Profile Drawer, Update Notice, or OfflineConnectionGuard is open
+            if (LeaveMatchConfirmModal.IsOpen || DailyLoginRewardModal.IsOpen || OfflineConnectionGuard.IsOpen || PlayerProfileSideDrawer.IsOpen || AppUpdateNoticeModal.IsOpen)
             {
                 return true;
             }

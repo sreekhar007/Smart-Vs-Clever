@@ -192,7 +192,7 @@ namespace CleverVsSmart.Core.StateMachine
                 _hasMoved = true;
                 _context.TurnService.ConsumeMove();
 
-                // Check and consume mystery boost under tile (+1, +2, +3 moves)
+                // Check and consume mystery boost under tile (+1 or +2 moves)
                 int tileBoost = _context.Grid.CheckAndConsumeTileBonus(command.X, command.Y);
                 if (tileBoost > 0)
                 {

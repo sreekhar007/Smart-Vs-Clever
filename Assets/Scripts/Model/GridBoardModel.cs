@@ -21,7 +21,7 @@ namespace CleverVsSmart.Model
         private readonly TilePieceModel[,] _tiles = new TilePieceModel[Width, Height];
         private readonly VertexNodeModel[,] _vertices = new VertexNodeModel[VertWidth, VertHeight];
 
-        // 15 Hidden Mystery Boosts under tiles (+1, +2, +3 moves)
+        // 15 Hidden Mystery Boosts under tiles (+1 or +2 moves only)
         private readonly int[,] _tileBoosts = new int[Width, Height];
         public const int TotalInitialBoosts = 15;
         public int RemainingHiddenBoosts { get; private set; } = TotalInitialBoosts;
@@ -56,17 +56,50 @@ namespace CleverVsSmart.Model
                 }
             }
 
-            // 1b. Guarantee no vertex starts in an already-closed square at match start
+            // 1b. Fair-Start Guarantee: eliminate ALL closed (4/4) AND 1-move-away (3/4) squares at match spawn
+            // so Player 1 never gets a free Turn-1 square + bonus move before Player 2 even plays!
+            // 100% deterministic from seed -> Host & Client stay identically synced across all modes.
             var evaluator = new SquareLoopEvaluator();
-            for (int u = 0; u < VertWidth; u++)
+            for (int sweep = 0; sweep < 12; sweep++)
             {
-                for (int v = 0; v < VertHeight; v++)
+                bool anyFixed = false;
+                for (int u = 0; u < VertWidth; u++)
                 {
-                    if (evaluator.EvaluateVertexSquare(this, u, v))
+                    for (int v = 0; v < VertHeight; v++)
                     {
-                        _tiles[u, v].Rotate(RotationDirection.Clockwise);
+                        var report = evaluator.EvaluateVertexConnection(this, u, v);
+                        if (report.ConnectedCount >= 3)
+                        {
+                            anyFixed = true;
+                            // Choose a currently connected corner tile of (u, v) to break the 3/4 or 4/4 loop
+                            int breakX = u, breakY = v;
+                            if (report.BLConnected) { breakX = u; breakY = v; }
+                            else if (report.BRConnected) { breakX = u + 1; breakY = v; }
+                            else if (report.TRConnected) { breakX = u + 1; breakY = v + 1; }
+                            else if (report.TLConnected) { breakX = u; breakY = v + 1; }
+
+                            // Pick the orientation among the other 3 that minimizes neighbor vertex connections
+                            var tile = _tiles[breakX, breakY];
+                            TileOrientation origOri = tile.Orientation;
+                            TileOrientation bestOri = (TileOrientation)(((int)origOri + 1) % 4);
+                            int bestWorstCount = int.MaxValue;
+
+                            for (int rot = 1; rot <= 3; rot++)
+                            {
+                                TileOrientation cand = (TileOrientation)(((int)origOri + rot) % 4);
+                                tile.SetOrientationDirect(cand);
+                                int worst = GetMaxAdjacentVertexConnections(evaluator, breakX, breakY);
+                                if (worst < bestWorstCount)
+                                {
+                                    bestWorstCount = worst;
+                                    bestOri = cand;
+                                }
+                            }
+                            tile.SetOrientationDirect(bestOri);
+                        }
                     }
                 }
+                if (!anyFixed) break;
             }
 
             // 2. Populate 25 Vertices with weighted shuffled token pool
@@ -82,9 +115,8 @@ namespace CleverVsSmart.Model
                 }
             }
 
-            // 3. Scatter exactly 15 Hidden Mystery Boosts under tiles (+1, +2, +3)
-            // Rarity condition: count(3) < count(2) < count(1), sum = 15
-            // Distribution: 8x (+1), 5x (+2), 2x (+3)
+            // 3. Scatter exactly 15 Hidden Mystery Boosts under tiles (+1 or +2 moves only — zero +3 runaway snowballs!)
+            // Distribution: 10x (+1), 5x (+2), sum = 15
             for (int x = 0; x < Width; x++)
             {
                 for (int y = 0; y < Height; y++)
@@ -94,9 +126,8 @@ namespace CleverVsSmart.Model
             }
 
             var boostPool = new List<int>(TotalInitialBoosts);
-            for (int i = 0; i < 8; i++) boostPool.Add(1);
+            for (int i = 0; i < 10; i++) boostPool.Add(1);
             for (int i = 0; i < 5; i++) boostPool.Add(2);
-            for (int i = 0; i < 2; i++) boostPool.Add(3);
 
             var tilePositions = new List<(int x, int y)>(Width * Height);
             for (int x = 0; x < Width; x++)
@@ -128,6 +159,25 @@ namespace CleverVsSmart.Model
             OnBoardInitialized?.Invoke();
         }
 
+        private int GetMaxAdjacentVertexConnections(SquareLoopEvaluator evaluator, int tileX, int tileY)
+        {
+            int maxConn = 0;
+            // A tile at (tileX, tileY) touches up to 4 vertices: (tileX-1..tileX, tileY-1..tileY)
+            for (int du = -1; du <= 0; du++)
+            {
+                int u = tileX + du;
+                if (u < 0 || u >= VertWidth) continue;
+                for (int dv = -1; dv <= 0; dv++)
+                {
+                    int v = tileY + dv;
+                    if (v < 0 || v >= VertHeight) continue;
+                    int c = evaluator.EvaluateVertexConnection(this, u, v).ConnectedCount;
+                    if (c > maxConn) maxConn = c;
+                }
+            }
+            return maxConn;
+        }
+
         public int CheckAndConsumeTileBonus(int x, int y)
         {
             if (x < 0 || x >= Width || y < 0 || y >= Height) return 0;
@@ -152,7 +202,7 @@ namespace CleverVsSmart.Model
         {
             if (x >= 0 && x < Width && y >= 0 && y < Height)
             {
-                _tileBoosts[x, y] = bonus;
+                _tileBoosts[x, y] = Math.Max(0, Math.Min(2, bonus));
             }
         }
 
