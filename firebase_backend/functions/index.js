@@ -3,8 +3,9 @@ const admin = require("firebase-admin");
 admin.initializeApp();
 
 const db = admin.firestore();
-const DEFAULT_STARTER_COINS = 500;
+const DEFAULT_STARTER_COINS = 250; // Anti-inflation starter balance (enough for 6-12 matches)
 const MIN_BID_COINS = 10;
+const ARENA_FEE_RATE = 0.05; // 5% arena coin sink on every settled match pot (prevents long-term hyper-inflation!)
 const ANALYTICS_SHARD_COUNT = 10;
 
 // Scale-Safe Distributed Analytics Counter (avoids Firestore's 1 write/sec single-document hotspot!)
@@ -184,7 +185,11 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
         const winUidStr = String(winnerUid);
         const winnerIsBot = winUidStr.startsWith("bot_");
 
-        // Credit winner with full pot + increment wins, streak, coins won, 'W' form, AND today's 24h Leaderboard!
+        // Credit winner with 95% of pot (5% arena coin sink prevents multi-year hyper-inflation!)
+        // + increment wins, streak, coins won, 'W' form, AND today's 24h Leaderboard!
+        const arenaFee = room.totalPot >= 20 ? Math.floor(room.totalPot * ARENA_FEE_RATE) : 0;
+        const winnerPayout = Math.max(1, room.totalPot - arenaFee);
+
         if (!winnerIsBot) {
           const winRef = (p1Ref && p1Ref.id === winUidStr) ? p1Ref : ((p2Ref && p2Ref.id === winUidStr) ? p2Ref : db.collection("users").doc(winUidStr));
           const winSnap = (p1Snap && p1Ref && p1Ref.id === winUidStr) ? p1Snap : ((p2Snap && p2Ref && p2Ref.id === winUidStr) ? p2Snap : null);
@@ -196,9 +201,9 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
           const lbEntryRef = db.collection("daily_leaderboards").doc(todayUtc).collection("entries").doc(winUidStr);
 
           tx.set(winRef, {
-            coins: admin.firestore.FieldValue.increment(room.totalPot),
+            coins: admin.firestore.FieldValue.increment(winnerPayout),
             matchesWon: admin.firestore.FieldValue.increment(1),
-            totalCoinsWon: admin.firestore.FieldValue.increment(room.totalPot),
+            totalCoinsWon: admin.firestore.FieldValue.increment(winnerPayout),
             currentWinStreak: nextStreak,
             bestWinStreak: nextBest,
             last5Results: appendForm(wd.last5Results, "W"),
@@ -212,7 +217,7 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
             updatedAt: nowUtc,
           }, { merge: true });
 
-          if (callerUid === winUidStr) currentCallerCoins += room.totalPot;
+          if (callerUid === winUidStr) currentCallerCoins += winnerPayout;
         }
 
         // Record loss, lost bid coins, reset win streak, and 'L' form on the losing human player
@@ -260,8 +265,8 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
   }
 });
 
-// 4. Firebase-Authoritative 7-Day Daily Login Reward (Resets after 12:00 AM in player's local timezone anchored to server UTC)
-const WEEKLY_REWARDS = [50, 150, 200, 250, 300, 350, 500];
+// 4. Firebase-Authoritative 7-Day Daily Login Reward (Anti-Inflation: 700 Coins/week repeating loop)
+const WEEKLY_REWARDS = [20, 40, 60, 80, 100, 150, 250];
 
 exports.claimDailyLoginReward = functions.https.onRequest(async (req, res) => {
   try {
@@ -401,8 +406,8 @@ exports.recordPurchaseHistory = functions.https.onRequest(async (req, res) => {
   return res.status(410).json({ error: "Deprecated endpoint. Use verifyGooglePurchase." });
 });
 
-// 8. Server-Authoritative Daily Rewarded Video Ad Coin Payout (5 Daily Ads x 100 Coins = 500 Coins/day)
-const FREE_AD_TIER_REWARDS = [100, 100, 100, 100, 100];
+// 8. Server-Authoritative Daily Rewarded Video Ad Coin Payout (5 Daily Ads x 40 Coins = 200 Coins/day — anti-inflation)
+const FREE_AD_TIER_REWARDS = [40, 40, 40, 40, 40];
 
 exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
   try {
@@ -485,13 +490,19 @@ exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
 
 // 9. Server-Authoritative Google Play Purchase Verification & Atomic Content Delivery
 const VERIFIED_PRODUCT_CATALOG = {
+  // Primary Store Packs (Aligned to $0.30 / $0.50 / $1.00 / $1.50 Store UI)
+  clever_coins_1000:  { coins: 1000,  usd: 0.30,  noAds: false, type: "iap" },
+  clever_coins_2200:  { coins: 2200,  usd: 0.50,  noAds: false, type: "iap" },
+  clever_coins_5000:  { coins: 5000,  usd: 1.00,  noAds: false, type: "iap" },
+  clever_coins_9000:  { coins: 9000,  usd: 1.50,  noAds: false, type: "iap" },
+  // Legacy / Extended Coin Packs
   clever_coins_100:   { coins: 100,   usd: 0.99,  noAds: false, type: "iap" },
   clever_coins_500:   { coins: 500,   usd: 3.99,  noAds: false, type: "iap" },
-  clever_coins_1000:  { coins: 1000,  usd: 0.99,  noAds: false, type: "iap" },
-  clever_coins_3500:  { coins: 3500,  usd: 2.99,  noAds: false, type: "iap" },
-  clever_coins_7000:  { coins: 7000,  usd: 4.99,  noAds: false, type: "iap" },
-  clever_coins_16000: { coins: 16000, usd: 9.99,  noAds: false, type: "iap" },
+  clever_coins_3500:  { coins: 3500,  usd: 0.50,  noAds: false, type: "iap" },
+  clever_coins_7000:  { coins: 7000,  usd: 1.00,  noAds: false, type: "iap" },
+  clever_coins_16000: { coins: 16000, usd: 1.50,  noAds: false, type: "iap" },
   clever_coins_40000: { coins: 40000, usd: 19.99, noAds: false, type: "iap" },
+  // VIP & Support
   clever_remove_ads:  { coins: 2500,  usd: 2.99,  noAds: true,  type: "no_ads_vip" },
   clever_vip_pass:    { coins: 500,   usd: 4.99,  noAds: true,  type: "subscription" },
   clever_support_01:  { coins: 0,     usd: 0.10,  noAds: false, type: "donation" },
@@ -644,7 +655,7 @@ exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
 
 // 10. Server-Authoritative Yesterday's Daily Leaderboard Top-10 Prize Distribution (UTC Day)
 // Scale-Safe: Checks player claim status FIRST (1 read) & queries ONLY top 25 scores (never scans whole collection!)
-const DAILY_LEADERBOARD_PRIZES = [2500, 1500, 1000, 500, 500, 250, 250, 250, 250, 250];
+const DAILY_LEADERBOARD_PRIZES = [1200, 800, 500, 250, 250, 100, 100, 100, 100, 100];
 
 exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res) => {
   try {
@@ -749,5 +760,73 @@ exports.updatePlayerCountry = functions.https.onRequest(async (req, res) => {
     return res.status(200).json({ ok: true, countryCode: safeIso });
   } catch (err) {
     return res.status(500).json({ error: err.message });
+  }
+});
+
+// 12. Server-Authoritative 20-Emote Unlock & Coin Deduction (O(1) Atomic Transaction — Zero Client Spoofing!)
+// Tier 1 (0..4):   5 Free Starter Emotes (0 coins)
+// Tier 2 (5..9):   5 Challenger Emotes   (1,500 -> 7,000 coins | 10-20 day grind)
+// Tier 3 (10..19): 10 Legend Vault Emotes (10,000 -> 50,000 coins | multi-month prestige grind, 268,500 total!)
+const SERVER_EMOTE_PRICES = [
+  0, 0, 0, 0, 0,
+  1500, 2500, 3500, 5000, 7000,
+  10000, 12000, 15000, 18000, 20000, 24000, 28000, 32000, 40000, 50000,
+];
+
+exports.unlockEmote = functions.https.onRequest(async (req, res) => {
+  try {
+    const { uid, emoteIndex } = req.body || {};
+    const idx = Math.floor(Number(emoteIndex));
+    if (!uid || isNaN(idx) || idx < 0 || idx >= SERVER_EMOTE_PRICES.length) {
+      return res.status(400).json({ ok: false, error: "Invalid uid or emoteIndex" });
+    }
+
+    const price = SERVER_EMOTE_PRICES[idx];
+    const safeUid = String(uid);
+    const userRef = db.collection("users").doc(safeUid);
+    const nowUtc = Math.floor(Date.now() / 1000);
+
+    const txResult = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(userRef);
+      const data = snap.exists ? snap.data() : {};
+      const currentCoins = typeof data.coins === "number" ? data.coins : DEFAULT_STARTER_COINS;
+      const unlocked = Array.isArray(data.unlockedEmotes) ? [...data.unlockedEmotes] : [];
+
+      // Free starter emote or already unlocked -> idempotent success (0 coins charged!)
+      if (price <= 0 || unlocked.includes(idx)) {
+        return { ok: true, alreadyUnlocked: true, emoteIndex: idx, priceCharged: 0, coins: currentCoins, unlockedEmotes: unlocked };
+      }
+
+      if (currentCoins < price) {
+        return { ok: false, insufficientCoins: true, required: price, coins: currentCoins, unlockedEmotes: unlocked };
+      }
+
+      const newCoins = currentCoins - price;
+      unlocked.push(idx);
+      unlocked.sort((a, b) => a - b);
+
+      tx.set(userRef, {
+        userId: safeUid,
+        coins: newCoins,
+        unlockedEmotes: unlocked,
+        totalEmotesUnlocked: unlocked.length,
+        totalEmoteCoinsSpent: admin.firestore.FieldValue.increment(price),
+        lastUpdatedUtc: nowUtc,
+      }, { merge: true });
+
+      return { ok: true, alreadyUnlocked: false, emoteIndex: idx, priceCharged: price, coins: newCoins, unlockedEmotes: unlocked };
+    });
+
+    if (txResult.ok && !txResult.alreadyUnlocked && txResult.priceCharged > 0) {
+      await incrementAnalyticsShard("economy_summary", {
+        totalEmotesPurchased: admin.firestore.FieldValue.increment(1),
+        totalEmoteCoinsBurned: admin.firestore.FieldValue.increment(txResult.priceCharged),
+        lastUpdatedUtc: nowUtc,
+      });
+    }
+
+    return res.status(200).json(txResult);
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
   }
 });

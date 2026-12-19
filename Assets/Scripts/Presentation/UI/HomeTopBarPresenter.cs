@@ -17,7 +17,7 @@ namespace CleverVsSmart.Presentation.UI
     {
         public static HomeTopBarPresenter Instance { get; private set; }
 
-        public const int DefaultStartingCoins = 500;
+        public const int DefaultStartingCoins = 250;
         public const string LocalCoinsPrefsKey = "CVS_PlayerCoins_v1";
         public const string SavedAccountNamePrefsKey = "CVS_SavedGooglePlayName_v1";
 

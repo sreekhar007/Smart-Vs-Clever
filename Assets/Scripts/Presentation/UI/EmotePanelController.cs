@@ -1,34 +1,53 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using CleverVsSmart.Containers.SecureServices.Audio;
 using CleverVsSmart.Containers.SecureServices.CloudData;
 using CleverVsSmart.Core.Enums;
 using CleverVsSmart.Networking;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace CleverVsSmart.Presentation.UI
 {
     /// <summary>
-    /// Dedicated, non-intrusive Side Emotes Popup for MainGameesceeen.
-    /// - Shows a compact EMOTES button on the bottom-right corner that pops open an organized 5x2 sticker grid
-    ///   without dimming or disturbing the live game board.
-    /// - Supports 5 Free Starter Emotes + Coin-Unlockable Premium Emotes (persisted via PlayerPrefs & Cloud Save).
-    /// - Syncs live over Unity Relay via NetworkMatchController.SendQuickEmote(emoteId).
-    /// - Auto-loads Assets/Resources/EmoteCatalog.asset OR accepts manual sprite overrides in Inspector!
+    /// AAA Server-Authoritative 20-Emote Side Tray for MainGameesceeen.
+    /// - Displays all 20 emotes in a smooth scrollable 5-column grid (5 Free Starter + 5 Challenger + 10 Legend Vault).
+    /// - 100% Server-Authoritative Purchases: unlocking an emote calls Firebase Cloud Function 'unlockEmote'
+    ///   (zero local coin tampering!), persists 'unlockedEmotes' on users/{uid}, and syncs across devices/reinstalls.
+    /// - Syncs live emote reactions + Emote SFX over Unity Relay across Online, Random, and Offline modes.
     /// </summary>
     public class EmotePanelController : MonoBehaviour
     {
         public static EmotePanelController Instance { get; private set; }
 
+        private const string FirebaseProjectId = "smartvsclever";
+        private const string UnlockEmoteFunctionUrl = "https://us-central1-smartvsclever.cloudfunctions.net/unlockEmote";
+        private const string UnlockPrefsPrefix = "CVS_EmotesOwned_v2_";
+
+        // Canonical 20-emote pricing ladder (mirrors SERVER_EMOTE_PRICES in firebase_backend/functions/index.js)
+        public static readonly int[] CanonicalEmotePrices =
+        {
+            0, 0, 0, 0, 0,
+            1500, 2500, 3500, 5000, 7000,
+            10000, 12000, 15000, 18000, 20000, 24000, 28000, 32000, 40000, 50000
+        };
+
         [Header("Optional Manual Sprite Overrides (Auto-loads EmoteCatalog if empty)")]
-        [Tooltip("You can optionally drag your sliced Emote sprites here. Leave empty to auto-load from Resources/EmoteCatalog.")]
         [SerializeField] private Sprite[] customEmoteSprites;
 
-        private const string UnlockPrefsPrefix = "CVS_EmoteUnlocked_";
+        private readonly List<EmoteItemData> _emotes = new List<EmoteItemData>();
+        private readonly HashSet<int> _ownedEmotes = new HashSet<int>();
+        private string _ownedCacheUid = "";
+        private bool _isCloudSyncing = false;
+        private bool _isPurchaseInFlight = false;
 
-        private List<EmoteItemData> _emotes = new List<EmoteItemData>();
         private RectTransform _safeAreaRoot;
         private Rect _lastSafeArea = Rect.zero;
 
@@ -37,11 +56,9 @@ namespace CleverVsSmart.Presentation.UI
         private TextMeshProUGUI _feedbackToastText;
         private Coroutine _toastRoutine;
 
-        // Per-slot UI references so unlocking updates the grid instantly
         private readonly List<GameObject> _lockOverlays = new List<GameObject>();
         private readonly List<Image> _slotIcons = new List<Image>();
 
-        // Live animated sticker popups above Smart (Left) & Clever (Right)
         private GameObject _smartBubbleGo;
         private Image _smartBubbleImg;
         private Coroutine _smartBubbleRoutine;
@@ -54,6 +71,7 @@ namespace CleverVsSmart.Presentation.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void InitSceneHook()
         {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
             SceneManager.sceneLoaded += OnSceneLoaded;
             CheckAndBootstrap(SceneManager.GetActiveScene());
         }
@@ -81,7 +99,13 @@ namespace CleverVsSmart.Presentation.UI
             else { Destroy(gameObject); return; }
 
             LoadEmoteCatalog();
+            LoadLocalOwnedCache();
             BuildEmoteUI();
+        }
+
+        private async void Start()
+        {
+            await SyncOwnedEmotesFromFirebaseAsync();
         }
 
         private void Update()
@@ -114,13 +138,12 @@ namespace CleverVsSmart.Presentation.UI
         {
             _emotes.Clear();
 
-            // 1. If user manually dragged sprites into the Inspector array, use those!
             if (customEmoteSprites != null && customEmoteSprites.Length > 0)
             {
                 for (int i = 0; i < customEmoteSprites.Length; i++)
                 {
                     if (customEmoteSprites[i] == null) continue;
-                    int cost = (i < 5) ? 0 : (500 + (i - 5) * 350);
+                    int cost = i < CanonicalEmotePrices.Length ? CanonicalEmotePrices[i] : 50000;
                     _emotes.Add(new EmoteItemData
                     {
                         emoteName = customEmoteSprites[i].name,
@@ -131,11 +154,108 @@ namespace CleverVsSmart.Presentation.UI
                 return;
             }
 
-            // 2. Otherwise auto-load from Resources/EmoteCatalog.asset (built from Assets/Emotes/)
             var catalog = Resources.Load<EmoteCatalog>("EmoteCatalog");
             if (catalog != null && catalog.emotes != null && catalog.emotes.Count > 0)
             {
-                _emotes.AddRange(catalog.emotes);
+                for (int i = 0; i < catalog.emotes.Count; i++)
+                {
+                    var item = catalog.emotes[i];
+                    if (item == null) continue;
+                    // Enforce canonical anti-inflation price ladder matching server
+                    int canonicalCost = i < CanonicalEmotePrices.Length ? CanonicalEmotePrices[i] : item.coinCost;
+                    _emotes.Add(new EmoteItemData
+                    {
+                        emoteName = item.emoteName,
+                        stickerSprite = item.stickerSprite,
+                        coinCost = canonicalCost
+                    });
+                }
+            }
+        }
+
+        private string ResolveUid()
+        {
+            if (FirebaseEconomyService.Instance != null)
+            {
+                string uid = FirebaseEconomyService.Instance.ResolvePlayerUid();
+                if (!string.IsNullOrEmpty(uid)) return uid;
+            }
+            return "local";
+        }
+
+        private void LoadLocalOwnedCache()
+        {
+            string uid = ResolveUid();
+            _ownedCacheUid = uid;
+            _ownedEmotes.Clear();
+
+            string csv = PlayerPrefs.GetString(UnlockPrefsPrefix + uid, "");
+            if (!string.IsNullOrEmpty(csv))
+            {
+                foreach (var part in csv.Split(','))
+                {
+                    if (int.TryParse(part.Trim(), out int idx)) _ownedEmotes.Add(idx);
+                }
+            }
+        }
+
+        private void SaveLocalOwnedCache()
+        {
+            if (string.IsNullOrEmpty(_ownedCacheUid)) _ownedCacheUid = ResolveUid();
+            var list = new List<int>(_ownedEmotes);
+            list.Sort();
+            PlayerPrefs.SetString(UnlockPrefsPrefix + _ownedCacheUid, string.Join(",", list));
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>
+        /// O(1) single-document fetch of users/{uid}.unlockedEmotes from Firebase so unlocked emotes
+        /// are 100% authoritative across reinstalls and multiple devices.
+        /// </summary>
+        public async Task SyncOwnedEmotesFromFirebaseAsync()
+        {
+            if (_isCloudSyncing) return;
+            if (Application.internetReachability == NetworkReachability.NotReachable) return;
+
+            string uid = ResolveUid();
+            if (string.IsNullOrEmpty(uid) || uid == "local") return;
+
+            _isCloudSyncing = true;
+            try
+            {
+                string url = $"https://firestore.googleapis.com/v1/projects/{FirebaseProjectId}/databases/(default)/documents/users/{UnityWebRequest.EscapeURL(uid)}";
+                using (var req = UnityWebRequest.Get(url))
+                {
+                    req.timeout = 8;
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await Task.Yield();
+
+                    if (req.result == UnityWebRequest.Result.Success && !string.IsNullOrEmpty(req.downloadHandler.text))
+                    {
+                        string body = req.downloadHandler.text;
+                        var arrMatch = Regex.Match(body, "\"unlockedEmotes\"\\s*:\\s*\\{\\s*\"arrayValue\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*\\}");
+                        if (arrMatch.Success)
+                        {
+                            _ownedCacheUid = uid;
+                            _ownedEmotes.Clear();
+                            var nums = Regex.Matches(arrMatch.Groups[1].Value, "\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
+                            foreach (Match nm in nums)
+                            {
+                                if (int.TryParse(nm.Groups[1].Value, out int idx)) _ownedEmotes.Add(idx);
+                            }
+                            SaveLocalOwnedCache();
+                            RefreshSlotLockStates();
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[EmotePanelController] Cloud emote sync note: {ex.Message}");
+            }
+            finally
+            {
+                _isCloudSyncing = false;
             }
         }
 
@@ -143,37 +263,19 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (index < 0 || index >= _emotes.Count) return false;
             if (_emotes[index].coinCost <= 0 || index < 5) return true;
-            return PlayerPrefs.GetInt(UnlockPrefsPrefix + index, 0) == 1;
+            return _ownedEmotes.Contains(index);
         }
 
         private int GetPlayerCoins()
         {
-            if (FirebaseCloudSaveManager.Instance != null &&
-                FirebaseCloudSaveManager.Instance.CachedData != null &&
-                FirebaseCloudSaveManager.Instance.CachedData.Coins > 0)
+            if (FirebaseEconomyService.Instance != null)
             {
-                return FirebaseCloudSaveManager.Instance.CachedData.Coins;
+                return FirebaseEconomyService.Instance.LiveCoins;
             }
-            return PlayerPrefs.GetInt(HomeTopBarPresenter.LocalCoinsPrefsKey, HomeTopBarPresenter.DefaultStartingCoins);
+            return FirebaseEconomyService.DefaultStarterCoins;
         }
 
-        private bool TrySpendCoins(int amount)
-        {
-            int current = GetPlayerCoins();
-            if (current < amount) return false;
-
-            int updated = current - amount;
-            PlayerPrefs.SetInt(HomeTopBarPresenter.LocalCoinsPrefsKey, updated);
-            PlayerPrefs.Save();
-
-            if (FirebaseCloudSaveManager.Instance != null && FirebaseCloudSaveManager.Instance.CachedData != null)
-            {
-                FirebaseCloudSaveManager.Instance.CachedData.Coins = updated;
-            }
-            return true;
-        }
-
-        #region Non-Intrusive Side Popup UI
+        #region Scrollable 20-Emote Side Popup UI
 
         private void BuildEmoteUI()
         {
@@ -182,7 +284,7 @@ namespace CleverVsSmart.Presentation.UI
 
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 55; // Above gameplay HUD, below Leave/GameOver modals
+            canvas.sortingOrder = 55;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -191,7 +293,6 @@ namespace CleverVsSmart.Presentation.UI
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            // Safe Area Container
             var safeGo = new GameObject("SafeAreaRoot", typeof(RectTransform));
             safeGo.transform.SetParent(canvasGo.transform, false);
             _safeAreaRoot = safeGo.GetComponent<RectTransform>();
@@ -203,7 +304,7 @@ namespace CleverVsSmart.Presentation.UI
 
             var font = Resources.Load<TMP_FontAsset>("Fonts & Materials/ArchivoBlack-Regular SDF") ?? TMP_Settings.defaultFontAsset;
 
-            // 1. Compact Bottom-Right EMOTES Toggle Pill (never covers board or rotation buttons)
+            // 1. Compact Bottom-Right EMOTES Toggle Pill
             var toggleGo = new GameObject("EmotesToggleBtn", typeof(RectTransform), typeof(Image), typeof(Button));
             toggleGo.transform.SetParent(_safeAreaRoot, false);
             var tRect = toggleGo.GetComponent<RectTransform>();
@@ -222,22 +323,21 @@ namespace CleverVsSmart.Presentation.UI
             tLbl.rectTransform.anchorMax = Vector2.one;
             tLbl.rectTransform.sizeDelta = Vector2.zero;
 
-            // 2. Organized Side Popup Tray (5 Columns x 2 Rows — floats cleanly on the right side without blocking gameplay!)
+            // 2. Scrollable 20-Emote Side Tray (5 Columns, smooth vertical scroll, never blocks board!)
             _trayPanelGo = new GameObject("EmoteSidePopup", typeof(RectTransform), typeof(Image));
             _trayPanelGo.transform.SetParent(_safeAreaRoot, false);
             var trayRect = _trayPanelGo.GetComponent<RectTransform>();
             trayRect.anchorMin = new Vector2(1f, 0f);
             trayRect.anchorMax = new Vector2(1f, 0f);
             trayRect.pivot = new Vector2(1f, 0f);
-            trayRect.sizeDelta = new Vector2(610, 326);
+            trayRect.sizeDelta = new Vector2(624, 376);
             trayRect.anchoredPosition = new Vector2(-24, 82);
-            _trayPanelGo.GetComponent<Image>().color = new Color(0.18f, 0.10f, 0.05f, 0.95f);
+            _trayPanelGo.GetComponent<Image>().color = new Color(0.18f, 0.10f, 0.05f, 0.96f);
             var trayOutline = _trayPanelGo.AddComponent<Outline>();
             trayOutline.effectColor = new Color(1f, 0.78f, 0.22f, 0.95f);
             trayOutline.effectDistance = new Vector2(3f, -3f);
 
-            // Header bar inside tray ("EMOTES" + live Coins balance)
-            var titleLbl = CreateLabel(_trayPanelGo.transform, "EMOTES", 20, font, new Color(1f, 0.88f, 0.30f, 1f));
+            var titleLbl = CreateLabel(_trayPanelGo.transform, $"EMOTES ({_emotes.Count})", 19, font, new Color(1f, 0.88f, 0.30f, 1f));
             titleLbl.alignment = TextAlignmentOptions.MidlineLeft;
             titleLbl.rectTransform.anchorMin = new Vector2(0f, 1f);
             titleLbl.rectTransform.anchorMax = new Vector2(0.5f, 1f);
@@ -245,7 +345,7 @@ namespace CleverVsSmart.Presentation.UI
             titleLbl.rectTransform.anchoredPosition = new Vector2(18, -8);
             titleLbl.rectTransform.sizeDelta = new Vector2(0, 34);
 
-            _coinsHeaderText = CreateLabel(_trayPanelGo.transform, $"COINS: {GetPlayerCoins()}", 18, font, new Color(1f, 0.92f, 0.45f, 1f));
+            _coinsHeaderText = CreateLabel(_trayPanelGo.transform, $"COINS: {GetPlayerCoins():N0}", 18, font, new Color(1f, 0.92f, 0.45f, 1f));
             _coinsHeaderText.alignment = TextAlignmentOptions.MidlineRight;
             _coinsHeaderText.rectTransform.anchorMin = new Vector2(0.45f, 1f);
             _coinsHeaderText.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -253,21 +353,43 @@ namespace CleverVsSmart.Presentation.UI
             _coinsHeaderText.rectTransform.anchoredPosition = new Vector2(-18, -8);
             _coinsHeaderText.rectTransform.sizeDelta = new Vector2(0, 34);
 
-            // Organized 5x2 Grid Container
-            var gridGo = new GameObject("EmoteGrid", typeof(RectTransform), typeof(GridLayoutGroup));
-            gridGo.transform.SetParent(_trayPanelGo.transform, false);
-            var gRect = gridGo.GetComponent<RectTransform>();
-            gRect.anchorMin = Vector2.zero;
-            gRect.anchorMax = Vector2.one;
-            gRect.offsetMin = new Vector2(14, 14);
-            gRect.offsetMax = new Vector2(-14, -46);
+            // ScrollRect Viewport so all 20 emotes scroll buttery-smooth on mobile
+            var scrollGo = new GameObject("EmoteScrollView", typeof(RectTransform), typeof(ScrollRect), typeof(Image), typeof(RectMask2D));
+            scrollGo.transform.SetParent(_trayPanelGo.transform, false);
+            var sRect = scrollGo.GetComponent<RectTransform>();
+            sRect.anchorMin = Vector2.zero;
+            sRect.anchorMax = Vector2.one;
+            sRect.offsetMin = new Vector2(12, 12);
+            sRect.offsetMax = new Vector2(-12, -46);
+            scrollGo.GetComponent<Image>().color = new Color(0.12f, 0.06f, 0.02f, 0.55f);
 
-            var glg = gridGo.GetComponent<GridLayoutGroup>();
+            var contentGo = new GameObject("EmoteGrid", typeof(RectTransform), typeof(GridLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(scrollGo.transform, false);
+            var gRect = contentGo.GetComponent<RectTransform>();
+            gRect.anchorMin = new Vector2(0f, 1f);
+            gRect.anchorMax = new Vector2(1f, 1f);
+            gRect.pivot = new Vector2(0.5f, 1f);
+            gRect.anchoredPosition = Vector2.zero;
+            gRect.sizeDelta = new Vector2(0f, 0f);
+
+            var glg = contentGo.GetComponent<GridLayoutGroup>();
+            glg.padding = new RectOffset(8, 8, 8, 8);
             glg.cellSize = new Vector2(108, 122);
             glg.spacing = new Vector2(10, 10);
             glg.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             glg.constraintCount = 5;
-            glg.childAlignment = TextAnchor.MiddleCenter;
+            glg.childAlignment = TextAnchor.UpperCenter;
+
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var scroll = scrollGo.GetComponent<ScrollRect>();
+            scroll.content = gRect;
+            scroll.viewport = sRect;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.scrollSensitivity = 32f;
+            scroll.decelerationRate = 0.05f;
 
             _lockOverlays.Clear();
             _slotIcons.Clear();
@@ -276,19 +398,23 @@ namespace CleverVsSmart.Presentation.UI
             {
                 int emoteIndex = i;
                 var data = _emotes[i];
+                bool isLegendTier = i >= 10;
 
                 var slotGo = new GameObject($"EmoteSlot_{i}", typeof(RectTransform), typeof(Image), typeof(Button));
-                slotGo.transform.SetParent(gridGo.transform, false);
-                slotGo.GetComponent<Image>().color = new Color(0.96f, 0.87f, 0.68f, 0.96f); // Warm parchment cell
+                slotGo.transform.SetParent(contentGo.transform, false);
+                slotGo.GetComponent<Image>().color = isLegendTier
+                    ? new Color(0.95f, 0.84f, 0.62f, 0.96f)
+                    : new Color(0.96f, 0.87f, 0.68f, 0.96f);
                 var sOut = slotGo.AddComponent<Outline>();
-                sOut.effectColor = new Color(0.50f, 0.28f, 0.10f, 0.9f);
+                sOut.effectColor = isLegendTier
+                    ? new Color(0.64f, 0.22f, 0.86f, 0.95f) // Legend Vault purple trim
+                    : new Color(0.50f, 0.28f, 0.10f, 0.90f);
                 sOut.effectDistance = new Vector2(2f, -2f);
 
-                // Sticker Sprite
                 var iconGo = new GameObject("Sticker", typeof(RectTransform), typeof(Image));
                 iconGo.transform.SetParent(slotGo.transform, false);
                 var iRect = iconGo.GetComponent<RectTransform>();
-                iRect.anchorMin = new Vector2(0.06f, 0.08f);
+                iRect.anchorMin = new Vector2(0.06f, 0.10f);
                 iRect.anchorMax = new Vector2(0.94f, 0.94f);
                 iRect.offsetMin = Vector2.zero;
                 iRect.offsetMax = Vector2.zero;
@@ -298,7 +424,7 @@ namespace CleverVsSmart.Presentation.UI
                 iImg.raycastTarget = false;
                 _slotIcons.Add(iImg);
 
-                // Lock / Price Tag Overlay (shown only for locked coin emotes)
+                // Lock / Price Tag Overlay (Gold for Challenger, Royal Purple-Gold for Legend Vault)
                 var lockGo = new GameObject("LockOverlay", typeof(RectTransform), typeof(Image));
                 lockGo.transform.SetParent(slotGo.transform, false);
                 var lRect = lockGo.GetComponent<RectTransform>();
@@ -306,10 +432,12 @@ namespace CleverVsSmart.Presentation.UI
                 lRect.anchorMax = new Vector2(1f, 0.30f);
                 lRect.offsetMin = Vector2.zero;
                 lRect.offsetMax = Vector2.zero;
-                lockGo.GetComponent<Image>().color = new Color(0.10f, 0.06f, 0.03f, 0.90f);
+                lockGo.GetComponent<Image>().color = isLegendTier
+                    ? new Color(0.24f, 0.06f, 0.34f, 0.94f)
+                    : new Color(0.12f, 0.07f, 0.03f, 0.92f);
                 lockGo.GetComponent<Image>().raycastTarget = false;
 
-                var priceLbl = CreateLabel(lockGo.transform, $"{data.coinCost} C", 15, font, new Color(1f, 0.85f, 0.20f, 1f));
+                var priceLbl = CreateLabel(lockGo.transform, FormatCoinPrice(data.coinCost), 15, font, new Color(1f, 0.86f, 0.24f, 1f));
                 priceLbl.rectTransform.anchorMin = Vector2.zero;
                 priceLbl.rectTransform.anchorMax = Vector2.one;
                 priceLbl.rectTransform.sizeDelta = Vector2.zero;
@@ -318,7 +446,6 @@ namespace CleverVsSmart.Presentation.UI
                 slotGo.GetComponent<Button>().onClick.AddListener(() => OnEmoteSlotClicked(emoteIndex));
             }
 
-            // Quick status toast inside tray (e.g. "UNLOCKED!" or "Need 500 Coins!")
             _feedbackToastText = CreateLabel(_trayPanelGo.transform, "", 16, font, new Color(1f, 0.45f, 0.35f, 1f));
             _feedbackToastText.rectTransform.anchorMin = new Vector2(0f, 1f);
             _feedbackToastText.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -336,13 +463,27 @@ namespace CleverVsSmart.Presentation.UI
                 {
                     bool nextState = !_trayPanelGo.activeSelf;
                     _trayPanelGo.SetActive(nextState);
-                    if (nextState) RefreshSlotLockStates();
+                    if (nextState)
+                    {
+                        RefreshSlotLockStates();
+                        _ = SyncOwnedEmotesFromFirebaseAsync();
+                    }
                 }
             });
 
-            // 3. Animated Sticker Display Bubbles (Left for Smart P1, Right for Clever P2)
             _smartBubbleGo = CreateStickerDisplayBubble(_safeAreaRoot, isSmart: true, out _smartBubbleImg);
             _cleverBubbleGo = CreateStickerDisplayBubble(_safeAreaRoot, isSmart: false, out _cleverBubbleImg);
+        }
+
+        private static string FormatCoinPrice(int cost)
+        {
+            if (cost <= 0) return "FREE";
+            if (cost >= 1000)
+            {
+                float k = cost / 1000f;
+                return (cost % 1000 == 0) ? $"{cost / 1000}K C" : $"{k:0.#}K C";
+            }
+            return $"{cost} C";
         }
 
         private GameObject CreateStickerDisplayBubble(Transform parent, bool isSmart, out Image stickerImg)
@@ -376,33 +517,45 @@ namespace CleverVsSmart.Presentation.UI
                 _lockOverlays[i].SetActive(!unlocked);
                 if (i < _slotIcons.Count && _slotIcons[i] != null)
                 {
-                    _slotIcons[i].color = unlocked ? Color.white : new Color(0.55f, 0.55f, 0.55f, 0.85f);
+                    _slotIcons[i].color = unlocked ? Color.white : new Color(0.52f, 0.52f, 0.52f, 0.85f);
                 }
             }
         }
 
-        private void OnEmoteSlotClicked(int index)
+        private async void OnEmoteSlotClicked(int index)
         {
             if (index < 0 || index >= _emotes.Count) return;
 
             if (!IsEmoteUnlocked(index))
             {
-                int cost = _emotes[index].coinCost;
-                if (TrySpendCoins(cost))
+                if (_isPurchaseInFlight) return;
+
+                if (Application.internetReachability == NetworkReachability.NotReachable)
                 {
-                    PlayerPrefs.SetInt(UnlockPrefsPrefix + index, 1);
-                    PlayerPrefs.Save();
-                    RefreshSlotLockStates();
-                    ShowTrayToast($"UNLOCKED {_emotes[index].emoteName.ToUpper()}!", new Color(0.30f, 1f, 0.45f, 1f));
-                }
-                else
-                {
-                    ShowTrayToast($"NEED {cost} COINS TO UNLOCK!", new Color(1f, 0.40f, 0.35f, 1f));
+                    ShowTrayToast("INTERNET REQUIRED TO UNLOCK EMOTES!", new Color(1f, 0.45f, 0.35f, 1f));
                     return;
                 }
+
+                int cost = _emotes[index].coinCost;
+                if (GetPlayerCoins() < cost)
+                {
+                    ShowTrayToast($"NEED {cost:N0} COINS TO UNLOCK!", new Color(1f, 0.40f, 0.35f, 1f));
+                    return;
+                }
+
+                _isPurchaseInFlight = true;
+                ShowTrayToast("VERIFYING WITH SERVER...", new Color(1f, 0.90f, 0.40f, 1f));
+
+                bool unlockedOnServer = await UnlockEmoteOnServerAsync(index);
+                _isPurchaseInFlight = false;
+
+                if (!unlockedOnServer) return;
+
+                AudioManager.Instance?.PlayCoinSfx();
+                RefreshSlotLockStates();
+                ShowTrayToast($"UNLOCKED {_emotes[index].emoteName.ToUpper()}!", new Color(0.30f, 1f, 0.45f, 1f));
             }
 
-            // Close tray cleanly & fire emote!
             if (_trayPanelGo != null) _trayPanelGo.SetActive(false);
 
             byte emoteId = (byte)index;
@@ -417,60 +570,125 @@ namespace CleverVsSmart.Presentation.UI
             }
         }
 
+        /// <summary>
+        /// 100% Server-Authoritative Emote Purchase via Firebase Cloud Function 'unlockEmote'.
+        /// </summary>
+        private async Task<bool> UnlockEmoteOnServerAsync(int emoteIndex)
+        {
+            string uid = ResolveUid();
+            if (string.IsNullOrEmpty(uid) || uid == "local")
+            {
+                ShowTrayToast("SIGN IN TO UNLOCK EMOTES!", new Color(1f, 0.40f, 0.35f, 1f));
+                return false;
+            }
+
+            try
+            {
+                string safeUid = uid.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                string payload = $"{{\"uid\":\"{safeUid}\",\"emoteIndex\":{emoteIndex}}}";
+
+                using (var req = new UnityWebRequest(UnlockEmoteFunctionUrl, "POST"))
+                {
+                    req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(payload));
+                    req.downloadHandler = new DownloadHandlerBuffer();
+                    req.SetRequestHeader("Content-Type", "application/json");
+                    req.timeout = 10;
+
+                    var op = req.SendWebRequest();
+                    while (!op.isDone) await Task.Yield();
+
+                    string resp = req.downloadHandler != null ? req.downloadHandler.text : "";
+                    if (req.result == UnityWebRequest.Result.Success && !string.IsNullOrEmpty(resp))
+                    {
+                        var coinsM = Regex.Match(resp, "\"coins\"\\s*:\\s*(-?\\d+)");
+                        if (coinsM.Success && int.TryParse(coinsM.Groups[1].Value, out int serverCoins))
+                        {
+                            FirebaseEconomyService.Instance?.ApplyServerCoinsUpdate(serverCoins);
+                        }
+
+                        if (resp.Contains("\"ok\":true"))
+                        {
+                            _ownedEmotes.Add(emoteIndex);
+                            SaveLocalOwnedCache();
+                            return true;
+                        }
+
+                        if (resp.Contains("\"insufficientCoins\":true"))
+                        {
+                            ShowTrayToast($"NEED {_emotes[emoteIndex].coinCost:N0} COINS!", new Color(1f, 0.40f, 0.35f, 1f));
+                            RefreshSlotLockStates();
+                            return false;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[EmotePanelController] Server unlock exception: {ex.Message}");
+            }
+
+            ShowTrayToast("CONNECTION ERROR — TRY AGAIN!", new Color(1f, 0.45f, 0.35f, 1f));
+            return false;
+        }
+
         private void HandleEmoteReceived(PlayerId sender, byte emoteId)
         {
-            if (emoteId >= _emotes.Count || _emotes[emoteId].stickerSprite == null) return;
-            Sprite sprite = _emotes[emoteId].stickerSprite;
+            int idx = emoteId;
+            if (idx < 0 || idx >= _emotes.Count || _emotes[idx].stickerSprite == null) return;
 
-            // Play synced Emote alert SFX on both sender & receiver across Offline, Online, and Random modes!
-            CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayEmoteSfx();
+            AudioManager.Instance?.PlayEmoteSfx();
 
             if (sender == PlayerId.Smart)
             {
                 if (_smartBubbleRoutine != null) StopCoroutine(_smartBubbleRoutine);
-                _smartBubbleRoutine = StartCoroutine(AnimateStickerBubble(_smartBubbleGo, _smartBubbleImg, sprite));
+                _smartBubbleRoutine = StartCoroutine(ShowStickerBubbleRoutine(_smartBubbleGo, _smartBubbleImg, _emotes[idx].stickerSprite));
             }
             else
             {
                 if (_cleverBubbleRoutine != null) StopCoroutine(_cleverBubbleRoutine);
-                _cleverBubbleRoutine = StartCoroutine(AnimateStickerBubble(_cleverBubbleGo, _cleverBubbleImg, sprite));
+                _cleverBubbleRoutine = StartCoroutine(ShowStickerBubbleRoutine(_cleverBubbleGo, _cleverBubbleImg, _emotes[idx].stickerSprite));
             }
         }
 
-        private IEnumerator AnimateStickerBubble(GameObject bubbleGo, Image img, Sprite sprite)
+        private IEnumerator ShowStickerBubbleRoutine(GameObject bubbleGo, Image img, Sprite sticker)
         {
             if (bubbleGo == null || img == null) yield break;
 
-            img.sprite = sprite;
+            img.sprite = sticker;
             img.color = Color.white;
             bubbleGo.SetActive(true);
-
             var rt = bubbleGo.GetComponent<RectTransform>();
-            float popDur = 0.24f;
-            float elapsed = 0f;
-            while (elapsed < popDur)
+
+            float t = 0f;
+            while (t < 0.24f)
             {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / popDur);
-                float c1 = 1.70158f;
-                float c3 = c1 + 1f;
-                float ease = 1f + c3 * Mathf.Pow(t - 1f, 3f) + c1 * Mathf.Pow(t - 1f, 2f);
-                rt.localScale = Vector3.one * Mathf.LerpUnclamped(0.2f, 1.0f, ease);
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / 0.24f);
+                float scale = u < 0.65f
+                    ? Mathf.Lerp(0.15f, 1.18f, u / 0.65f)
+                    : Mathf.Lerp(1.18f, 1.0f, (u - 0.65f) / 0.35f);
+                rt.localScale = Vector3.one * scale;
                 yield return null;
             }
             rt.localScale = Vector3.one;
 
-            yield return new WaitForSecondsRealtime(2.2f);
-
-            // Smooth fade-out
-            float fadeDur = 0.25f;
-            elapsed = 0f;
-            while (elapsed < fadeDur)
+            float hold = 0f;
+            while (hold < 2.2f)
             {
-                elapsed += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(elapsed / fadeDur);
-                img.color = new Color(1f, 1f, 1f, 1f - k);
-                rt.localScale = Vector3.one * Mathf.Lerp(1f, 0.85f, k);
+                hold += Time.deltaTime;
+                float tilt = Mathf.Sin(hold * 6f) * 6f;
+                rt.localRotation = Quaternion.Euler(0f, 0f, tilt);
+                yield return null;
+            }
+            rt.localRotation = Quaternion.identity;
+
+            float fade = 0f;
+            while (fade < 0.30f)
+            {
+                fade += Time.deltaTime;
+                float a = 1f - Mathf.Clamp01(fade / 0.30f);
+                img.color = new Color(1f, 1f, 1f, a);
+                rt.localScale = Vector3.one * Mathf.Lerp(1f, 0.7f, 1f - a);
                 yield return null;
             }
 
@@ -481,43 +699,46 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (_feedbackToastText == null) return;
             if (_toastRoutine != null) StopCoroutine(_toastRoutine);
-            _toastRoutine = StartCoroutine(ToastRoutine(msg, color));
+            _toastRoutine = StartCoroutine(TrayToastRoutine(msg, color));
         }
 
-        private IEnumerator ToastRoutine(string msg, Color color)
+        private IEnumerator TrayToastRoutine(string msg, Color color)
         {
             _feedbackToastText.text = msg;
             _feedbackToastText.color = color;
             _feedbackToastText.gameObject.SetActive(true);
-            yield return new WaitForSecondsRealtime(2.0f);
+            yield return new WaitForSecondsRealtime(2.2f);
             _feedbackToastText.gameObject.SetActive(false);
+            _toastRoutine = null;
         }
 
         private void ApplySafeAreaIfNeeded()
         {
-            if (_safeAreaRoot == null || Screen.width <= 0 || Screen.height <= 0) return;
-            Rect sa = Screen.safeArea;
-            if (sa == _lastSafeArea) return;
-            _lastSafeArea = sa;
+            if (_safeAreaRoot == null) return;
+            Rect safe = Screen.safeArea;
+            if (safe == _lastSafeArea) return;
+            _lastSafeArea = safe;
 
-            Vector2 min = sa.position;
-            Vector2 max = sa.position + sa.size;
-            min.x /= Screen.width;
-            min.y /= Screen.height;
-            max.x /= Screen.width;
-            max.y /= Screen.height;
-            _safeAreaRoot.anchorMin = min;
-            _safeAreaRoot.anchorMax = max;
+            Vector2 anchorMin = safe.position;
+            Vector2 anchorMax = safe.position + safe.size;
+            anchorMin.x /= Screen.width;
+            anchorMin.y /= Screen.height;
+            anchorMax.x /= Screen.width;
+            anchorMax.y /= Screen.height;
+
+            _safeAreaRoot.anchorMin = anchorMin;
+            _safeAreaRoot.anchorMax = anchorMax;
         }
 
-        private static TextMeshProUGUI CreateLabel(Transform parent, string text, float fontSize, TMP_FontAsset font, Color color)
+        private static TextMeshProUGUI CreateLabel(Transform parent, string text, float size, TMP_FontAsset font, Color color)
         {
-            var go = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            var go = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
             go.transform.SetParent(parent, false);
             var tmp = go.GetComponent<TextMeshProUGUI>();
             if (font != null) tmp.font = font;
             tmp.text = text;
-            tmp.fontSize = fontSize;
+            tmp.fontSize = size;
+            tmp.fontStyle = FontStyles.Bold;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = color;
             tmp.raycastTarget = false;

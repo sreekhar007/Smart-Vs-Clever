@@ -38,8 +38,9 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
     {
         public static FirebaseEconomyService Instance { get; private set; }
 
-        public const int DefaultStarterCoins = 500;
+        public const int DefaultStarterCoins = 250;
         public const int MinimumBidCoins = 10;
+        public const float ArenaFeeRate = 0.05f;
 
         [Header("Firebase Configuration")]
         [SerializeField] private string firebaseProjectId = "smartvsclever";
@@ -404,17 +405,22 @@ namespace CleverVsSmart.Containers.SecureServices.CloudData
                                 (winner.Value == PlayerId.Clever && !localIsSmart);
                 winnerUid = winner.Value == PlayerId.Smart ? ActiveEscrow.P1Uid : ActiveEscrow.P2Uid;
 
+                int arenaFee = totalPot >= 20 ? Mathf.FloorToInt(totalPot * ArenaFeeRate) : 0;
+                int winnerPayout = Mathf.Max(0, totalPot - arenaFee);
+
                 if (localWon)
                 {
-                    localPayout = totalPot;
-                    LastMatchCoinDelta = totalPot;
-                    LastMatchSettlementSummary = $"+{totalPot:N0} COINS WON! (POT CREDITED)";
+                    localPayout = winnerPayout;
+                    LastMatchCoinDelta = winnerPayout;
+                    LastMatchSettlementSummary = arenaFee > 0
+                        ? $"+{winnerPayout:N0} COINS WON! (-{arenaFee:N0} ARENA FEE)"
+                        : $"+{winnerPayout:N0} COINS WON! (POT CREDITED)";
                 }
                 else
                 {
                     localPayout = 0;
                     LastMatchCoinDelta = -localBid;
-                    LastMatchSettlementSummary = $"-{localBid:N0} COINS (OPPONENT WON {totalPot:N0} POT)";
+                    LastMatchSettlementSummary = $"-{localBid:N0} COINS (OPPONENT WON {winnerPayout:N0} POT)";
                 }
             }
 

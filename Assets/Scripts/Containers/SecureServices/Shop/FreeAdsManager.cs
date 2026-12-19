@@ -24,7 +24,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
     }
 
     /// <summary>
-    /// Manages the 5 Daily Rewarded Video Ads (100 Coins per Ad = 500 Coins/day).
+    /// Manages the 5 Daily Rewarded Video Ads (40 Coins per Ad = 200 Coins/day — Anti-Inflation Economy).
     /// Resets daily at 00:00 UTC and credits coins server-authoritatively via Firebase Cloud Functions.
     /// </summary>
     public class FreeAdsManager : MonoBehaviour
@@ -33,11 +33,11 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
 
         public static readonly FreeAdTier[] Tiers = new FreeAdTier[]
         {
-            new FreeAdTier(0, 100, 1),
-            new FreeAdTier(1, 100, 1),
-            new FreeAdTier(2, 100, 1),
-            new FreeAdTier(3, 100, 1),
-            new FreeAdTier(4, 100, 1)
+            new FreeAdTier(0, 40, 1),
+            new FreeAdTier(1, 40, 1),
+            new FreeAdTier(2, 40, 1),
+            new FreeAdTier(3, 40, 1),
+            new FreeAdTier(4, 40, 1)
         };
 
         public event Action<int, int> OnTierProgressUpdated; // (tierIndex, adsWatched)

@@ -153,10 +153,11 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
 
             if (_progressHeaderText != null)
             {
-                int earnedToday = claimedCount * 100;
+                int earnedToday = claimedCount * 40;
+                int maxDaily = totalSlots * 40;
                 _progressHeaderText.text = claimedCount >= totalSlots
                     ? $"ALL 5 DAILY ADS CLAIMED!  (+{earnedToday} COINS EARNED)"
-                    : $"DAILY PROGRESS: {claimedCount} / {totalSlots} ADS   •   +{earnedToday} / 500 COINS";
+                    : $"DAILY PROGRESS: {claimedCount} / {totalSlots} ADS   •   +{earnedToday} / {maxDaily} COINS";
             }
 
             if (_progressBarFill != null)
@@ -257,7 +258,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
                 btnOut.effectColor = ColDarkMahogany;
                 btnOut.effectDistance = new Vector2(2f, -2f);
                 btn.onClick.AddListener(() => OnClaimClicked(idx));
-                var lbl = CreateLabel(btnGo.transform, "Lbl", "CLAIM +100", 20f, ColDarkMahogany, FontStyles.Bold, TextAlignmentOptions.Center);
+                var lbl = CreateLabel(btnGo.transform, "Lbl", $"CLAIM +{tier.CoinReward}", 20f, ColDarkMahogany, FontStyles.Bold, TextAlignmentOptions.Center);
                 StretchFill(lbl.rectTransform, 6f, 2f);
             }
             else
@@ -296,7 +297,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
                     }
                     else
                     {
-                        ShowToast("Ad closed early — watch full ad to earn +100 Coins!");
+                        ShowToast("Ad closed early — watch full ad to earn +40 Coins!");
                         RefreshTierCards();
                     }
                 });
@@ -427,7 +428,7 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
             pbV.childControlHeight = false;
             pbV.childForceExpandWidth = true;
 
-            _progressHeaderText = CreateLabel(progBox.transform, "ProgTxt", "DAILY PROGRESS: 0 / 5 ADS   •   +0 / 500 COINS", 16f, ColGold, FontStyles.Bold, TextAlignmentOptions.Center);
+            _progressHeaderText = CreateLabel(progBox.transform, "ProgTxt", "DAILY PROGRESS: 0 / 5 ADS   •   +0 / 200 COINS", 16f, ColGold, FontStyles.Bold, TextAlignmentOptions.Center);
             _progressHeaderText.rectTransform.sizeDelta = new Vector2(0f, 20f);
 
             var barBg = new GameObject("BarBg", typeof(RectTransform), typeof(Image));

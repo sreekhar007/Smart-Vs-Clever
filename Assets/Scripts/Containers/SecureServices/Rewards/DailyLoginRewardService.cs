@@ -21,8 +21,8 @@ namespace CleverVsSmart.Containers.SecureServices.Rewards
     }
 
     /// <summary>
-    /// Firebase-Authoritative 7-Day Weekly Daily Login Reward Service.
-    /// - Rewards: Day 1 = 50, Day 2 = 150, Day 3 = 200, Day 4 = 250, Day 5 = 300, Day 6 = 350, Day 7 = 500 coins.
+    /// Firebase-Authoritative 7-Day Weekly Daily Login Reward Service (Anti-Inflation Rebalance: 700 Coins/Week).
+    /// - Rewards: Day 1 = 20, Day 2 = 40, Day 3 = 60, Day 4 = 80, Day 5 = 100, Day 6 = 150, Day 7 = 250 coins.
     /// - Resets after 12:00 AM local midnight in every country (anchored to HTTP Date UTC to resist clock tampering).
     /// - Full Firebase control: persists lastDailyClaimDateKey, dailyStreakDay, and credits coins directly to users/{uid}.
     /// - If closed via 'X' without claiming, CanClaimToday stays true so it pops up again until claimed that day.
@@ -31,7 +31,7 @@ namespace CleverVsSmart.Containers.SecureServices.Rewards
     {
         public static DailyLoginRewardService Instance { get; private set; }
 
-        public static readonly int[] WeeklyRewards = { 50, 150, 200, 250, 300, 350, 500 };
+        public static readonly int[] WeeklyRewards = { 20, 40, 60, 80, 100, 150, 250 };
 
         [Header("Firebase Configuration")]
         [SerializeField] private string firebaseProjectId = "smartvsclever";

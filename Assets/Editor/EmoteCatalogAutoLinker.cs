@@ -21,20 +21,41 @@ namespace CleverVsSmart.Editor
 
         private static readonly string[] DefaultNames =
         {
+            // Tier 1: Starter Pack (5 FREE)
             "Cappuccino Assassino",
             "Tralalero Tralala",
             "Bombardiro Crocodilo",
             "Aureo Oca",
             "Vaca Saturno",
+            // Tier 2: Challenger Pack (5 Mid-Tier: 1,500 -> 7,000 Coins)
             "Brr Brr Patapim",
             "Frigo Camelo",
             "Lirili Larila",
             "Tung Tung Sahur",
-            "Ballerina Cappuccina"
+            "Ballerina Cappuccina",
+            // Tier 3: Legend Vault (10 Multi-Month Prestige: 10K -> 50K Coins)
+            "Chimpanzini Bananini",
+            "Boneca Ambalabu",
+            "Trippi Troppi",
+            "Glorbo Fruttodrillo",
+            "Bombombini Gusini",
+            "Shpioniro Golubiro",
+            "La Vaca Saturnita",
+            "Burbaloni Luliloli",
+            "Tracotocutulu",
+            "Grandmaster Brainrot"
         };
 
-        // First 5 = FREE (0 coins), Next 5 = Coin Economy unlocks!
-        private static readonly int[] DefaultCosts = { 0, 0, 0, 0, 0, 500, 750, 1000, 1500, 2500 };
+        // 20-Emote Anti-Inflation Pricing Ladder (matches SERVER_EMOTE_PRICES in firebase_backend/functions/index.js!)
+        // Tier 1 (0..4):   5 FREE Starter Emotes
+        // Tier 2 (5..9):   5 Challenger Emotes   (1,500 -> 7,000 coins)
+        // Tier 3 (10..19): 10 Legend Vault Emotes (10,000 -> 50,000 coins | Total 268,500 coins)
+        private static readonly int[] DefaultCosts =
+        {
+            0, 0, 0, 0, 0,
+            1500, 2500, 3500, 5000, 7000,
+            10000, 12000, 15000, 18000, 20000, 24000, 28000, 32000, 40000, 50000
+        };
 
         static EmoteCatalogAutoLinker()
         {
@@ -56,11 +77,11 @@ namespace CleverVsSmart.Editor
             }
 
             string[] texGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { EmotesFolder });
+            var texPaths = texGuids.Select(AssetDatabase.GUIDToAssetPath).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
             List<Sprite> sprites = new List<Sprite>();
 
-            foreach (string guid in texGuids)
+            foreach (string path in texPaths)
             {
-                string path = AssetDatabase.GUIDToAssetPath(guid);
                 var loaded = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>().ToList();
                 if (loaded.Count > 0)
                 {

@@ -404,16 +404,16 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
         {
             switch (rank)
             {
-                case 1: return 2500;
-                case 2: return 1500;
-                case 3: return 1000;
+                case 1: return 1200;
+                case 2: return 800;
+                case 3: return 500;
                 case 4:
-                case 5: return 500;
+                case 5: return 250;
                 case 6:
                 case 7:
                 case 8:
                 case 9:
-                case 10: return 250;
+                case 10: return 100;
                 default: return 0;
             }
         }

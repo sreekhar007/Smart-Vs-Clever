@@ -41,8 +41,12 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
         public const string Coins100 = "clever_coins_100";
         public const string Coins500 = "clever_coins_500";
 
-        // Main Shop Coin Packs
+        // Main Shop Coin Packs (Anti-Inflation Store Ladder)
         public const string Coins1000 = "clever_coins_1000";
+        public const string Coins2200 = "clever_coins_2200";
+        public const string Coins5000 = "clever_coins_5000";
+        public const string Coins9000 = "clever_coins_9000";
+        // Legacy Coin Packs (kept for backwards compatibility with existing Play Console SKUs)
         public const string Coins3500 = "clever_coins_3500";
         public const string Coins7000 = "clever_coins_7000";
         public const string Coins16000 = "clever_coins_16000";
@@ -61,10 +65,13 @@ namespace CleverVsSmart.Containers.SecureServices.Billing
 
         public static readonly Dictionary<string, InAppProduct> Products = new Dictionary<string, InAppProduct>
         {
-            // Coin Packs
+            // Coin Packs (Aligned with Firebase VERIFIED_PRODUCT_CATALOG)
             { Coins100,   new InAppProduct(Coins100,   IAPProductType.Consumable, "100 Coins",           "100 Gold Coins",                          "$0.99",  100,   0.99f) },
             { Coins500,   new InAppProduct(Coins500,   IAPProductType.Consumable, "500 Coins",           "500 Gold Coins",                          "$3.99",  500,   3.99f) },
-            { Coins1000,  new InAppProduct(Coins1000,  IAPProductType.Consumable, "Handful (1,000)",     "1,000 Gold Coins",                        "$0.99",  1000,  0.99f) },
+            { Coins1000,  new InAppProduct(Coins1000,  IAPProductType.Consumable, "Handful (1,000)",     "1,000 Gold Coins",                        "$0.30",  1000,  0.30f) },
+            { Coins2200,  new InAppProduct(Coins2200,  IAPProductType.Consumable, "Pouch (2,200)",       "2,200 Gold Coins (+10% Bonus)",           "$0.50",  2200,  0.50f) },
+            { Coins5000,  new InAppProduct(Coins5000,  IAPProductType.Consumable, "Chest (5,000)",       "5,000 Gold Coins (Most Popular)",         "$1.00",  5000,  1.00f) },
+            { Coins9000,  new InAppProduct(Coins9000,  IAPProductType.Consumable, "Vault (9,000)",       "9,000 Gold Coins (Best Value)",           "$1.50",  9000,  1.50f) },
             { Coins3500,  new InAppProduct(Coins3500,  IAPProductType.Consumable, "Pouch (3,500)",       "3,500 Gold Coins (+15% Extra)",           "$2.99",  3500,  2.99f) },
             { Coins7000,  new InAppProduct(Coins7000,  IAPProductType.Consumable, "Chest (7,000)",       "7,000 Gold Coins (Most Popular)",         "$4.99",  7000,  4.99f) },
             { Coins16000, new InAppProduct(Coins16000, IAPProductType.Consumable, "Vault (16,000)",      "16,000 Gold Coins (+60% Extra)",          "$9.99",  16000, 9.99f) },
