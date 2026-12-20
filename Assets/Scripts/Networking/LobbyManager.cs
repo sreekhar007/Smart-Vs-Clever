@@ -194,7 +194,7 @@ namespace CleverVsSmart.Networking
         {
             try
             {
-                OnLobbyStatus?.Invoke("Creating multiplayer lobby...");
+                OnLobbyStatus?.Invoke("Creating room...");
                 string lobbyName = "CleverVsSmart_" + UnityEngine.Random.Range(1000, 9999);
                 int maxPlayers = 2; // Smart (P1) vs Clever (P2)
                 if (matchDurationSeconds <= 0) matchDurationSeconds = 300;
@@ -226,9 +226,8 @@ namespace CleverVsSmart.Networking
             }
             catch (Exception ex)
             {
-                string msg = $"Failed to create lobby: {ex.Message}";
-                Debug.LogError($"[LobbyManager] {msg}");
-                OnLobbyError?.Invoke(msg);
+                Debug.LogError($"[LobbyManager] Failed to create lobby: {ex.Message}");
+                OnLobbyError?.Invoke("Could not create room. Please try again.");
                 return null;
             }
         }

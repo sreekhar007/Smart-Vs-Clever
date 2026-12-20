@@ -283,8 +283,8 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
 
             List<LeaderboardEntryModel> entries = new List<LeaderboardEntryModel>();
 
-            // 1. Query Firestore for entries in today's daily leaderboard collection (tightened to pageSize=30 for Top 10)
-            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=30";
+            // 1. Query Firestore strictly for TODAY's 24h daily leaderboard entries, ordered by highest daily wins first
+            string url = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/daily_leaderboards/{dateKey}/entries?pageSize=30&orderBy=score%20desc";
 
             try
             {
@@ -297,7 +297,7 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                     if (req.result == UnityWebRequest.Result.Success)
                     {
                         entries = ParseFirestoreCollection(req.downloadHandler.text);
-                        Debug.Log($"[DailyLeaderboardManager] Retrieved {entries.Count} live daily entries from Firestore.");
+                        Debug.Log($"[DailyLeaderboardManager] Retrieved {entries.Count} live daily entries for {dateKey}.");
                     }
                     else
                     {
@@ -310,42 +310,14 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                 Debug.LogWarning($"[DailyLeaderboardManager] Fetch exception: {ex.Message}");
             }
 
-            // 1b. If today's 24h board has fewer than 10 players (e.g. fresh UTC day), fill remaining slots with real top winners from Firebase users!
-            if (entries.Count < 10)
-            {
-                try
-                {
-                    string usersUrl = $"https://firestore.googleapis.com/v1/projects/{firebaseProjectId}/databases/(default)/documents/users?pageSize=30";
-                    using (UnityWebRequest uReq = UnityWebRequest.Get(usersUrl))
-                    {
-                        uReq.timeout = 8;
-                        var uOp = uReq.SendWebRequest();
-                        while (!uOp.isDone) await Task.Yield();
+            // Filter out any zero-score entries from other players (strictly show real today's winners)
+            entries.RemoveAll(e => e.Score <= 0 && !string.Equals(e.UserId, myUserId, StringComparison.OrdinalIgnoreCase));
 
-                        if (uReq.result == UnityWebRequest.Result.Success)
-                        {
-                            var userWinners = ParseUsersCollectionFallback(uReq.downloadHandler.text);
-                            foreach (var uw in userWinners)
-                            {
-                                if (entries.Exists(e => string.Equals(e.UserId, uw.UserId, StringComparison.OrdinalIgnoreCase)))
-                                    continue;
-                                entries.Add(uw);
-                            }
-                            Debug.Log($"[DailyLeaderboardManager] Supplemented daily board with {userWinners.Count} real Firebase users (total={entries.Count}).");
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Debug.LogWarning($"[DailyLeaderboardManager] Users fallback fetch note: {ex.Message}");
-                }
-            }
-
-            // 2. Ensure current player entry exists in list
+            // 2. Ensure current player entry exists in list (with strictly today's daily wins)
             bool foundMe = false;
             for (int i = 0; i < entries.Count; i++)
             {
-                if (entries[i].UserId == myUserId)
+                if (string.Equals(entries[i].UserId, myUserId, StringComparison.OrdinalIgnoreCase))
                 {
                     entries[i].DisplayName = myName;
                     entries[i].Score = Mathf.Max(entries[i].Score, myWins);
@@ -376,7 +348,7 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
             for (int i = 0; i < entries.Count; i++)
             {
                 entries[i].Rank = i + 1;
-                entries[i].RewardCoins = GetRewardCoinsForRank(entries[i].Rank);
+                entries[i].RewardCoins = entries[i].Score > 0 ? GetRewardCoinsForRank(entries[i].Rank) : 0;
 
                 if (entries[i].IsCurrentPlayer)
                 {
@@ -474,33 +446,6 @@ namespace CleverVsSmart.Containers.SecureServices.Leaderboard
                 results.Add(new LeaderboardEntryModel(0, docUserId, name, score, 0));
             }
 
-            return results;
-        }
-
-        private List<LeaderboardEntryModel> ParseUsersCollectionFallback(string json)
-        {
-            var results = new List<LeaderboardEntryModel>();
-            if (string.IsNullOrEmpty(json)) return results;
-
-            var docMatches = Regex.Matches(json, "\"name\"\\s*:\\s*\"projects/[^\"]+/documents/users/([^\"]+)\"[\\s\\S]*?\"fields\"\\s*:\\s*\\{([\\s\\S]*?)\\}\\s*,\\s*\"createTime\"");
-            foreach (Match dm in docMatches)
-            {
-                if (!dm.Success) continue;
-                string docUserId = dm.Groups[1].Value;
-                if (docUserId.StartsWith("bot_", StringComparison.OrdinalIgnoreCase)) continue;
-
-                string fieldsBlock = dm.Groups[2].Value;
-                var nameM = Regex.Match(fieldsBlock, "\"displayName\"\\s*:\\s*\\{\\s*\"stringValue\"\\s*:\\s*\"([^\"]*)\"");
-                string name = nameM.Success && !string.IsNullOrEmpty(nameM.Groups[1].Value) ? nameM.Groups[1].Value : "";
-                if (string.IsNullOrEmpty(name)) continue;
-
-                var winsM = Regex.Match(fieldsBlock, "\"matchesWon\"\\s*:\\s*\\{\\s*\"integerValue\"\\s*:\\s*\"?(\\d+)\"?");
-                int wins = winsM.Success && int.TryParse(winsM.Groups[1].Value, out int w) ? w : 0;
-
-                results.Add(new LeaderboardEntryModel(0, docUserId, name, wins, 0));
-            }
-
-            results.Sort((a, b) => b.Score.CompareTo(a.Score));
             return results;
         }
 

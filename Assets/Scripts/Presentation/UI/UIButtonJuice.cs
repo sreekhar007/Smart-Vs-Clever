@@ -83,9 +83,22 @@ namespace CleverVsSmart.Presentation.UI
             if (Time.frameCount == _lastClickFrame) return; // Debounce same-frame duplicate calls
             _lastClickFrame = Time.frameCount;
 
+            // Play default button click SFX for standalone UIButtonJuice buttons (e.g. BACK)
+            // Skip if HomeButtonAction handles its own SFX, or if this is an in-game rotation button (which uses Rotation SFX)
+            if (GetComponent<HomeButtonAction>() == null && !IsInGameRotationButton())
+            {
+                CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayButtonClick();
+            }
+
             HandlePressDown();
             HandleRelease();
             onClick?.Invoke();
+        }
+
+        private bool IsInGameRotationButton()
+        {
+            string n = gameObject.name.ToLowerInvariant();
+            return n.Contains("rotate") || n.Contains("main_game_screnn_elements_");
         }
 
         private void Update()

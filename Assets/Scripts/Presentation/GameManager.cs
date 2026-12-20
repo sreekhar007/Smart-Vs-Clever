@@ -1524,8 +1524,13 @@ namespace CleverVsSmart.Presentation
             if (boardGridView == null) return;
             boardGridView.ClearAllFrozenTiles();
 
-            // When a tile is frozen, show the Glacial Bloom visual to BOTH players so the locked state is universally clear!
-            if (enforceTileFreeze && Context != null && Context.LockedTile.HasValue)
+            // Do NOT freeze or deselect the tile while the SAME player still has bonus moves (+1/+2) on this turn!
+            // Once their turn ends and passes to the opponent, the last rotated tile freezes for BOTH players.
+            bool samePlayerStillHasMoves = TurnService != null && TurnService.IsTurnActive && TurnService.HasMovesRemaining &&
+                                           Context != null && Context.LockedByPlayer.HasValue &&
+                                           Context.LockedByPlayer.Value == TurnService.CurrentPlayer;
+
+            if (enforceTileFreeze && Context != null && Context.LockedTile.HasValue && !samePlayerStillHasMoves)
             {
                 boardGridView.SetTileFrozen(Context.LockedTile.Value.x, Context.LockedTile.Value.y);
             }

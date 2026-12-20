@@ -146,7 +146,9 @@ namespace CleverVsSmart.Presentation.UI
             }
 
             // 4. Register Custom Room timer choice & confirm buttons so their highlight updates together
-            if (IsCustomRoomTimerChoiceAction(actionType))
+            //    (Never register copied timer buttons sitting inside the 'joinroom' popup!)
+            bool isInsideJoinRoom = IsDescendantOfNamed(transform, "joinroom");
+            if (IsCustomRoomTimerChoiceAction(actionType) && !isInsideJoinRoom)
             {
                 if (!_activeTimerChoiceButtons.Contains(this))
                 {
@@ -154,7 +156,7 @@ namespace CleverVsSmart.Presentation.UI
                 }
                 RefreshTimerChoiceHighlights();
             }
-            else if (actionType == HomeActionType.ConfirmCreateCustomRoom)
+            else if (actionType == HomeActionType.ConfirmCreateCustomRoom && !isInsideJoinRoom)
             {
                 if (!_activeConfirmCreateButtons.Contains(this))
                 {
@@ -276,9 +278,11 @@ namespace CleverVsSmart.Presentation.UI
             if (Time.unscaledTime - _lastTriggerTime < 0.25f) return;
             _lastTriggerTime = Time.unscaledTime;
 
-            // Play button click SFX if not already played on OnPointerDown (e.g. triggered via keyboard/script)
-            if (playClickSound && actionType != HomeActionType.ToggleSfx && (Time.unscaledTime - _lastPointerDownSfxTime > 0.35f))
+            // Play button click SFX if not already played on OnPointerDown (e.g. triggered via keyboard/script or direct 2D touch)
+            bool shouldPlaySfx = (playClickSound || actionType == HomeActionType.GoBackToHome) && actionType != HomeActionType.ToggleSfx;
+            if (shouldPlaySfx && (Time.unscaledTime - _lastPointerDownSfxTime > 0.35f))
             {
+                _lastPointerDownSfxTime = Time.unscaledTime;
                 EnsureAudioManagerExists();
                 CleverVsSmart.Containers.SecureServices.Audio.AudioManager.Instance?.PlayButtonClick(customClickSfx);
             }
@@ -1645,9 +1649,48 @@ namespace CleverVsSmart.Presentation.UI
         ///   so the text and PASTE button are 100% crisp and NEVER stretched or squished!
         /// - Links 'CONNECT TO PLAY' ('10min') and the red 'X' ('cross') via HomeButtonAction!
         /// </summary>
+        private static bool IsDescendantOfNamed(Transform t, string ancestorName)
+        {
+            Transform cur = t;
+            while (cur != null)
+            {
+                if (string.Equals(cur.name, ancestorName, StringComparison.OrdinalIgnoreCase)) return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
         private static void EnsureJoinRoomPopupWired(GameObject popupRoot)
         {
             if (popupRoot == null) return;
+
+            // Strip any copied timer-selection auras / outlines / animators from joinroom (e.g. duplicated from customroomtimer)
+            foreach (var hba in popupRoot.GetComponentsInChildren<HomeButtonAction>(true))
+            {
+                if (IsCustomRoomTimerChoiceAction(hba.actionType))
+                {
+                    _activeTimerChoiceButtons.Remove(hba);
+                    hba.enabled = false;
+                }
+            }
+            foreach (var anim in popupRoot.GetComponentsInChildren<TimerChoiceJuiceAnimator>(true))
+            {
+                Destroy(anim);
+            }
+            string[] auraChildNames = { "__TimerGoldOutline", "__TimerSelectionGlow", "__TimerAaaHalo", "__TimerAaaShock", "__CustomSelVisual", "__TimerCheckBadge" };
+            foreach (Transform tr in popupRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (tr == null) continue;
+                for (int k = 0; k < auraChildNames.Length; k++)
+                {
+                    if (tr.name == auraChildNames[k])
+                    {
+                        tr.gameObject.SetActive(false);
+                        Destroy(tr.gameObject);
+                        break;
+                    }
+                }
+            }
 
             Canvas rootCanvas = popupRoot.GetComponentInParent<Canvas>(true);
             RectTransform canvasRt = rootCanvas != null ? rootCanvas.GetComponent<RectTransform>() : popupRoot.GetComponent<RectTransform>();

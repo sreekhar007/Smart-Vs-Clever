@@ -52,19 +52,43 @@ namespace CleverVsSmart.Presentation.UI
         private Rect _lastSafeArea = Rect.zero;
 
         private GameObject _trayPanelGo;
+        private RectTransform _trayRect;
+        private CanvasGroup _trayCanvasGroup;
+        private RectTransform _toggleBtnRect;
+        private Coroutine _trayAnimRoutine;
+        private Coroutine _togglePulseRoutine;
         private TextMeshProUGUI _coinsHeaderText;
         private TextMeshProUGUI _feedbackToastText;
         private Coroutine _toastRoutine;
 
         private readonly List<GameObject> _lockOverlays = new List<GameObject>();
         private readonly List<Image> _slotIcons = new List<Image>();
+        private readonly List<RectTransform> _slotRects = new List<RectTransform>();
 
-        private GameObject _smartBubbleGo;
-        private Image _smartBubbleImg;
+        private class StickerBubbleRig
+        {
+            public GameObject RootGo;
+            public RectTransform RootRt;
+            public Vector2 BasePos;
+            public RectTransform StickerRt;
+            public Image StickerImg;
+            public RectTransform GlowRt;
+            public Image GlowImg;
+            public RectTransform RingRt;
+            public Image RingImg;
+            public readonly List<RectTransform> SparkleRts = new List<RectTransform>();
+            public readonly List<Image> SparkleImgs = new List<Image>();
+            public bool IsSmart;
+        }
+
+        private StickerBubbleRig _smartBubble;
         private Coroutine _smartBubbleRoutine;
-        private GameObject _cleverBubbleGo;
-        private Image _cleverBubbleImg;
+        private StickerBubbleRig _cleverBubble;
         private Coroutine _cleverBubbleRoutine;
+
+        private static Sprite _softGlowSprite;
+        private static Sprite _ringSprite;
+        private static Sprite _sparkleSprite;
 
         private bool _subscribedNetwork = false;
 
@@ -308,11 +332,12 @@ namespace CleverVsSmart.Presentation.UI
             var toggleGo = new GameObject("EmotesToggleBtn", typeof(RectTransform), typeof(Image), typeof(Button));
             toggleGo.transform.SetParent(_safeAreaRoot, false);
             var tRect = toggleGo.GetComponent<RectTransform>();
+            _toggleBtnRect = tRect;
             tRect.anchorMin = new Vector2(1f, 0f);
             tRect.anchorMax = new Vector2(1f, 0f);
-            tRect.pivot = new Vector2(1f, 0f);
+            tRect.pivot = new Vector2(0.5f, 0.5f);
             tRect.sizeDelta = new Vector2(148, 52);
-            tRect.anchoredPosition = new Vector2(-24, 20);
+            tRect.anchoredPosition = new Vector2(-98, 46);
             toggleGo.GetComponent<Image>().color = new Color(0.24f, 0.13f, 0.06f, 0.94f);
             var tOutline = toggleGo.AddComponent<Outline>();
             tOutline.effectColor = new Color(1f, 0.80f, 0.22f, 0.95f);
@@ -324,9 +349,11 @@ namespace CleverVsSmart.Presentation.UI
             tLbl.rectTransform.sizeDelta = Vector2.zero;
 
             // 2. Scrollable 20-Emote Side Tray (5 Columns, smooth vertical scroll, never blocks board!)
-            _trayPanelGo = new GameObject("EmoteSidePopup", typeof(RectTransform), typeof(Image));
+            _trayPanelGo = new GameObject("EmoteSidePopup", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
             _trayPanelGo.transform.SetParent(_safeAreaRoot, false);
             var trayRect = _trayPanelGo.GetComponent<RectTransform>();
+            _trayRect = trayRect;
+            _trayCanvasGroup = _trayPanelGo.GetComponent<CanvasGroup>();
             trayRect.anchorMin = new Vector2(1f, 0f);
             trayRect.anchorMax = new Vector2(1f, 0f);
             trayRect.pivot = new Vector2(1f, 0f);
@@ -393,6 +420,7 @@ namespace CleverVsSmart.Presentation.UI
 
             _lockOverlays.Clear();
             _slotIcons.Clear();
+            _slotRects.Clear();
 
             for (int i = 0; i < _emotes.Count; i++)
             {
@@ -402,6 +430,7 @@ namespace CleverVsSmart.Presentation.UI
 
                 var slotGo = new GameObject($"EmoteSlot_{i}", typeof(RectTransform), typeof(Image), typeof(Button));
                 slotGo.transform.SetParent(contentGo.transform, false);
+                _slotRects.Add(slotGo.GetComponent<RectTransform>());
                 slotGo.GetComponent<Image>().color = isLegendTier
                     ? new Color(0.95f, 0.84f, 0.62f, 0.96f)
                     : new Color(0.96f, 0.87f, 0.68f, 0.96f);
@@ -459,10 +488,13 @@ namespace CleverVsSmart.Presentation.UI
 
             toggleGo.GetComponent<Button>().onClick.AddListener(() =>
             {
+                if (_togglePulseRoutine != null) StopCoroutine(_togglePulseRoutine);
+                _togglePulseRoutine = StartCoroutine(SquashPunchRoutine(_toggleBtnRect, 0.24f));
+
                 if (_trayPanelGo != null)
                 {
                     bool nextState = !_trayPanelGo.activeSelf;
-                    _trayPanelGo.SetActive(nextState);
+                    SetTrayVisibleAnimated(nextState);
                     if (nextState)
                     {
                         RefreshSlotLockStates();
@@ -471,8 +503,146 @@ namespace CleverVsSmart.Presentation.UI
                 }
             });
 
-            _smartBubbleGo = CreateStickerDisplayBubble(_safeAreaRoot, isSmart: true, out _smartBubbleImg);
-            _cleverBubbleGo = CreateStickerDisplayBubble(_safeAreaRoot, isSmart: false, out _cleverBubbleImg);
+            _smartBubble = CreateStickerDisplayBubble(_safeAreaRoot, isSmart: true);
+            _cleverBubble = CreateStickerDisplayBubble(_safeAreaRoot, isSmart: false);
+        }
+
+        private void SetTrayVisibleAnimated(bool show)
+        {
+            if (_trayPanelGo == null || _trayRect == null) return;
+            if (_trayAnimRoutine != null) StopCoroutine(_trayAnimRoutine);
+            _trayAnimRoutine = StartCoroutine(AnimateTrayRoutine(show));
+        }
+
+        private IEnumerator AnimateTrayRoutine(bool show)
+        {
+            if (show)
+            {
+                _trayPanelGo.SetActive(true);
+                if (_trayCanvasGroup != null) _trayCanvasGroup.alpha = 0f;
+                float dur = 0.24f;
+                float t = 0f;
+                while (t < dur)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float u = Mathf.Clamp01(t / dur);
+                    // Elastic back-out curve for juicy spring pop-open
+                    const float c1 = 1.75f;
+                    const float c3 = c1 + 1f;
+                    float ease = 1f + c3 * Mathf.Pow(u - 1f, 3f) + c1 * Mathf.Pow(u - 1f, 2f);
+                    float sx = Mathf.LerpUnclamped(0.32f, 1f, ease);
+                    float sy = Mathf.LerpUnclamped(0.24f, 1f, ease);
+                    _trayRect.localScale = new Vector3(sx, sy, 1f);
+                    if (_trayCanvasGroup != null) _trayCanvasGroup.alpha = Mathf.Clamp01(u * 2.2f);
+                    yield return null;
+                }
+                _trayRect.localScale = Vector3.one;
+                if (_trayCanvasGroup != null) _trayCanvasGroup.alpha = 1f;
+
+                // Subtle lively ripple across the first 10 visible slots
+                int rippleCount = Mathf.Min(10, _slotRects.Count);
+                for (int i = 0; i < rippleCount; i++)
+                {
+                    if (_slotRects[i] != null) StartCoroutine(SlotMicroPopRoutine(_slotRects[i], i * 0.018f));
+                }
+            }
+            else
+            {
+                float dur = 0.14f;
+                float t = 0f;
+                Vector3 startScale = _trayRect.localScale;
+                while (t < dur)
+                {
+                    t += Time.unscaledDeltaTime;
+                    float u = Mathf.Clamp01(t / dur);
+                    float ease = u * u;
+                    _trayRect.localScale = Vector3.Lerp(startScale, new Vector3(0.30f, 0.22f, 1f), ease);
+                    if (_trayCanvasGroup != null) _trayCanvasGroup.alpha = 1f - u;
+                    yield return null;
+                }
+                _trayRect.localScale = Vector3.one;
+                if (_trayCanvasGroup != null) _trayCanvasGroup.alpha = 1f;
+                _trayPanelGo.SetActive(false);
+            }
+            _trayAnimRoutine = null;
+        }
+
+        private IEnumerator SlotMicroPopRoutine(RectTransform rt, float delay)
+        {
+            if (rt == null) yield break;
+            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
+            float dur = 0.16f;
+            float t = 0f;
+            while (t < dur)
+            {
+                if (rt == null) yield break;
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float s = u < 0.5f
+                    ? Mathf.Lerp(0.86f, 1.07f, u / 0.5f)
+                    : Mathf.Lerp(1.07f, 1.0f, (u - 0.5f) / 0.5f);
+                rt.localScale = Vector3.one * s;
+                yield return null;
+            }
+            if (rt != null) rt.localScale = Vector3.one;
+        }
+
+        private IEnumerator SquashPunchRoutine(RectTransform rt, float duration)
+        {
+            if (rt == null) yield break;
+            float t = 0f;
+            while (t < duration)
+            {
+                if (rt == null) yield break;
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / duration);
+                float sx, sy;
+                if (u < 0.30f)
+                {
+                    float p = u / 0.30f;
+                    sx = Mathf.Lerp(1f, 1.16f, p);
+                    sy = Mathf.Lerp(1f, 0.84f, p);
+                }
+                else if (u < 0.68f)
+                {
+                    float p = (u - 0.30f) / 0.38f;
+                    sx = Mathf.Lerp(1.16f, 0.94f, p);
+                    sy = Mathf.Lerp(0.84f, 1.08f, p);
+                }
+                else
+                {
+                    float p = (u - 0.68f) / 0.32f;
+                    sx = Mathf.Lerp(0.94f, 1f, p);
+                    sy = Mathf.Lerp(1.08f, 1f, p);
+                }
+                rt.localScale = new Vector3(sx, sy, 1f);
+                yield return null;
+            }
+            if (rt != null) rt.localScale = Vector3.one;
+        }
+
+        private IEnumerator SlotErrorShakeRoutine(RectTransform rt)
+        {
+            if (rt == null) yield break;
+            float dur = 0.28f;
+            float t = 0f;
+            while (t < dur)
+            {
+                if (rt == null) yield break;
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float damp = 1f - u;
+                float rot = Mathf.Sin(u * Mathf.PI * 5f) * 9f * damp;
+                float s = 1f - 0.06f * Mathf.Sin(u * Mathf.PI);
+                rt.localRotation = Quaternion.Euler(0f, 0f, rot);
+                rt.localScale = Vector3.one * s;
+                yield return null;
+            }
+            if (rt != null)
+            {
+                rt.localRotation = Quaternion.identity;
+                rt.localScale = Vector3.one;
+            }
         }
 
         private static string FormatCoinPrice(int cost)
@@ -486,22 +656,81 @@ namespace CleverVsSmart.Presentation.UI
             return $"{cost} C";
         }
 
-        private GameObject CreateStickerDisplayBubble(Transform parent, bool isSmart, out Image stickerImg)
+        private StickerBubbleRig CreateStickerDisplayBubble(Transform parent, bool isSmart)
         {
-            var go = new GameObject(isSmart ? "SmartStickerBubble" : "CleverStickerBubble", typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rect = go.GetComponent<RectTransform>();
-            rect.anchorMin = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
-            rect.anchorMax = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(168, 168);
-            rect.anchoredPosition = isSmart ? new Vector2(215, -138) : new Vector2(-215, -138);
+            var rig = new StickerBubbleRig { IsSmart = isSmart };
 
-            stickerImg = go.GetComponent<Image>();
+            var rootGo = new GameObject(isSmart ? "SmartStickerBubble" : "CleverStickerBubble", typeof(RectTransform));
+            rootGo.transform.SetParent(parent, false);
+            var rootRt = rootGo.GetComponent<RectTransform>();
+            rootRt.anchorMin = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
+            rootRt.anchorMax = isSmart ? new Vector2(0f, 1f) : new Vector2(1f, 1f);
+            rootRt.pivot = new Vector2(0.5f, 0.5f);
+            rootRt.sizeDelta = new Vector2(196, 196);
+            Vector2 basePos = isSmart ? new Vector2(215, -138) : new Vector2(-215, -138);
+            rootRt.anchoredPosition = basePos;
+
+            rig.RootGo = rootGo;
+            rig.RootRt = rootRt;
+            rig.BasePos = basePos;
+
+            // 1. Soft Radial Glow Halo behind sticker
+            var glowGo = new GameObject("GlowHalo", typeof(RectTransform), typeof(Image));
+            glowGo.transform.SetParent(rootGo.transform, false);
+            var glowRt = glowGo.GetComponent<RectTransform>();
+            glowRt.anchorMin = new Vector2(0.5f, 0.5f);
+            glowRt.anchorMax = new Vector2(0.5f, 0.5f);
+            glowRt.sizeDelta = new Vector2(248, 248);
+            var glowImg = glowGo.GetComponent<Image>();
+            glowImg.sprite = GetSoftGlowSprite();
+            glowImg.raycastTarget = false;
+            rig.GlowRt = glowRt;
+            rig.GlowImg = glowImg;
+
+            // 2. Expanding Shockwave Ring
+            var ringGo = new GameObject("ShockwaveRing", typeof(RectTransform), typeof(Image));
+            ringGo.transform.SetParent(rootGo.transform, false);
+            var ringRt = ringGo.GetComponent<RectTransform>();
+            ringRt.anchorMin = new Vector2(0.5f, 0.5f);
+            ringRt.anchorMax = new Vector2(0.5f, 0.5f);
+            ringRt.sizeDelta = new Vector2(180, 180);
+            var ringImg = ringGo.GetComponent<Image>();
+            ringImg.sprite = GetRingSprite();
+            ringImg.raycastTarget = false;
+            rig.RingRt = ringRt;
+            rig.RingImg = ringImg;
+
+            // 3. 8 Procedural Burst Sparkle Stars
+            for (int i = 0; i < 8; i++)
+            {
+                var spGo = new GameObject($"Sparkle_{i}", typeof(RectTransform), typeof(Image));
+                spGo.transform.SetParent(rootGo.transform, false);
+                var spRt = spGo.GetComponent<RectTransform>();
+                spRt.anchorMin = new Vector2(0.5f, 0.5f);
+                spRt.anchorMax = new Vector2(0.5f, 0.5f);
+                spRt.sizeDelta = new Vector2(28, 28);
+                var spImg = spGo.GetComponent<Image>();
+                spImg.sprite = GetSparkleSprite();
+                spImg.raycastTarget = false;
+                rig.SparkleRts.Add(spRt);
+                rig.SparkleImgs.Add(spImg);
+            }
+
+            // 4. Main Sticker Image on top
+            var stickerGo = new GameObject("StickerSprite", typeof(RectTransform), typeof(Image));
+            stickerGo.transform.SetParent(rootGo.transform, false);
+            var stickerRt = stickerGo.GetComponent<RectTransform>();
+            stickerRt.anchorMin = new Vector2(0.5f, 0.5f);
+            stickerRt.anchorMax = new Vector2(0.5f, 0.5f);
+            stickerRt.sizeDelta = new Vector2(174, 174);
+            var stickerImg = stickerGo.GetComponent<Image>();
             stickerImg.preserveAspect = true;
             stickerImg.raycastTarget = false;
-            go.SetActive(false);
-            return go;
+            rig.StickerRt = stickerRt;
+            rig.StickerImg = stickerImg;
+
+            rootGo.SetActive(false);
+            return rig;
         }
 
         private void RefreshSlotLockStates()
@@ -526,12 +755,15 @@ namespace CleverVsSmart.Presentation.UI
         {
             if (index < 0 || index >= _emotes.Count) return;
 
+            RectTransform clickedSlotRt = index < _slotRects.Count ? _slotRects[index] : null;
+
             if (!IsEmoteUnlocked(index))
             {
                 if (_isPurchaseInFlight) return;
 
                 if (Application.internetReachability == NetworkReachability.NotReachable)
                 {
+                    if (clickedSlotRt != null) StartCoroutine(SlotErrorShakeRoutine(clickedSlotRt));
                     ShowTrayToast("INTERNET REQUIRED TO UNLOCK EMOTES!", new Color(1f, 0.45f, 0.35f, 1f));
                     return;
                 }
@@ -539,24 +771,35 @@ namespace CleverVsSmart.Presentation.UI
                 int cost = _emotes[index].coinCost;
                 if (GetPlayerCoins() < cost)
                 {
+                    if (clickedSlotRt != null) StartCoroutine(SlotErrorShakeRoutine(clickedSlotRt));
                     ShowTrayToast($"NEED {cost:N0} COINS TO UNLOCK!", new Color(1f, 0.40f, 0.35f, 1f));
                     return;
                 }
 
+                if (clickedSlotRt != null) StartCoroutine(SquashPunchRoutine(clickedSlotRt, 0.22f));
                 _isPurchaseInFlight = true;
                 ShowTrayToast("VERIFYING WITH SERVER...", new Color(1f, 0.90f, 0.40f, 1f));
 
                 bool unlockedOnServer = await UnlockEmoteOnServerAsync(index);
                 _isPurchaseInFlight = false;
 
-                if (!unlockedOnServer) return;
+                if (!unlockedOnServer)
+                {
+                    if (clickedSlotRt != null) StartCoroutine(SlotErrorShakeRoutine(clickedSlotRt));
+                    return;
+                }
 
                 AudioManager.Instance?.PlayCoinSfx();
                 RefreshSlotLockStates();
                 ShowTrayToast($"UNLOCKED {_emotes[index].emoteName.ToUpper()}!", new Color(0.30f, 1f, 0.45f, 1f));
             }
+            else if (clickedSlotRt != null)
+            {
+                // Juicy tactile squash-punch when tapping an emote slot!
+                StartCoroutine(SquashPunchRoutine(clickedSlotRt, 0.18f));
+            }
 
-            if (_trayPanelGo != null) _trayPanelGo.SetActive(false);
+            SetTrayVisibleAnimated(false);
 
             byte emoteId = (byte)index;
             if (GameManager.IsOnlineMatch && NetworkMatchController.Instance != null)
@@ -637,62 +880,242 @@ namespace CleverVsSmart.Presentation.UI
             if (idx < 0 || idx >= _emotes.Count || _emotes[idx].stickerSprite == null) return;
 
             AudioManager.Instance?.PlayEmoteSfx();
+            bool isLegendTier = idx >= 10;
 
             if (sender == PlayerId.Smart)
             {
                 if (_smartBubbleRoutine != null) StopCoroutine(_smartBubbleRoutine);
-                _smartBubbleRoutine = StartCoroutine(ShowStickerBubbleRoutine(_smartBubbleGo, _smartBubbleImg, _emotes[idx].stickerSprite));
+                _smartBubbleRoutine = StartCoroutine(ShowStickerBubbleRoutine(_smartBubble, _emotes[idx].stickerSprite, isLegendTier));
             }
             else
             {
                 if (_cleverBubbleRoutine != null) StopCoroutine(_cleverBubbleRoutine);
-                _cleverBubbleRoutine = StartCoroutine(ShowStickerBubbleRoutine(_cleverBubbleGo, _cleverBubbleImg, _emotes[idx].stickerSprite));
+                _cleverBubbleRoutine = StartCoroutine(ShowStickerBubbleRoutine(_cleverBubble, _emotes[idx].stickerSprite, isLegendTier));
             }
         }
 
-        private IEnumerator ShowStickerBubbleRoutine(GameObject bubbleGo, Image img, Sprite sticker)
+        private IEnumerator ShowStickerBubbleRoutine(StickerBubbleRig rig, Sprite sticker, bool isLegendTier)
         {
-            if (bubbleGo == null || img == null) yield break;
+            if (rig == null || rig.RootGo == null || rig.StickerImg == null) yield break;
 
-            img.sprite = sticker;
-            img.color = Color.white;
-            bubbleGo.SetActive(true);
-            var rt = bubbleGo.GetComponent<RectTransform>();
+            rig.StickerImg.sprite = sticker;
+            rig.StickerImg.color = Color.white;
+            rig.RootGo.SetActive(true);
+            rig.RootRt.anchoredPosition = rig.BasePos;
 
+            Color accentColor = isLegendTier
+                ? new Color(0.78f, 0.34f, 1.00f, 1f) // Royal Legend purple-gold aura
+                : (rig.IsSmart ? new Color(0.24f, 0.78f, 1.00f, 1f) : new Color(1.00f, 0.42f, 0.24f, 1f));
+            Color goldColor = new Color(1.00f, 0.88f, 0.30f, 1f);
+
+            // Configure random-angle outward burst vectors for 8 sparkle stars
+            int spCount = rig.SparkleRts.Count;
+            float[] spAngles = new float[spCount];
+            float[] spDist = new float[spCount];
+            for (int i = 0; i < spCount; i++)
+            {
+                spAngles[i] = (i * (360f / spCount) + UnityEngine.Random.Range(-14f, 14f)) * Mathf.Deg2Rad;
+                spDist[i] = UnityEngine.Random.Range(96f, 134f);
+                rig.SparkleRts[i].anchoredPosition = Vector2.zero;
+                rig.SparkleRts[i].localScale = Vector3.zero;
+                rig.SparkleImgs[i].color = (i % 2 == 0) ? goldColor : accentColor;
+            }
+
+            // PHASE 1: Juicy Cartoon Squash-and-Stretch Pop-In + Shockwave Ring + Sparkle Burst (0.38s)
+            float enterDur = 0.38f;
             float t = 0f;
-            while (t < 0.24f)
+            while (t < enterDur)
             {
                 t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / 0.24f);
-                float scale = u < 0.65f
-                    ? Mathf.Lerp(0.15f, 1.18f, u / 0.65f)
-                    : Mathf.Lerp(1.18f, 1.0f, (u - 0.65f) / 0.35f);
-                rt.localScale = Vector3.one * scale;
+                float u = Mathf.Clamp01(t / enterDur);
+
+                // Rise from -34px up into resting position with smooth ease-out
+                float riseEase = 1f - Mathf.Pow(1f - u, 3f);
+                rig.RootRt.anchoredPosition = rig.BasePos + new Vector2(0f, Mathf.Lerp(-34f, 0f, riseEase));
+
+                // Cartoon squash-and-stretch scale curve
+                float sx, sy, rotZ;
+                if (u < 0.42f)
+                {
+                    float p = u / 0.42f;
+                    float e = 1f - Mathf.Pow(1f - p, 2f);
+                    sx = Mathf.Lerp(0.18f, 1.28f, e);
+                    sy = Mathf.Lerp(0.18f, 0.84f, e);
+                    rotZ = Mathf.Lerp(rig.IsSmart ? -18f : 18f, rig.IsSmart ? 9f : -9f, e);
+                }
+                else if (u < 0.74f)
+                {
+                    float p = (u - 0.42f) / 0.32f;
+                    sx = Mathf.Lerp(1.28f, 0.90f, p);
+                    sy = Mathf.Lerp(0.84f, 1.15f, p);
+                    rotZ = Mathf.Lerp(rig.IsSmart ? 9f : -9f, rig.IsSmart ? -5f : 5f, p);
+                }
+                else
+                {
+                    float p = (u - 0.74f) / 0.26f;
+                    sx = Mathf.Lerp(0.90f, 1.0f, p);
+                    sy = Mathf.Lerp(1.15f, 1.0f, p);
+                    rotZ = Mathf.Lerp(rig.IsSmart ? -5f : 5f, 0f, p);
+                }
+                rig.StickerRt.localScale = new Vector3(sx, sy, 1f);
+                rig.StickerRt.localRotation = Quaternion.Euler(0f, 0f, rotZ);
+
+                // Expanding shockwave ring
+                if (rig.RingRt != null && rig.RingImg != null)
+                {
+                    float rScale = Mathf.Lerp(0.25f, 1.72f, riseEase);
+                    rig.RingRt.localScale = Vector3.one * rScale;
+                    rig.RingImg.color = new Color(goldColor.r, goldColor.g, goldColor.b, (1f - u) * 0.90f);
+                }
+
+                // Glowing halo bloom
+                if (rig.GlowRt != null && rig.GlowImg != null)
+                {
+                    float gScale = Mathf.Lerp(0.3f, 1.12f, riseEase);
+                    rig.GlowRt.localScale = Vector3.one * gScale;
+                    rig.GlowImg.color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.58f * Mathf.Clamp01(u * 2f));
+                }
+
+                // 8 Sparkles bursting outward
+                for (int i = 0; i < spCount; i++)
+                {
+                    float d = Mathf.Lerp(10f, spDist[i], riseEase);
+                    rig.SparkleRts[i].anchoredPosition = new Vector2(Mathf.Cos(spAngles[i]) * d, Mathf.Sin(spAngles[i]) * d);
+                    float spScale = u < 0.35f ? Mathf.Lerp(0.2f, 1.15f, u / 0.35f) : Mathf.Lerp(1.15f, 0.45f, (u - 0.35f) / 0.65f);
+                    rig.SparkleRts[i].localScale = Vector3.one * spScale;
+                    rig.SparkleRts[i].localRotation = Quaternion.Euler(0f, 0f, u * 160f * (i % 2 == 0 ? 1f : -1f));
+                    Color c = (i % 2 == 0) ? goldColor : accentColor;
+                    rig.SparkleImgs[i].color = new Color(c.r, c.g, c.b, 1f - Mathf.Clamp01((u - 0.35f) / 0.65f));
+                }
+
                 yield return null;
             }
-            rt.localScale = Vector3.one;
 
+            if (rig.RingImg != null) rig.RingImg.color = Color.clear;
+            for (int i = 0; i < spCount; i++) rig.SparkleImgs[i].color = Color.clear;
+
+            // PHASE 2: Expressive Alive Dance (Bouncy Hop + Rubber Breathing + Playful Sway for 2.1s)
+            float holdDur = 2.1f;
             float hold = 0f;
-            while (hold < 2.2f)
+            while (hold < holdDur)
             {
                 hold += Time.deltaTime;
-                float tilt = Mathf.Sin(hold * 6f) * 6f;
-                rt.localRotation = Quaternion.Euler(0f, 0f, tilt);
+                float hop = Mathf.Abs(Mathf.Sin(hold * 5.2f));
+                float tilt = Mathf.Sin(hold * 5.2f) * 8.5f;
+                float breath = Mathf.Sin(hold * 10.4f) * 0.045f;
+
+                rig.RootRt.anchoredPosition = rig.BasePos + new Vector2(0f, hop * 12f);
+                rig.StickerRt.localScale = new Vector3(1f - breath, 1f + breath, 1f);
+                rig.StickerRt.localRotation = Quaternion.Euler(0f, 0f, tilt);
+
+                if (rig.GlowRt != null && rig.GlowImg != null)
+                {
+                    float pulse = 1.0f + Mathf.Sin(hold * 7f) * 0.09f;
+                    rig.GlowRt.localScale = Vector3.one * pulse;
+                    rig.GlowImg.color = new Color(accentColor.r, accentColor.g, accentColor.b, 0.42f + hop * 0.22f);
+                }
+
                 yield return null;
             }
-            rt.localRotation = Quaternion.identity;
 
+            // PHASE 3: Anticipation Swell + Snappy Pop-Out Exit (0.28s)
+            float exitDur = 0.28f;
             float fade = 0f;
-            while (fade < 0.30f)
+            Vector2 exitStartPos = rig.RootRt.anchoredPosition;
+            while (fade < exitDur)
             {
                 fade += Time.deltaTime;
-                float a = 1f - Mathf.Clamp01(fade / 0.30f);
-                img.color = new Color(1f, 1f, 1f, a);
-                rt.localScale = Vector3.one * Mathf.Lerp(1f, 0.7f, 1f - a);
+                float u = Mathf.Clamp01(fade / exitDur);
+
+                float scale = u < 0.28f
+                    ? Mathf.Lerp(1.0f, 1.14f, u / 0.28f)
+                    : Mathf.Lerp(1.14f, 0.15f, Mathf.Pow((u - 0.28f) / 0.72f, 2f));
+                float alpha = u < 0.28f ? 1f : 1f - ((u - 0.28f) / 0.72f);
+
+                rig.RootRt.anchoredPosition = exitStartPos + new Vector2(0f, u * 24f);
+                rig.StickerRt.localScale = Vector3.one * scale;
+                rig.StickerRt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(0f, rig.IsSmart ? 16f : -16f, u));
+                rig.StickerImg.color = new Color(1f, 1f, 1f, alpha);
+
+                if (rig.GlowImg != null)
+                {
+                    rig.GlowImg.color = new Color(accentColor.r, accentColor.g, accentColor.b, alpha * 0.45f);
+                }
+
                 yield return null;
             }
 
-            bubbleGo.SetActive(false);
+            rig.StickerRt.localRotation = Quaternion.identity;
+            rig.StickerRt.localScale = Vector3.one;
+            rig.RootRt.anchoredPosition = rig.BasePos;
+            rig.RootGo.SetActive(false);
+        }
+
+        private static Sprite GetSoftGlowSprite()
+        {
+            if (_softGlowSprite != null) return _softGlowSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float a = Mathf.Clamp01(1f - dist);
+                    a = a * a * a;
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _softGlowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            return _softGlowSprite;
+        }
+
+        private static Sprite GetRingSprite()
+        {
+            if (_ringSprite != null) return _ringSprite;
+            const int size = 96;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float ring = 1f - Mathf.Clamp01(Mathf.Abs(dist - 0.84f) / 0.14f);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, ring * ring));
+                }
+            }
+            tex.Apply();
+            _ringSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            return _ringSprite;
+        }
+
+        private static Sprite GetSparkleSprite()
+        {
+            if (_sparkleSprite != null) return _sparkleSprite;
+            const int size = 32;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            float half = (size - 1) * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float ax = Mathf.Abs((x - half) / half);
+                    float ay = Mathf.Abs((y - half) / half);
+                    // Crisp 4-point star sparkle shape
+                    float star = Mathf.Clamp01(1f - (Mathf.Pow(ax, 0.55f) + Mathf.Pow(ay, 0.55f)));
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, star));
+                }
+            }
+            tex.Apply();
+            _sparkleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+            return _sparkleSprite;
         }
 
         private void ShowTrayToast(string msg, Color color)

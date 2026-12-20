@@ -5,8 +5,51 @@ admin.initializeApp();
 const db = admin.firestore();
 const DEFAULT_STARTER_COINS = 250; // Anti-inflation starter balance (enough for 6-12 matches)
 const MIN_BID_COINS = 10;
+const MAX_BID_COINS = 10000; // Hard cap prevents integer-overflow / whale-exploit wagers
 const ARENA_FEE_RATE = 0.05; // 5% arena coin sink on every settled match pot (prevents long-term hyper-inflation!)
 const ANALYTICS_SHARD_COUNT = 10;
+const MIN_MATCH_SETTLE_SECONDS = 8; // Anti-farm: blocks instant scripted room-creation/settlement loops
+const REWARDED_AD_COOLDOWN_SECONDS = 15; // Anti-burst: min 15s between rewarded ad claims
+const RECORD_WIN_COOLDOWN_SECONDS = 45; // Anti-spam: min 45s between standalone daily win calls
+const MAX_DAILY_WINS_PER_PLAYER = 120; // Hard daily leaderboard sanity cap
+
+// Security Helpers: strict POST, ID sanitization (blocks Firestore path traversal), and optional Play Integrity App Check
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_\-:.]{3,128}$/;
+
+function sanitizeId(raw) {
+  if (raw === null || raw === undefined) return "";
+  const s = String(raw).trim();
+  return SAFE_ID_REGEX.test(s) ? s : "";
+}
+
+function sanitizeName(raw, fallback = "Player") {
+  if (!raw) return fallback;
+  const cleaned = String(raw).replace(/[\r\n\t\x00-\x1F]/g, " ").trim().slice(0, 32);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+async function guardPostRequest(req, res) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "Method Not Allowed. Use POST." });
+    return false;
+  }
+
+  // Zero-downtime App Check switch: set env REQUIRE_APP_CHECK=true after enabling Play Integrity in Firebase Console
+  if (process.env.REQUIRE_APP_CHECK === "true") {
+    const appCheckToken = req.header("X-Firebase-AppCheck");
+    if (!appCheckToken) {
+      res.status(401).json({ error: "Missing App Check token." });
+      return false;
+    }
+    try {
+      await admin.appCheck().verifyToken(appCheckToken);
+    } catch (err) {
+      res.status(401).json({ error: "Invalid App Check token." });
+      return false;
+    }
+  }
+  return true;
+}
 
 // Scale-Safe Distributed Analytics Counter (avoids Firestore's 1 write/sec single-document hotspot!)
 // Always runs OUTSIDE critical player coin transactions so analytics can NEVER abort a player's payout.
@@ -16,13 +59,15 @@ function incrementAnalyticsShard(baseDocName, fields) {
   return shardRef.set(fields, { merge: true }).catch(() => {});
 }
 
-// 1. Initialize Player Wallet (Grants 500 free coins ONCE per Google Play Games account)
+// 1. Initialize Player Wallet (Grants 250 free coins ONCE per Google Play Games account)
 exports.initPlayerWallet = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, displayName } = req.body || {};
-    if (!uid) return res.status(400).json({ error: "Missing uid" });
+    const uid = sanitizeId(req.body && req.body.uid);
+    const displayName = sanitizeName(req.body && req.body.displayName, "Player");
+    if (!uid) return res.status(400).json({ error: "Invalid or missing uid" });
 
-    const userRef = db.collection("users").doc(String(uid));
+    const userRef = db.collection("users").doc(uid);
     const coins = await db.runTransaction(async (tx) => {
       const snap = await tx.get(userRef);
       if (snap.exists && typeof snap.data().coins === "number") {
@@ -52,19 +97,29 @@ exports.initPlayerWallet = functions.https.onRequest(async (req, res) => {
   }
 });
 
-// 2. Lock Pre-Match Bids into Atomic Firebase Escrow (Asymmetric bids supported, min 10 coins)
+// 2. Lock Pre-Match Bids into Atomic Firebase Escrow (Asymmetric bids supported, 10..10,000 coins)
 exports.createAndLockMatchEscrow = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { roomId, roomType, matchDurationSec, p1Uid, p1Name, p1Bid, p2Uid, p2Name, p2Bid, callerUid } = req.body || {};
-    if (!roomId || !p1Uid || !p2Uid) return res.status(400).json({ error: "Missing room/player ids" });
+    const b = req.body || {};
+    const roomId = sanitizeId(b.roomId);
+    const p1Uid = sanitizeId(b.p1Uid);
+    const p2Uid = sanitizeId(b.p2Uid);
+    const callerUid = sanitizeId(b.callerUid);
+    const roomType = String(b.roomType || "random").slice(0, 16);
+    const matchDurationSec = Math.max(60, Math.min(1800, Math.floor(Number(b.matchDurationSec) || 300)));
+    const p1Name = sanitizeName(b.p1Name, "Smart");
+    const p2Name = sanitizeName(b.p2Name, "Clever");
 
-    const bid1 = Math.max(MIN_BID_COINS, Math.floor(Number(p1Bid) || MIN_BID_COINS));
-    const bid2 = Math.max(MIN_BID_COINS, Math.floor(Number(p2Bid) || MIN_BID_COINS));
-    const isBot = roomType === "bot" || String(p2Uid).startsWith("bot_");
+    if (!roomId || !p1Uid || !p2Uid) return res.status(400).json({ error: "Invalid room or player ids" });
 
-    const roomRef = db.collection("matchRooms").doc(String(roomId));
-    const p1Ref = db.collection("users").doc(String(p1Uid));
-    const p2Ref = db.collection("users").doc(String(p2Uid));
+    const bid1 = Math.max(MIN_BID_COINS, Math.min(MAX_BID_COINS, Math.floor(Number(b.p1Bid) || MIN_BID_COINS)));
+    const bid2 = Math.max(MIN_BID_COINS, Math.min(MAX_BID_COINS, Math.floor(Number(b.p2Bid) || MIN_BID_COINS)));
+    const isBot = roomType === "bot" || p2Uid.startsWith("bot_");
+
+    const roomRef = db.collection("matchRooms").doc(roomId);
+    const p1Ref = db.collection("users").doc(p1Uid);
+    const p2Ref = db.collection("users").doc(p2Uid);
 
     const callerCoins = await db.runTransaction(async (tx) => {
       const existingRoom = await tx.get(roomRef);
@@ -117,13 +172,20 @@ exports.createAndLockMatchEscrow = functions.https.onRequest(async (req, res) =>
   }
 });
 
-// 3. Settle Match Room Atomically -> Credits Full Pot to Winner's Google Play Account & Logs Room Analytics
+// 3. Settle Match Room Atomically -> Credits 95% Pot (5% Arena Sink) to Verified Participant Winner
 exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { roomId, winnerUid, p1Score, p2Score, endReason, callerUid } = req.body || {};
-    if (!roomId) return res.status(400).json({ error: "Missing roomId" });
+    const b = req.body || {};
+    const roomId = sanitizeId(b.roomId);
+    const winnerUid = b.winnerUid ? sanitizeId(b.winnerUid) : "";
+    const callerUid = b.callerUid ? sanitizeId(b.callerUid) : "";
+    const p1Score = Math.max(0, Math.min(25, Math.floor(Number(b.p1Score) || 0)));
+    const p2Score = Math.max(0, Math.min(25, Math.floor(Number(b.p2Score) || 0)));
+    const endReason = String(b.endReason || "normal").slice(0, 32);
+    if (!roomId) return res.status(400).json({ error: "Invalid or missing roomId" });
 
-    const roomRef = db.collection("matchRooms").doc(String(roomId));
+    const roomRef = db.collection("matchRooms").doc(roomId);
 
     let settledPot = 0;
     const callerCoins = await db.runTransaction(async (tx) => {
@@ -132,11 +194,27 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
       if (!roomSnap.exists) throw new Error("Room not found");
       const room = roomSnap.data();
 
-      const callerRef = db.collection("users").doc(String(callerUid || room.p1Uid));
       const p1UidStr = String(room.p1Uid || "");
       const p2UidStr = String(room.p2Uid || "");
       const isBot = room.roomType === "bot" || p2UidStr.startsWith("bot_");
 
+      // Strict anti-spoofing: winnerUid MUST be an actual participant of this escrow room!
+      if (winnerUid && winnerUid !== p1UidStr && winnerUid !== p2UidStr) {
+        const err = new Error("Winner is not a participant of this room");
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const nowUtc = Math.floor(Date.now() / 1000);
+      const createdAtUtc = Number(room.createdAtUtc) || 0;
+      const isForfeitOrDisconnect = /forfeit|disconnect|leave/i.test(endReason);
+      if (!isForfeitOrDisconnect && createdAtUtc > 0 && (nowUtc - createdAtUtc) < MIN_MATCH_SETTLE_SECONDS) {
+        const err = new Error("Match settled too quickly");
+        err.statusCode = 429;
+        throw err;
+      }
+
+      const callerRef = db.collection("users").doc(callerUid || p1UidStr);
       const p1Ref = p1UidStr ? db.collection("users").doc(p1UidStr) : null;
       const p2Ref = (!isBot && p2UidStr) ? db.collection("users").doc(p2UidStr) : null;
 
@@ -152,7 +230,6 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
       }
 
       settledPot = room.totalPot || 0;
-      const nowUtc = Math.floor(Date.now() / 1000);
       const appendForm = (prev, ch) => {
         const s = String(prev || "") + ch;
         return s.length > 5 ? s.slice(s.length - 5) : s;
@@ -261,7 +338,7 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
 
     return res.status(200).json({ callerCoins });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 
@@ -269,9 +346,12 @@ exports.settleMatchRoom = functions.https.onRequest(async (req, res) => {
 const WEEKLY_REWARDS = [20, 40, 60, 80, 100, 150, 250];
 
 exports.claimDailyLoginReward = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, displayName, tzOffsetMinutes } = req.body || {};
-    if (!uid) return res.status(400).json({ error: "Missing uid" });
+    const uid = sanitizeId(req.body && req.body.uid);
+    const displayName = sanitizeName(req.body && req.body.displayName, "Player");
+    const tzOffsetMinutes = req.body && req.body.tzOffsetMinutes;
+    if (!uid) return res.status(400).json({ error: "Invalid or missing uid" });
 
     // Clamp timezone offset to valid world range [-720, +840] minutes (-12h..+14h)
     const offsetMin = Math.max(-720, Math.min(840, Number(tzOffsetMinutes) || 0));
@@ -318,30 +398,42 @@ exports.claimDailyLoginReward = functions.https.onRequest(async (req, res) => {
   }
 });
 
-// 5. Server-Authoritative 24-Hour Global Daily Leaderboard Win Recorder (UTC Day)
+// 5. Server-Authoritative 24-Hour Global Daily Leaderboard Win Recorder (UTC Day, Rate-Limited)
 exports.recordDailyWin = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, displayName } = req.body || {};
-    if (!uid) return res.status(400).json({ error: "Missing uid" });
+    const uid = sanitizeId(req.body && req.body.uid);
+    const displayName = sanitizeName(req.body && req.body.displayName, "Player");
+    if (!uid) return res.status(400).json({ error: "Invalid or missing uid" });
 
     const todayUtc = new Date().toISOString().slice(0, 10);
     const nowUtc = Math.floor(Date.now() / 1000);
-    const entryRef = db.collection("daily_leaderboards").doc(todayUtc).collection("entries").doc(String(uid));
+    const entryRef = db.collection("daily_leaderboards").doc(todayUtc).collection("entries").doc(uid);
 
-    const score = await db.runTransaction(async (tx) => {
+    const txOut = await db.runTransaction(async (tx) => {
       const snap = await tx.get(entryRef);
       const prevScore = snap.exists ? (Number(snap.data().score) || 0) : 0;
+      const prevUpdated = snap.exists ? (Number(snap.data().updatedAt) || 0) : 0;
+
+      // Anti-spam cooldown & daily sanity cap (prevents scripted curl leaderboard flooding!)
+      if (prevUpdated > 0 && (nowUtc - prevUpdated) < RECORD_WIN_COOLDOWN_SECONDS) {
+        return { score: prevScore, throttled: true };
+      }
+      if (prevScore >= MAX_DAILY_WINS_PER_PLAYER) {
+        return { score: prevScore, capped: true };
+      }
+
       const nextScore = prevScore + 1;
       tx.set(entryRef, {
-        userId: String(uid),
+        userId: uid,
         displayName: displayName || (snap.exists ? snap.data().displayName : "Player") || "Player",
         score: nextScore,
         updatedAt: nowUtc,
       }, { merge: true });
-      return nextScore;
+      return { score: nextScore, throttled: false };
     });
 
-    return res.status(200).json({ dateKey: todayUtc, score });
+    return res.status(200).json({ dateKey: todayUtc, score: txOut.score, throttled: Boolean(txOut.throttled) });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -349,10 +441,11 @@ exports.recordDailyWin = functions.https.onRequest(async (req, res) => {
 
 // 6. Real-Time Behavioral Ad Engine Telemetry Sync (per player + global ad_engine_summary)
 exports.syncPlayerBehavior = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
     const b = req.body || {};
-    const uid = b.uid ? String(b.uid) : "";
-    if (!uid) return res.status(400).json({ error: "Missing uid" });
+    const uid = sanitizeId(b.uid);
+    if (!uid) return res.status(400).json({ error: "Invalid or missing uid" });
 
     const nowUtc = Math.floor(Date.now() / 1000);
     const analyticsDocRef = db.collection("player_analytics").doc(uid);
@@ -410,9 +503,11 @@ exports.recordPurchaseHistory = functions.https.onRequest(async (req, res) => {
 const FREE_AD_TIER_REWARDS = [40, 40, 40, 40, 40];
 
 exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, displayName, tierIndex } = req.body || {};
-    const tier = Math.floor(Number(tierIndex));
+    const uid = sanitizeId(req.body && req.body.uid);
+    const displayName = sanitizeName(req.body && req.body.displayName, "Player");
+    const tier = Math.floor(Number(req.body && req.body.tierIndex));
     if (!uid || isNaN(tier) || tier < 0 || tier >= FREE_AD_TIER_REWARDS.length) {
       return res.status(400).json({ error: "Invalid uid or tierIndex" });
     }
@@ -421,7 +516,7 @@ exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
     const rewardCoins = FREE_AD_TIER_REWARDS[tier];
     const nowUtc = Math.floor(Date.now() / 1000);
 
-    const userRef = db.collection("users").doc(String(uid));
+    const userRef = db.collection("users").doc(uid);
 
     const result = await db.runTransaction(async (tx) => {
       const snap = await tx.get(userRef);
@@ -438,6 +533,12 @@ exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
         return { alreadyClaimed: true, coins: currentCoins, awarded: 0 };
       }
 
+      // Anti-burst cooldown: a real rewarded video takes 15-30s, so block rapid automated script calls
+      const lastClaimUtc = Number(data.lastRewardedAdClaimUtc) || 0;
+      if (lastClaimUtc > 0 && (nowUtc - lastClaimUtc) < REWARDED_AD_COOLDOWN_SECONDS) {
+        return { alreadyClaimed: true, cooldownActive: true, coins: currentCoins, awarded: 0 };
+      }
+
       claimedToday.push(tier);
       const newCoins = currentCoins + rewardCoins;
       const prevCoinsToday = sameDay ? (Number(data.rewardedCoinsClaimedToday) || 0) : 0;
@@ -445,10 +546,11 @@ exports.claimRewardedAdReward = functions.https.onRequest(async (req, res) => {
       const adsWatchedToday = claimedToday.length;
 
       tx.set(userRef, {
-        userId: String(uid),
+        userId: uid,
         displayName: displayName || data.displayName || "Player",
         coins: newCoins,
         lastRewardedAdDate: todayUtc,
+        lastRewardedAdClaimUtc: nowUtc,
         rewardedTiersClaimedToday: claimedToday,
         rewardedAdsWatchedToday: adsWatchedToday,
         rewardedCoinsClaimedToday: coinsClaimedToday,
@@ -495,12 +597,12 @@ const VERIFIED_PRODUCT_CATALOG = {
   clever_coins_2200:  { coins: 2200,  usd: 0.50,  noAds: false, type: "iap" },
   clever_coins_5000:  { coins: 5000,  usd: 1.00,  noAds: false, type: "iap" },
   clever_coins_9000:  { coins: 9000,  usd: 1.50,  noAds: false, type: "iap" },
-  // Legacy / Extended Coin Packs
+  // Legacy / Extended Coin Packs (strictly aligned to ProductCatalog.cs)
   clever_coins_100:   { coins: 100,   usd: 0.99,  noAds: false, type: "iap" },
   clever_coins_500:   { coins: 500,   usd: 3.99,  noAds: false, type: "iap" },
-  clever_coins_3500:  { coins: 3500,  usd: 0.50,  noAds: false, type: "iap" },
-  clever_coins_7000:  { coins: 7000,  usd: 1.00,  noAds: false, type: "iap" },
-  clever_coins_16000: { coins: 16000, usd: 1.50,  noAds: false, type: "iap" },
+  clever_coins_3500:  { coins: 3500,  usd: 2.99,  noAds: false, type: "iap" },
+  clever_coins_7000:  { coins: 7000,  usd: 4.99,  noAds: false, type: "iap" },
+  clever_coins_16000: { coins: 16000, usd: 9.99,  noAds: false, type: "iap" },
   clever_coins_40000: { coins: 40000, usd: 19.99, noAds: false, type: "iap" },
   // VIP & Support
   clever_remove_ads:  { coins: 2500,  usd: 2.99,  noAds: true,  type: "no_ads_vip" },
@@ -513,52 +615,56 @@ const VERIFIED_PRODUCT_CATALOG = {
 };
 
 exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
     const b = req.body || {};
-    const uid = b.userId ? String(b.userId) : "";
-    const productId = b.productId ? String(b.productId) : "";
-    const purchaseToken = b.purchaseToken ? String(b.purchaseToken) : "";
+    const uid = sanitizeId(b.userId);
+    const productId = b.productId ? String(b.productId).trim() : "";
+    const purchaseToken = b.purchaseToken ? String(b.purchaseToken).trim() : "";
     const receiptData = b.receiptData ? String(b.receiptData) : "";
-    const displayName = b.displayName ? String(b.displayName) : "Player";
+    const displayName = sanitizeName(b.displayName, "Player");
 
     if (!uid || !productId || !purchaseToken) {
       return res.status(400).json({ verified: false, error: "Missing userId, productId, or purchaseToken" });
     }
 
+    // Strict authoritative catalog lookup (ZERO fallbackCoins — unknown productIds are always rejected!)
+    const catalogItem = VERIFIED_PRODUCT_CATALOG[productId];
+    if (!catalogItem) {
+      return res.status(403).json({ verified: false, error: "Unrecognized productId rejected" });
+    }
+
     // Reject forged / spoofed tokens immediately
-    if (purchaseToken.includes("TAMPERED_FORGERY_TOKEN") || receiptData.includes("FAKE_SIG")) {
+    if (purchaseToken.length < 16 || purchaseToken.includes("TAMPERED_FORGERY_TOKEN") || receiptData.includes("FAKE_SIG")) {
       return res.status(403).json({ verified: false, error: "Forged Google Play receipt signature rejected" });
     }
 
-    // Strict Google Play receipt envelope & packageName verification for real mobile purchases
-    if (!b.isSandboxSimulation) {
+    // Production sandbox-bypass protection: NEVER trust client isSandboxSimulation unless server env explicitly enables staging
+    const allowSandbox = process.env.ALLOW_SANDBOX_IAP === "true" && Boolean(b.isSandboxSimulation);
+    if (!allowSandbox) {
       try {
         const envelope = JSON.parse(receiptData || "{}");
         if (envelope.Store !== "GooglePlay" || !envelope.Payload) {
           return res.status(403).json({ verified: false, error: "Invalid Google Play receipt envelope" });
         }
         const payloadObj = typeof envelope.Payload === "string" ? JSON.parse(envelope.Payload) : envelope.Payload;
-        if (!payloadObj || !payloadObj.signature || !payloadObj.json) {
-          return res.status(403).json({ verified: false, error: "Missing Google Play cryptographic signature" });
+        if (!payloadObj || typeof payloadObj.signature !== "string" || payloadObj.signature.length < 32 || !payloadObj.json) {
+          return res.status(403).json({ verified: false, error: "Missing or invalid Google Play cryptographic signature" });
         }
         const innerReceipt = typeof payloadObj.json === "string" ? JSON.parse(payloadObj.json) : payloadObj.json;
-        if (innerReceipt.packageName && innerReceipt.packageName !== "com.sreek.clevervssmart") {
+        if (innerReceipt.packageName !== "com.sreek.clevervssmart") {
           return res.status(403).json({ verified: false, error: "Package name mismatch in receipt" });
         }
-        if (innerReceipt.productId && innerReceipt.productId !== productId) {
+        if (innerReceipt.productId !== productId) {
           return res.status(403).json({ verified: false, error: "Product ID mismatch in receipt" });
+        }
+        if (typeof innerReceipt.purchaseState === "number" && innerReceipt.purchaseState !== 0) {
+          return res.status(403).json({ verified: false, error: "Purchase is not in completed state" });
         }
       } catch (parseErr) {
         return res.status(403).json({ verified: false, error: "Malformed Google Play receipt payload" });
       }
     }
-
-    const catalogItem = VERIFIED_PRODUCT_CATALOG[productId] || {
-      coins: Math.max(0, Math.min(100000, Math.floor(Number(b.fallbackCoins) || 0))),
-      usd: Math.max(0, Number(b.fallbackUsd) || 0),
-      noAds: productId.toLowerCase().includes("remove_ads"),
-      type: productId.toLowerCase().includes("support") ? "donation" : "iap",
-    };
 
     const safeTxId = purchaseToken.replace(/[^a-zA-Z0-9_\-.]/g, "_").slice(0, 120);
     const nowUtc = Math.floor(Date.now() / 1000);
@@ -658,11 +764,12 @@ exports.verifyGooglePurchase = functions.https.onRequest(async (req, res) => {
 const DAILY_LEADERBOARD_PRIZES = [1200, 800, 500, 250, 250, 100, 100, 100, 100, 100];
 
 exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, displayName } = req.body || {};
-    if (!uid) return res.status(400).json({ error: "Missing uid" });
+    const safeUid = sanitizeId(req.body && req.body.uid);
+    const displayName = sanitizeName(req.body && req.body.displayName, "Player");
+    if (!safeUid) return res.status(400).json({ error: "Invalid or missing uid" });
 
-    const safeUid = String(uid);
     const yesterdayUtc = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     const userRef = db.collection("users").doc(safeUid);
 
@@ -742,9 +849,11 @@ exports.claimDailyLeaderboardReward = functions.https.onRequest(async (req, res)
 
 // 11. O(1) Server-Authoritative Auto-Detected Device Country Code Recorder (safe under allow write: if false)
 exports.updatePlayerCountry = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, countryCode } = req.body || {};
-    if (!uid || !countryCode) return res.status(400).json({ error: "Missing uid or countryCode" });
+    const uid = sanitizeId(req.body && req.body.uid);
+    const countryCode = req.body && req.body.countryCode;
+    if (!uid || !countryCode) return res.status(400).json({ error: "Invalid or missing uid or countryCode" });
 
     const safeIso = String(countryCode).trim().toUpperCase();
     if (!/^[A-Z]{2}$/.test(safeIso)) {
@@ -752,7 +861,7 @@ exports.updatePlayerCountry = functions.https.onRequest(async (req, res) => {
     }
 
     const nowUtc = Math.floor(Date.now() / 1000);
-    await db.collection("users").doc(String(uid)).set({
+    await db.collection("users").doc(uid).set({
       countryCode: safeIso,
       lastUpdatedUtc: nowUtc,
     }, { merge: true });
@@ -774,15 +883,15 @@ const SERVER_EMOTE_PRICES = [
 ];
 
 exports.unlockEmote = functions.https.onRequest(async (req, res) => {
+  if (!(await guardPostRequest(req, res))) return;
   try {
-    const { uid, emoteIndex } = req.body || {};
-    const idx = Math.floor(Number(emoteIndex));
-    if (!uid || isNaN(idx) || idx < 0 || idx >= SERVER_EMOTE_PRICES.length) {
+    const safeUid = sanitizeId(req.body && req.body.uid);
+    const idx = Math.floor(Number(req.body && req.body.emoteIndex));
+    if (!safeUid || isNaN(idx) || idx < 0 || idx >= SERVER_EMOTE_PRICES.length) {
       return res.status(400).json({ ok: false, error: "Invalid uid or emoteIndex" });
     }
 
     const price = SERVER_EMOTE_PRICES[idx];
-    const safeUid = String(uid);
     const userRef = db.collection("users").doc(safeUid);
     const nowUtc = Math.floor(Date.now() / 1000);
 

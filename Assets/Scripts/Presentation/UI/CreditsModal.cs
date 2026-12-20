@@ -21,6 +21,9 @@ namespace CleverVsSmart.Presentation.UI
     public class CreditsModal : MonoBehaviour
     {
         public static CreditsModal Instance { get; private set; }
+        public static bool IsOpen => Instance != null &&
+            ((Instance._modalRoot != null && Instance._modalRoot.activeInHierarchy) ||
+             (Instance._sceneCreditsRoot != null && Instance._sceneCreditsRoot.activeInHierarchy));
 
         private Canvas _canvas;
         private GameObject _modalRoot;

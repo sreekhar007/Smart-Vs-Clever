@@ -248,26 +248,23 @@ namespace CleverVsSmart.Networking
 
             try
             {
-                OnStatusChanged?.Invoke("Connecting to Unity Gaming Services...");
+                OnStatusChanged?.Invoke("Connecting...");
                 await UnityServices.InitializeAsync();
 
                 if (!AuthenticationService.Instance.IsSignedIn)
                 {
-                    OnStatusChanged?.Invoke("Signing in anonymously...");
                     await AuthenticationService.Instance.SignInAnonymouslyAsync();
                     Debug.Log($"[ConnectionManager] Signed in! Player ID: {AuthenticationService.Instance.PlayerId}");
                 }
 
                 IsServicesInitialized = true;
                 OnServicesReady?.Invoke();
-                OnStatusChanged?.Invoke($"Signed in as {AuthenticationService.Instance.PlayerId.Substring(0, Mathf.Min(8, AuthenticationService.Instance.PlayerId.Length))}...");
                 return true;
             }
             catch (Exception ex)
             {
-                string msg = $"UGS Initialization Failed: {ex.Message}";
-                Debug.LogWarning($"[ConnectionManager] {msg}. (Link project in Project Settings > Services to test live Relay).");
-                OnError?.Invoke(msg);
+                Debug.LogWarning($"[ConnectionManager] UGS Initialization Failed: {ex.Message}");
+                OnError?.Invoke("Connection failed. Please check your internet and try again.");
                 return false;
             }
         }
@@ -337,14 +334,14 @@ namespace CleverVsSmart.Networking
                 bool signedIn = await InitializeServicesAsync();
                 if (!signedIn)
                 {
-                    OnError?.Invoke("Cannot create room: Not signed into Gaming Services.");
+                    OnError?.Invoke("Unable to create room. Please check your internet connection.");
                     return null;
                 }
             }
 
             try
             {
-                OnStatusChanged?.Invoke("Allocating Relay server...");
+                OnStatusChanged?.Invoke("Creating room...");
                 Allocation allocation = await RelayService.Instance.CreateAllocationAsync(1);
 
                 JoinCode = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
@@ -368,14 +365,16 @@ namespace CleverVsSmart.Networking
                 int bindResult = Driver.Bind(NetworkEndpoint.AnyIpv4);
                 if (bindResult != 0)
                 {
-                    OnError?.Invoke($"Driver bind failed: {bindResult}");
+                    Debug.LogError($"[ConnectionManager] Driver bind failed: {bindResult}");
+                    OnError?.Invoke("Could not create room. Please try again.");
                     return null;
                 }
 
                 int listenResult = Driver.Listen();
                 if (listenResult != 0)
                 {
-                    OnError?.Invoke($"Driver listen failed: {listenResult}");
+                    Debug.LogError($"[ConnectionManager] Driver listen failed: {listenResult}");
+                    OnError?.Invoke("Could not create room. Please try again.");
                     return null;
                 }
 
@@ -383,14 +382,12 @@ namespace CleverVsSmart.Networking
                 IsListening = true;
                 IsConnected = false;
                 Debug.Log($"<color=#00FF88><b>[ConnectionManager] Host bound and listening on Relay server {serverData.Endpoint} (RelayStatus: {Driver.GetRelayConnectionStatus()})</b></color>");
-                OnStatusChanged?.Invoke($"Room Created! Code: {JoinCode}");
                 return JoinCode;
             }
             catch (Exception ex)
             {
-                string msg = $"Relay Host Failed: {ex.Message}";
-                Debug.LogError($"[ConnectionManager] {msg}");
-                OnError?.Invoke(msg);
+                Debug.LogError($"[ConnectionManager] Relay Host Failed: {ex.Message}");
+                OnError?.Invoke("Could not create room. Please try again.");
                 return null;
             }
         }
@@ -408,14 +405,14 @@ namespace CleverVsSmart.Networking
                 bool signedIn = await InitializeServicesAsync();
                 if (!signedIn)
                 {
-                    OnError?.Invoke("Cannot join room: Not signed into Gaming Services.");
+                    OnError?.Invoke("Unable to join room. Please check your internet connection.");
                     return false;
                 }
             }
 
             try
             {
-                OnStatusChanged?.Invoke($"Connecting to Relay [{relayJoinCode}]...");
+                OnStatusChanged?.Invoke("Connecting to room...");
                 JoinAllocation joinAllocation = await RelayService.Instance.JoinAllocationAsync(relayJoinCode);
                 JoinCode = relayJoinCode; // Enforce JoinCode persistence on Client!
 
@@ -451,9 +448,8 @@ namespace CleverVsSmart.Networking
             }
             catch (Exception ex)
             {
-                string msg = $"Relay Join Failed: {ex.Message}";
-                Debug.LogWarning($"[ConnectionManager] {msg}");
-                OnError?.Invoke(msg);
+                Debug.LogWarning($"[ConnectionManager] Relay Join Failed: {ex.Message}");
+                OnError?.Invoke("Could not join room. Please check the code and try again.");
                 return false;
             }
         }

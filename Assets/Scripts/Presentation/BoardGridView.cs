@@ -1255,7 +1255,10 @@ namespace CleverVsSmart.Presentation
                 _frozenTileView = _tileViews[x, y];
                 if (_frozenTileView != null)
                 {
-                    if (SelectedTile == _frozenTileView)
+                    // Only clear selection if this tile is actually frozen for the active local player
+                    // (NEVER wipe selection while the same player still has +1/+2 bonus moves!)
+                    bool frozenForLocal = GameManager.Instance == null || GameManager.Instance.IsTileFrozenForLocalPlayer(x, y);
+                    if (SelectedTile == _frozenTileView && frozenForLocal)
                     {
                         SelectedTile.SetSelected(false);
                         SelectedTile = null;

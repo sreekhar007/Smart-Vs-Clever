@@ -286,31 +286,41 @@ namespace CleverVsSmart.Containers.SecureServices.Shop
 
             if (LevelPlayMediationService.Instance != null)
             {
-                LevelPlayMediationService.Instance.ShowRewardedAd($"free_coins_daily_{tierIndex + 1}", (completed) =>
+                LevelPlayMediationService.Instance.ShowRewardedAdWithOutcome($"free_coins_daily_{tierIndex + 1}", (outcome, detail) =>
                 {
                     _isAdInFlight = false;
-                    if (completed && FreeAdsManager.Instance != null)
+                    if (outcome == RewardedAdOutcome.Completed && FreeAdsManager.Instance != null)
                     {
                         FreeAdsManager.Instance.WatchAd(tierIndex);
-                        // Auto-claim immediately upon watching 1 ad so the player gets +100 coins in 1 tap!
+                        // Auto-claim immediately upon watching 1 ad so the player gets +40 coins in 1 tap!
                         OnClaimClicked(tierIndex);
+                    }
+                    else if (outcome == RewardedAdOutcome.SkippedEarly)
+                    {
+                        ShowToast("Ad closed early — watch full ad to earn +40 Coins!");
+                        RefreshTierCards();
                     }
                     else
                     {
-                        ShowToast("Ad closed early — watch full ad to earn +40 Coins!");
+                        ShowToast("No ad ready right now — please try again in a few seconds!");
                         RefreshTierCards();
                     }
                 });
                 return;
             }
 
-            // Editor / fallback when mediation SDK isn't present
+            // Strictly Editor-only fallback when mediation SDK isn't present — NEVER grant coins without a real ad on mobile!
             _isAdInFlight = false;
+#if UNITY_EDITOR
             if (FreeAdsManager.Instance != null)
             {
                 FreeAdsManager.Instance.WatchAd(tierIndex);
                 OnClaimClicked(tierIndex);
             }
+#else
+            ShowToast("Ad is still loading — please try again in a moment!");
+            RefreshTierCards();
+#endif
         }
 
         private async void OnClaimClicked(int tierIndex)

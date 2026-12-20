@@ -2131,6 +2131,7 @@ GameObject:
   m_Component:
   - component: {fileID: 319569016}
   - component: {fileID: 319569015}
+  - component: {fileID: 319569017}
   m_Layer: 0
   m_Name: Smart vs Clever UI Sprite Sheet_9
   m_TagString: Untagged
@@ -2213,6 +2214,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &319569017
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 319569014}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a387728010051a1499608744dac9d064, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Presentation.UI.UIButtonJuice
+  pressedScale: 0.92
+  releaseOvershootScale: 1.08
+  bounceSpeed: 16
+  enableHeartbeat: 1
+  heartbeatInterval: 4
+  heartbeatStrength: 0.08
+  interactable: 1
+  onClick:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &319655828
 GameObject:
   m_ObjectHideFlags: 0
@@ -4563,6 +4586,7 @@ GameObject:
   m_Component:
   - component: {fileID: 735860258}
   - component: {fileID: 735860257}
+  - component: {fileID: 735860259}
   m_Layer: 0
   m_Name: Smart vs Clever UI Sprite Sheet_21
   m_TagString: Untagged
@@ -4645,6 +4669,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &735860259
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 735860256}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a387728010051a1499608744dac9d064, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Presentation.UI.UIButtonJuice
+  pressedScale: 0.92
+  releaseOvershootScale: 1.08
+  bounceSpeed: 16
+  enableHeartbeat: 1
+  heartbeatInterval: 4
+  heartbeatStrength: 0.08
+  interactable: 1
+  onClick:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &743329187
 GameObject:
   m_ObjectHideFlags: 0
@@ -8409,6 +8455,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1615288240}
   - component: {fileID: 1615288239}
+  - component: {fileID: 1615288241}
   m_Layer: 0
   m_Name: Smart vs Clever UI Sprite Sheet_23 (1)
   m_TagString: Untagged
@@ -8491,6 +8538,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1615288241
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1615288238}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a387728010051a1499608744dac9d064, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Presentation.UI.UIButtonJuice
+  pressedScale: 0.92
+  releaseOvershootScale: 1.08
+  bounceSpeed: 16
+  enableHeartbeat: 1
+  heartbeatInterval: 4
+  heartbeatStrength: 0.08
+  interactable: 1
+  onClick:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &1624778058
 GameObject:
   m_ObjectHideFlags: 0
@@ -9974,6 +10043,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1957720596}
   - component: {fileID: 1957720595}
+  - component: {fileID: 1957720597}
   m_Layer: 0
   m_Name: Smart vs Clever UI Sprite Sheet_10
   m_TagString: Untagged
@@ -10056,6 +10126,28 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1957720597
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1957720594}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a387728010051a1499608744dac9d064, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CleverVsSmart.Presentation.UI.UIButtonJuice
+  pressedScale: 0.92
+  releaseOvershootScale: 1.08
+  bounceSpeed: 16
+  enableHeartbeat: 1
+  heartbeatInterval: 4
+  heartbeatStrength: 0.08
+  interactable: 1
+  onClick:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &1993070945
 GameObject:
   m_ObjectHideFlags: 0

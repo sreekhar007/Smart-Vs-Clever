@@ -873,6 +873,18 @@ namespace CleverVsSmart.Presentation.UI
         public void ShowToast(string message)
         {
             if (string.IsNullOrEmpty(message) || _toastBannerGo == null || _toastText == null) return;
+            // Never expose internal backend/networking implementation details in player-facing toasts!
+            if (message.IndexOf("Relay", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("UGS", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("Gaming Services", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("Driver", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("anonymously", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("Signed in as", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("Firebase", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                message.IndexOf("Firestore", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return;
+            }
             // Never flash "Disconnected." toast while Random Matchmaking overlay is actively launching a match!
             if (_matchmakingOverlayGo != null && _matchmakingOverlayGo.activeSelf &&
                 message.IndexOf("Disconnected", StringComparison.OrdinalIgnoreCase) >= 0)
