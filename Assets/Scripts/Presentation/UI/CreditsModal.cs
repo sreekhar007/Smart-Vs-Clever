@@ -21,6 +21,7 @@ namespace CleverVsSmart.Presentation.UI
     public class CreditsModal : MonoBehaviour
     {
         public static CreditsModal Instance { get; private set; }
+        public const string PrivacyPolicyUrl = "https://sreekhar007.github.io/Smart-Vs-Clever/privacy-policy.html";
         public static bool IsOpen => Instance != null &&
             ((Instance._modalRoot != null && Instance._modalRoot.activeInHierarchy) ||
              (Instance._sceneCreditsRoot != null && Instance._sceneCreditsRoot.activeInHierarchy));
@@ -862,20 +863,27 @@ namespace CleverVsSmart.Presentation.UI
             scroll.content = cRt;
             _supportersScrollContent = contentGo.transform;
 
-            // Compact Bottom CTA Button (returns cleanly to Settings & Support)
-            var ctaRow = new GameObject("CtaRow", typeof(RectTransform), typeof(LayoutElement));
+            // Compact Bottom CTA Row: Support Indie Team + Privacy Policy (matches Jungle Carved-Wood aesthetic)
+            var ctaRow = new GameObject("CtaRow", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
             ctaRow.transform.SetParent(_hallViewRoot.transform, false);
             var ctaRowLe = ctaRow.GetComponent<LayoutElement>();
             ctaRowLe.minHeight = 50f;
             ctaRowLe.preferredHeight = 50f;
             ctaRowLe.flexibleHeight = 0f;
+            var ctaHlg = ctaRow.GetComponent<HorizontalLayoutGroup>();
+            ctaHlg.spacing = 14f;
+            ctaHlg.padding = new RectOffset(8, 8, 2, 2);
+            ctaHlg.childAlignment = TextAnchor.MiddleCenter;
+            ctaHlg.childControlWidth = true;
+            ctaHlg.childControlHeight = true;
+            ctaHlg.childForceExpandWidth = false;
+            ctaHlg.childForceExpandHeight = true;
 
-            var ctaBtnGo = new GameObject("SupportCtaBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            var ctaBtnGo = new GameObject("SupportCtaBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             ctaBtnGo.transform.SetParent(ctaRow.transform, false);
-            var ctaRt = ctaBtnGo.GetComponent<RectTransform>();
-            ctaRt.anchorMin = new Vector2(0.5f, 0.5f);
-            ctaRt.anchorMax = new Vector2(0.5f, 0.5f);
-            ctaRt.sizeDelta = new Vector2(460f, 48f);
+            var ctaLe = ctaBtnGo.GetComponent<LayoutElement>();
+            ctaLe.flexibleWidth = 1f;
+            ctaLe.minWidth = 300f;
             var ctaImg = ctaBtnGo.GetComponent<Image>();
             ctaImg.sprite = GetRoundedPillSprite();
             ctaImg.type = Image.Type.Sliced;
@@ -889,8 +897,10 @@ namespace CleverVsSmart.Presentation.UI
                 AudioManager.Instance?.PlayButtonClick();
                 Hide(invokeOnClosed: true);
             });
-            var ctaTxt = CreateText(ctaBtnGo.transform, "+ SUPPORT OUR INDIE TEAM & JOIN", 18f, Color.white, TextAlignmentOptions.Center);
+            var ctaTxt = CreateText(ctaBtnGo.transform, "+ SUPPORT OUR INDIE TEAM", 18f, Color.white, TextAlignmentOptions.Center);
             ctaTxt.raycastTarget = false;
+
+            CreatePrivacyPolicyButton(ctaRow.transform, preferredWidth: 230f, preferredHeight: 46f);
 
             // -------------------------------------------------------------
             // 3. VIEW B: INDIE TEAM CREDITS (Clean parent padding & spacing inside parchment!)
@@ -926,6 +936,55 @@ namespace CleverVsSmart.Presentation.UI
                 var c = _teamCredits[i];
                 _spawnedTeamCards.Add(CreateCreditCard(_teamViewRoot.transform, c.Role, c.Name, c.Subtitle));
             }
+
+            // Always show Privacy Policy link at the bottom of the Indie Team / Credits tab too
+            var privacyFooter = new GameObject("PrivacyPolicyFooter", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+            privacyFooter.transform.SetParent(_teamViewRoot.transform, false);
+            var pfLe = privacyFooter.GetComponent<LayoutElement>();
+            pfLe.minHeight = 50f;
+            pfLe.preferredHeight = 50f;
+            pfLe.flexibleHeight = 0f;
+            var pfHlg = privacyFooter.GetComponent<HorizontalLayoutGroup>();
+            pfHlg.childAlignment = TextAnchor.MiddleCenter;
+            pfHlg.childControlWidth = true;
+            pfHlg.childControlHeight = true;
+            pfHlg.childForceExpandWidth = false;
+            pfHlg.childForceExpandHeight = false;
+
+            CreatePrivacyPolicyButton(privacyFooter.transform, preferredWidth: 280f, preferredHeight: 46f);
+            _spawnedTeamCards.Add(privacyFooter);
+        }
+
+        private GameObject CreatePrivacyPolicyButton(Transform parent, float preferredWidth, float preferredHeight)
+        {
+            var btnGo = new GameObject("PrivacyPolicyBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            btnGo.transform.SetParent(parent, false);
+            var le = btnGo.GetComponent<LayoutElement>();
+            le.minWidth = preferredWidth;
+            le.preferredWidth = preferredWidth;
+            le.minHeight = preferredHeight;
+            le.preferredHeight = preferredHeight;
+            le.flexibleWidth = 0f;
+            le.flexibleHeight = 0f;
+
+            var img = btnGo.GetComponent<Image>();
+            img.sprite = GetRoundedPillSprite();
+            img.type = Image.Type.Sliced;
+            img.color = new Color(0.46f, 0.21f, 0.06f, 1f); // Rich carved mahogany pill
+
+            var outline = btnGo.AddComponent<Outline>();
+            outline.effectColor = new Color(0.98f, 0.78f, 0.22f, 0.95f); // Warm golden trim
+            outline.effectDistance = new Vector2(2f, -2f);
+
+            btnGo.GetComponent<Button>().onClick.AddListener(() =>
+            {
+                AudioManager.Instance?.PlayButtonClick();
+                Application.OpenURL(PrivacyPolicyUrl);
+            });
+
+            var lbl = CreateText(btnGo.transform, "PRIVACY POLICY", 17f, new Color(1f, 0.92f, 0.52f, 1f), TextAlignmentOptions.Center);
+            lbl.raycastTarget = false;
+            return btnGo;
         }
 
         private async System.Threading.Tasks.Task FetchDynamicTeamCreditsAsync()
